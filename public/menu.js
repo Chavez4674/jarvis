@@ -138,7 +138,7 @@ async function openPlans(){
 
         const daily = document.createElement("div");
         daily.className = "muted";
-        daily.textContent = plan.daily + " mensajes por día";
+        daily.textContent = plan.daily ? plan.daily + " mensajes por día" : "Mensajes sin límite";
 
         const ul = document.createElement("ul");
 

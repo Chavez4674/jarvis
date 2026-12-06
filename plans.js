@@ -1,6 +1,6 @@
 // =====================================================
 // PLANES DE JARVIS  (edita aquí nombres, precios y límites)
-// "daily" = mensajes por día. Los precios son de ejemplo.
+// "daily" = mensajes por día (null = sin límite). Los precios son de ejemplo.
 // El plan gratis se puede ajustar con DAILY_LIMIT_USER en .env
 // =====================================================
 
@@ -27,9 +27,9 @@ const PLANS = [
         name: "Plus",
         price: 5,
         period: "mes",
-        daily: positive(process.env.PLAN_PLUS_DAILY, 500),
+        daily: positive(process.env.PLAN_PLUS_DAILY, 2000),
         features: [
-            "Más mensajes por día",
+            "2000 mensajes por día",
             "Modelos más potentes",
             "Más búsquedas web",
             "Respuestas con prioridad"
@@ -40,9 +40,9 @@ const PLANS = [
         name: "Pro",
         price: 15,
         period: "mes",
-        daily: positive(process.env.PLAN_PRO_DAILY, 2000),
+        daily: null, // null = sin límite
         features: [
-            "Uso casi ilimitado",
+            "Mensajes sin límite",
             "Todos los modelos disponibles",
             "Documentos y fotos sin restricciones",
             "Soporte directo"
