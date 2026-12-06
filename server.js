@@ -332,7 +332,8 @@ app.get("/api/me", (req, res) => {
                 email: req.user.email,
                 photo: req.user.photo,
                 role: req.user.role
-            }
+            },
+            usage: getUsage(req.user.email, req.user.role === "admin")
         });
 
     }
@@ -423,6 +424,19 @@ const CREATOR_INFO = (process.env.CREATOR_INFO || DEFAULT_CREATOR_INFO)
 
 // Consulta pública: la pantalla de login/app necesita saber esto
 // ANTES de que haya sesión iniciada, así que no requiere ensureAuth.
+app.get("/api/plans", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, plans: PLANS });
+});
+
+app.get("/api/usage", ensureAuth, (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({
+        ok: true,
+        usage: getUsage(req.user.email, req.user.role === "admin")
+    });
+});
+
 app.get("/api/status", (req, res) => {
 
     res.set("Cache-Control", "no-store");
@@ -785,6 +799,8 @@ const DAILY_LIMIT_USER = parsePositiveInt(process.env.DAILY_LIMIT_USER, 150);
 const DAILY_LIMIT_ADMIN = parsePositiveInt(process.env.DAILY_LIMIT_ADMIN, 1000);
 const DAILY_LIMIT_GLOBAL = parsePositiveInt(process.env.DAILY_LIMIT_GLOBAL, 2000);
 
+const { PLANS, getPlan } = require("./plans");
+
 const rateLimitMap = new Map();
 const dailyMap = new Map();
 let dailyDay = todayKey();
@@ -833,6 +849,25 @@ function checkDailyQuota(email, isAdmin) {
     dailyGlobal++;
 
     return null;
+}
+
+
+// Uso del día de un usuario (para mostrar en el menú).
+function getUsage(email, isAdmin) {
+
+    if (todayKey() !== dailyDay) {
+        dailyDay = todayKey();
+        dailyGlobal = 0;
+        dailyMap.clear();
+    }
+
+    const plan = getPlan("free");
+
+    return {
+        used: dailyMap.get(email) || 0,
+        limit: isAdmin ? DAILY_LIMIT_ADMIN : plan.daily,
+        plan: isAdmin ? "admin" : plan.id
+    };
 }
 
 // Tope diario de búsquedas web por usuario (cada una gasta cuota del

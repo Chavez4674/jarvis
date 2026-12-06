@@ -91,7 +91,7 @@
 </div>
 
 <header>
-    <button class="icon" aria-label="Nueva conversación" onclick="newChat()">＋</button>
+    <button class="icon" aria-label="Abrir menú" onclick="toggleDrawer(true)">☰</button>
     <div class="logo">JARVIS</div>
     <div class="hdrRight">
         <button id="shareBtn" class="icon" aria-label="Compartir o exportar conversación" hidden>⤴</button>
@@ -179,6 +179,48 @@
     <button data-view="today" onclick="showView('today')"><b>☰</b>Hoy</button>
     <button data-view="memory" onclick="showView('memory')"><b>◈</b>Memoria</button>
 </nav>
+
+<div id="drawerBack" class="drawerBack" onclick="toggleDrawer(false)"></div>
+
+<aside id="drawer" class="drawer" aria-label="Menú">
+    <div class="drawerTop">
+        <span class="logo">JARVIS</span>
+        <button class="icon" aria-label="Cerrar menú" onclick="toggleDrawer(false)">✕</button>
+    </div>
+
+    <button class="dItem primary" onclick="newChat();toggleDrawer(false)"><b>✎</b>Nuevo chat</button>
+    <button class="dItem" onclick="showView('today');toggleDrawer(false)"><b>☰</b>Hoy</button>
+    <button class="dItem" onclick="showView('memory');toggleDrawer(false)"><b>◈</b>Memoria</button>
+    <button class="dItem" onclick="showView('history');toggleDrawer(false)"><b>💬</b>Todos los chats</button>
+    <button class="dItem" onclick="toggleDrawer(false);toggleSettings()"><b>⚙</b>Ajustes</button>
+
+    <div class="dLabel">Recientes</div>
+    <div id="drawerRecents" class="drawerRecents"></div>
+
+    <div class="drawerBottom">
+        <div id="usageBox" class="usageBox" hidden>
+            <div class="usageRow"><span>Mensajes de hoy</span><span id="usageText">0 / 0</span></div>
+            <div class="usageBar"><i id="usageFill"></i></div>
+        </div>
+        <div class="dProfile">
+            <img id="dPhoto" alt="" hidden>
+            <div class="dWho">
+                <strong id="dName">Invitado</strong>
+                <span id="dPlan" class="muted">Plan Gratis</span>
+            </div>
+            <button id="upgradeBtn" class="upgradeBtn" type="button" onclick="openPlans()">Upgrade</button>
+        </div>
+    </div>
+</aside>
+
+<div id="plansModal" class="plansModal" hidden>
+    <div class="plansBox" role="dialog" aria-label="Planes">
+        <button class="icon plansClose" aria-label="Cerrar" onclick="closePlans()">✕</button>
+        <h2>Elige tu plan</h2>
+        <p id="plansNote" class="muted"></p>
+        <div id="plansList" class="plansList"></div>
+    </div>
+</div>
 
 <div
     id="settings"
@@ -320,6 +362,7 @@
 <script src="app.js"></script>
 <script src="ui.js"></script>
 <script src="extras.js"></script>
+<script src="menu.js"></script>
 
 </body>
 </html>

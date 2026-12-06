@@ -161,3 +161,45 @@ body.busy .stopBtn,body.speaking .stopBtn{display:inline-block}
 .maintenanceBanner.show{display:block}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* ---------- Menú lateral y planes ---------- */
+nav{display:none}
+.drawerBack{position:fixed;inset:0;z-index:70;background:#000a;opacity:0;pointer-events:none;transition:opacity .25s}
+.drawerBack.show{opacity:1;pointer-events:auto}
+.drawer{position:fixed;z-index:71;top:0;bottom:0;left:0;width:min(310px,86vw);background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 12px max(12px,env(safe-area-inset-bottom));transform:translateX(-102%);transition:transform .25s}
+.drawer.show{transform:none}
+.drawerTop{display:flex;align-items:center;justify-content:space-between;padding:0 6px 10px}
+.dItem{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:12px;color:var(--text)}
+.dItem b{width:22px;text-align:center;color:var(--text-dim)}
+.dItem:hover,.dItem.primary{background:var(--bg)}
+.dLabel{color:var(--text-dim);font-size:14px;margin:16px 12px 4px}
+.drawerRecents{flex:1;min-height:0;overflow-y:auto}
+.drawerRecents button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawerRecents button:hover{background:var(--bg)}
+.drawerRecents .muted{padding:8px 12px;font-size:14px}
+.drawerBottom{border-top:1px solid var(--line);padding-top:10px}
+.usageBox{padding:0 6px 10px;font-size:14px;color:var(--text-dim)}
+.usageRow{display:flex;justify-content:space-between}
+.usageBar{height:6px;border-radius:99px;background:var(--bg);margin-top:5px;overflow:hidden}
+.usageBar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
+.usageBar i.warn{background:#ffc857}
+.usageBar i.full{background:#ff6b81}
+.dProfile{display:flex;align-items:center;gap:10px;padding:4px 6px}
+.dProfile img{width:36px;height:36px;border-radius:50%}
+.dWho{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.dWho strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upgradeBtn{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 14px;color:var(--accent);font-weight:600}
+.upgradeBtn.hide{display:none}
+
+.plansModal{position:fixed;inset:0;z-index:80;background:#000b;display:grid;place-items:center;padding:14px}
+.plansBox{position:relative;width:100%;max-width:520px;max-height:92dvh;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px 18px}
+.plansBox h2{margin:0 0 4px}
+.plansClose{position:absolute;top:10px;right:10px}
+.plansList{display:grid;gap:12px;margin-top:14px}
+.planCard{border:1px solid var(--line);background:var(--bg);border-radius:18px;padding:16px}
+.planCard.current{border-color:var(--accent)}
+.planCard h3{display:flex;justify-content:space-between;align-items:baseline;font-size:22px}
+.planPrice{color:var(--accent)}
+.planCard ul{list-style:none;margin:10px 0;color:var(--text-dim)}
+.planCard li:before{content:"✓ ";color:var(--accent)}
+.planCard .save{margin-top:8px}
