@@ -41,9 +41,20 @@ Si `DATABASE_URL` no está definida, todo funciona igual pero en memoria
 
 Los usuarios pueden borrar su historial desde Ajustes > *Borrar mi historial de chats*.
 
+## Planes de pago
+
+Planes: **Gratis**, **Pro** y **Premium** (más **Admin** para los correos de `ADMIN_EMAILS`). Los límites diarios de mensajes y búsquedas web dependen del plan y se definen en `plans.js`.
+
+Todo se guarda en la base de datos (tablas `users`, `subscriptions`, `payments` y `usage`), por lo que sobrevive a reinicios. **En producción `DATABASE_URL` es obligatoria** (`ALLOW_MEMORY=true` solo para pruebas).
+
+- Cobro: Lemon Squeezy (ver `.env.example`). Webhook: `POST /api/billing/webhook` (firma HMAC verificada).
+- Activación manual (transferencias, cortesías), solo admin: `POST /api/billing/admin/grant` con `{ "email": "...", "plan": "pro", "days": 30 }`. Con `"plan": "free"` se desactiva.
+- En la app: Ajustes > *Mi plan y suscripción*.
+- ⚠️ Si publicas la app en Google Play, Google exige Play Billing para cobrar contenido digital dentro de la app.
+
 ## Variables de entorno
 
-Ver `.env.example`. Las nuevas: `DATABASE_URL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
+Ver `.env.example`. Las nuevas: `LEMONSQUEEZY_*`, `PRO_*`, `PREMIUM_*`, `ALLOW_MEMORY`, `DATABASE_URL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
 `TAVILY_API_KEY` / `BRAVE_API_KEY`, `SEARCH_LIMIT_USER`.
 
 ## App Android (APK/AAB)

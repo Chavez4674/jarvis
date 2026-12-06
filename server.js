@@ -13,6 +13,7 @@ require("dotenv").config();
 const { createStorage } = require("./db");
 const { createSearch } = require("./search");
 const { extractPdfText } = require("./docs");
+const { createBilling } = require("./billing");
 const {
     createModelCatalog,
     modelParams,
@@ -49,6 +50,17 @@ const storage = createStorage({
     databaseUrl: (process.env.DATABASE_URL || "").trim(),
     session
 });
+
+// En producción la base de datos es obligatoria: sin ella se perderían
+// usuarios, suscripciones, pagos y consumo diario al reiniciar.
+// (Solo para pruebas puedes saltarte esto con ALLOW_MEMORY=true.)
+if (IS_PROD && !process.env.DATABASE_URL && process.env.ALLOW_MEMORY !== "true") {
+    console.error(
+        "\n❌ Falta DATABASE_URL y NODE_ENV=production. Sin base de datos se " +
+        "perderían suscripciones y pagos. Configura Postgres (ver README).\n"
+    );
+    process.exit(1);
+}
 
 // Búsqueda web (opcional): TAVILY_API_KEY o BRAVE_API_KEY.
 const search = createSearch(process.env);
@@ -106,6 +118,7 @@ app.use((req, res, next) => {
     if (
         req.path === "/api/chat" ||
         req.path === "/api/extract" ||
+        req.path === "/api/billing/webhook" ||
         req.path.startsWith("/api/chats")
     ) {
         return next();
@@ -247,6 +260,11 @@ if (hasGoogleCreds) {
                 photo: profile.photos && profile.photos[0] ? profile.photos[0].value : null,
                 role: roleForEmail(email)
             };
+
+            // Guarda/actualiza al usuario en la base de datos.
+            storage.upsertUser(user).catch(e =>
+                console.error("No se pudo guardar el usuario:", e.message)
+            );
 
             return done(null, user);
 
@@ -774,25 +792,16 @@ function buildContextBlocks({ sources, webNote, doc, hasImage }) {
     return parts.length ? "\n\n" + parts.join("\n") : "";
 }
 
-// --- Cuotas y límites (en memoria) ---
+// --- Cuotas y límites ---
+// Por minuto: en memoria (basta con perderlo al reiniciar).
+// Diarios (mensajes y búsquedas): en la base de datos y según el plan,
+// ver billing.js y plans.js.
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minuto
 const RATE_LIMIT_MAX_USER = parsePositiveInt(process.env.RATE_LIMIT_USER, 15);
 const RATE_LIMIT_MAX_ADMIN = parsePositiveInt(process.env.RATE_LIMIT_ADMIN, 60);
 
-// Tope diario por usuario y tope global diario (protege tu cuota de Groq).
-const DAILY_LIMIT_USER = parsePositiveInt(process.env.DAILY_LIMIT_USER, 150);
-const DAILY_LIMIT_ADMIN = parsePositiveInt(process.env.DAILY_LIMIT_ADMIN, 1000);
-const DAILY_LIMIT_GLOBAL = parsePositiveInt(process.env.DAILY_LIMIT_GLOBAL, 2000);
-
 const rateLimitMap = new Map();
-const dailyMap = new Map();
-let dailyDay = todayKey();
-let dailyGlobal = 0;
-
-function todayKey() {
-    return new Date().toISOString().slice(0, 10);
-}
 
 function isRateLimited(key, max) {
     const now = Date.now();
@@ -807,60 +816,13 @@ function isRateLimited(key, max) {
     return entry.count > max;
 }
 
-// Devuelve null si todo bien, o un mensaje de error si se pasó la cuota.
-function checkDailyQuota(email, isAdmin) {
-
-    const today = todayKey();
-
-    if (today !== dailyDay) {
-        dailyDay = today;
-        dailyGlobal = 0;
-        dailyMap.clear();
-    }
-
-    const used = dailyMap.get(email) || 0;
-    const userMax = isAdmin ? DAILY_LIMIT_ADMIN : DAILY_LIMIT_USER;
-
-    if (used >= userMax) {
-        return "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
-    }
-
-    if (!isAdmin && dailyGlobal >= DAILY_LIMIT_GLOBAL) {
-        return "JARVIS alcanzó su límite diario de uso. Vuelve mañana.";
-    }
-
-    dailyMap.set(email, used + 1);
-    dailyGlobal++;
-
-    return null;
+function adminOnly(req, res, next) {
+    if (req.user && req.user.role === "admin") return next();
+    res.status(403).json({ ok: false, error: "Solo para administradores." });
 }
 
-// Tope diario de búsquedas web por usuario (cada una gasta cuota del
-// proveedor de búsqueda). Devuelve true si todavía puede buscar.
-const SEARCH_LIMIT_USER = parsePositiveInt(process.env.SEARCH_LIMIT_USER, 30);
-const SEARCH_LIMIT_ADMIN = parsePositiveInt(process.env.SEARCH_LIMIT_ADMIN, 200);
-const searchMap = new Map();
-let searchDay = todayKey();
-
-function checkSearchQuota(email, isAdmin) {
-
-    const today = todayKey();
-
-    if (today !== searchDay) {
-        searchDay = today;
-        searchMap.clear();
-    }
-
-    const used = searchMap.get(email) || 0;
-    const max = isAdmin ? SEARCH_LIMIT_ADMIN : SEARCH_LIMIT_USER;
-
-    if (used >= max) {
-        return false;
-    }
-
-    searchMap.set(email, used + 1);
-    return true;
-}
+const billing = createBilling({ storage, env: process.env, appUrl: APP_URL });
+billing.registerRoutes(app, { ensureAuth, express, adminOnly });
 
 setInterval(() => {
     const now = Date.now();
@@ -1061,7 +1023,14 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         });
     }
 
-    const quotaError = checkDailyQuota(req.user.email, isAdmin);
+    let quotaError;
+
+    try {
+        quotaError = await billing.consumeMessage(req.user);
+    } catch (error) {
+        console.error("Cuota:", error.message || error);
+        return res.status(500).json({ ok: false, error: "No se pudo comprobar tu plan." });
+    }
 
     if (quotaError) {
         return res.status(429).json({
@@ -1082,10 +1051,10 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     if (body.webSearch === true && search.enabled && !image) {
 
-        if (!checkSearchQuota(req.user.email, isAdmin)) {
+        if (!(await billing.consumeSearch(req.user))) {
 
             webNote =
-                "Hoy se agotó el límite de búsquedas web de este usuario: " +
+                "Hoy se agotó el límite de búsquedas web del plan de este usuario: " +
                 "responde con lo que sabes y avisa que no tienes datos en vivo.";
 
         } else {
