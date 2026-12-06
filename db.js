@@ -35,7 +35,11 @@ function createStorage({ databaseUrl, session, poolFactory }) {
 
     const mem = {
         kv: new Map(),
-        chats: new Map()      // email -> Map(id -> chat)
+        chats: new Map(),     // email -> Map(id -> chat)
+        users: new Map(),     // email -> usuario
+        subs: new Map(),      // email -> suscripción
+        payments: [],         // historial de pagos
+        usage: new Map()      // "email|día|tipo" -> contador
     };
 
     const memorySessions = new session.MemoryStore();
@@ -96,6 +100,48 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     PRIMARY KEY (user_email, id)
                 );
                 CREATE INDEX IF NOT EXISTS chats_user_idx ON chats (user_email, updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS users (
+                    email      TEXT PRIMARY KEY,
+                    google_id  TEXT,
+                    name       TEXT,
+                    photo      TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_login TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE TABLE IF NOT EXISTS subscriptions (
+                    user_email      TEXT PRIMARY KEY,
+                    plan            TEXT NOT NULL,
+                    status          TEXT NOT NULL,
+                    provider        TEXT,
+                    provider_sub_id TEXT,
+                    current_period_end TIMESTAMPTZ,
+                    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+
+                CREATE TABLE IF NOT EXISTS payments (
+                    id          BIGSERIAL PRIMARY KEY,
+                    user_email  TEXT NOT NULL,
+                    plan        TEXT,
+                    amount_cents INTEGER,
+                    currency    TEXT,
+                    provider    TEXT,
+                    provider_ref TEXT,
+                    event       TEXT,
+                    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS payments_ref_idx
+                    ON payments (provider, provider_ref, event);
+                CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_email, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS usage (
+                    user_email TEXT NOT NULL,
+                    day        DATE NOT NULL,
+                    kind       TEXT NOT NULL,
+                    count      INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (user_email, day, kind)
+                );
             `);
 
             state.ok = true;
@@ -297,6 +343,135 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         await pool.query("DELETE FROM chats WHERE user_email = $1", [email]);
     }
 
+    // ---------- Usuarios ----------
+
+    async function upsertUser(u) {
+        const email = String(u.email || "").toLowerCase();
+        if (!email) return;
+        if (!usePg()) {
+            const prev = mem.users.get(email) || { createdAt: Date.now() };
+            mem.users.set(email, { ...prev, email, name: u.name, photo: u.photo, googleId: u.id, lastLogin: Date.now() });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO users (email, google_id, name, photo) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (email) DO UPDATE
+             SET google_id = EXCLUDED.google_id, name = EXCLUDED.name,
+                 photo = EXCLUDED.photo, last_login = now()`,
+            [email, u.id || null, u.name || null, u.photo || null]
+        );
+    }
+
+    // ---------- Suscripciones ----------
+
+    function subActive(status, end, provider) {
+        // Las activaciones manuales vencen en la fecha indicada.
+        if (provider === "manual") return status === "active" && Boolean(end) && new Date(end).getTime() > Date.now();
+        if (status === "active" || status === "on_trial") return true;
+        // Cancelada pero con periodo pagado vigente.
+        if (status === "cancelled" && end && new Date(end).getTime() > Date.now()) return true;
+        return false;
+    }
+
+    async function getSubscription(email) {
+        if (!usePg()) {
+            const s = mem.subs.get(email);
+            return s ? { ...s, active: subActive(s.status, s.currentPeriodEnd, s.provider) } : null;
+        }
+        const r = await pool.query("SELECT * FROM subscriptions WHERE user_email = $1", [email]);
+        const row = r.rows[0];
+        if (!row) return null;
+        return {
+            plan: row.plan,
+            status: row.status,
+            provider: row.provider,
+            providerSubId: row.provider_sub_id,
+            currentPeriodEnd: row.current_period_end ? new Date(row.current_period_end).getTime() : null,
+            active: subActive(row.status, row.current_period_end, row.provider)
+        };
+    }
+
+    async function setSubscription(email, s) {
+        if (!usePg()) {
+            mem.subs.set(email, { plan: s.plan, status: s.status, provider: s.provider || null,
+                providerSubId: s.providerSubId || null,
+                currentPeriodEnd: s.currentPeriodEnd ? new Date(s.currentPeriodEnd).getTime() : null });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO subscriptions (user_email, plan, status, provider, provider_sub_id, current_period_end, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, now())
+             ON CONFLICT (user_email) DO UPDATE
+             SET plan = EXCLUDED.plan, status = EXCLUDED.status, provider = EXCLUDED.provider,
+                 provider_sub_id = EXCLUDED.provider_sub_id,
+                 current_period_end = EXCLUDED.current_period_end, updated_at = now()`,
+            [email, s.plan, s.status, s.provider || null, s.providerSubId || null,
+             s.currentPeriodEnd ? new Date(s.currentPeriodEnd) : null]
+        );
+    }
+
+    // Devuelve false si el pago ya estaba registrado (webhooks repetidos).
+    async function recordPayment(p) {
+        if (!usePg()) {
+            const key = [p.provider, p.providerRef, p.event].join("|");
+            if (mem.payments.some(x => x.key === key)) return false;
+            mem.payments.push({ ...p, key, createdAt: Date.now() });
+            return true;
+        }
+        const r = await pool.query(
+            `INSERT INTO payments (user_email, plan, amount_cents, currency, provider, provider_ref, event)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (provider, provider_ref, event) DO NOTHING`,
+            [p.email, p.plan || null, p.amountCents || null, p.currency || null,
+             p.provider || null, p.providerRef || null, p.event || null]
+        );
+        return r.rowCount > 0;
+    }
+
+    async function listPayments(email, limit = 20) {
+        if (!usePg()) {
+            return mem.payments.filter(p => p.email === email).slice(-limit).reverse();
+        }
+        const r = await pool.query(
+            `SELECT plan, amount_cents, currency, event, created_at FROM payments
+             WHERE user_email = $1 ORDER BY created_at DESC LIMIT $2`, [email, limit]);
+        return r.rows.map(x => ({ plan: x.plan, amountCents: x.amount_cents,
+            currency: x.currency, event: x.event, createdAt: new Date(x.created_at).getTime() }));
+    }
+
+    // ---------- Uso diario (persistente) ----------
+
+    function dayKey() { return new Date().toISOString().slice(0, 10); }
+
+    async function getUsage(email, kind) {
+        const day = dayKey();
+        if (!usePg()) return mem.usage.get(email + "|" + day + "|" + kind) || 0;
+        const r = await pool.query(
+            "SELECT count FROM usage WHERE user_email = $1 AND day = $2 AND kind = $3",
+            [email, day, kind]);
+        return r.rows[0] ? r.rows[0].count : 0;
+    }
+
+    // Suma 1 solo si no supera "max". Atómico en Postgres. Devuelve true si se permitió.
+    async function consumeUsage(email, kind, max) {
+        const day = dayKey();
+        if (!usePg()) {
+            const key = email + "|" + day + "|" + kind;
+            const used = mem.usage.get(key) || 0;
+            if (used >= max) return false;
+            mem.usage.set(key, used + 1);
+            return true;
+        }
+        await pool.query(
+            `INSERT INTO usage (user_email, day, kind, count) VALUES ($1, $2, $3, 0)
+             ON CONFLICT DO NOTHING`, [email, day, kind]);
+        const r = await pool.query(
+            `UPDATE usage SET count = count + 1
+             WHERE user_email = $1 AND day = $2 AND kind = $3 AND count < $4`,
+            [email, day, kind, max]);
+        return r.rowCount > 0;
+    }
+
     return {
         state,
         get persistent() { return usePg(); },
@@ -309,6 +484,13 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         saveChat,
         deleteChat,
         deleteAllChats,
+        upsertUser,
+        getSubscription,
+        setSubscription,
+        recordPayment,
+        listPayments,
+        getUsage,
+        consumeUsage,
         MAX_MESSAGES_PER_CHAT
     };
 }
