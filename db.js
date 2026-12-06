@@ -2,10 +2,13 @@
 // ALMACENAMIENTO: sesiones, historial de chats y estado
 //
 // - Con DATABASE_URL (Postgres, por ejemplo el gratuito de Render):
-//   las sesiones y los chats sobreviven a reinicios y deploys.
+//   sesiones, chats, usuarios y cuotas diarias sobreviven a reinicios y
+//   deploys. El esquema lo crean las migraciones de migrations.js.
 // - Sin DATABASE_URL: todo queda en memoria, como antes (se pierde al
 //   reiniciar). Sirve para desarrollar en tu computadora.
 // =====================================================
+
+const { migrations, runMigrations } = require("./migrations");
 
 const MAX_CHATS_PER_USER = 50;
 const MAX_MESSAGES_PER_CHAT = 200;
@@ -35,7 +38,10 @@ function createStorage({ databaseUrl, session, poolFactory }) {
 
     const mem = {
         kv: new Map(),
-        chats: new Map()      // email -> Map(id -> chat)
+        chats: new Map(),     // email -> Map(id -> chat)
+        users: new Map(),     // email -> usuario
+        usage: new Map(),     // clave -> contador (solo del día en curso)
+        usageDay: null
     };
 
     const memorySessions = new session.MemoryStore();
@@ -74,37 +80,26 @@ function createStorage({ databaseUrl, session, poolFactory }) {
 
         try {
 
-            await pool.query(`
-                CREATE TABLE IF NOT EXISTS sessions (
-                    sid    TEXT PRIMARY KEY,
-                    sess   JSONB NOT NULL,
-                    expire TIMESTAMPTZ NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS sessions_expire_idx ON sessions (expire);
+            // Las tablas se crean/actualizan con migraciones versionadas
+            // (ver migrations.js): cada una se aplica una sola vez.
+            const client = await pool.connect();
 
-                CREATE TABLE IF NOT EXISTS kv (
-                    key   TEXT PRIMARY KEY,
-                    value JSONB NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS chats (
-                    id         TEXT NOT NULL,
-                    user_email TEXT NOT NULL,
-                    title      TEXT NOT NULL,
-                    messages   JSONB NOT NULL,
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                    PRIMARY KEY (user_email, id)
-                );
-                CREATE INDEX IF NOT EXISTS chats_user_idx ON chats (user_email, updated_at DESC);
-            `);
+            try {
+                await runMigrations(client, migrations, msg => console.log("🗄️  " + msg));
+            } finally {
+                client.release();
+            }
 
             state.ok = true;
-            console.log("🗄️  Almacenamiento: Postgres conectado (sesiones y chats persistentes).");
+            console.log("🗄️  Almacenamiento: Postgres conectado (sesiones, chats, usuarios y cuotas persistentes).");
 
-            // Limpieza de sesiones vencidas cada hora.
+            // Limpieza cada hora: sesiones vencidas y contadores viejos.
             setInterval(() => {
                 pool.query("DELETE FROM sessions WHERE expire < now()")
                     .catch(e => console.error("Limpieza de sesiones:", e.message));
+                pool.query(
+                    "DELETE FROM usage_counters WHERE day < (now() AT TIME ZONE 'UTC')::date - 7"
+                ).catch(e => console.error("Limpieza de cuotas:", e.message));
             }, 60 * 60 * 1000).unref();
 
         } catch (error) {
@@ -297,6 +292,129 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         await pool.query("DELETE FROM chats WHERE user_email = $1", [email]);
     }
 
+    // ---------- Usuarios ----------
+
+    // Registra o actualiza al usuario cada vez que inicia sesión.
+    // El rol NO se guarda: se calcula desde ADMIN_EMAILS en cada petición.
+    async function upsertUser({ email, id, name, photo }) {
+
+        const key = String(email || "").toLowerCase();
+
+        if (!key) return;
+
+        if (!usePg()) {
+            const prev = mem.users.get(key);
+            const now = Date.now();
+            mem.users.set(key, {
+                email: key,
+                googleId: id || null,
+                name: name || null,
+                photo: photo || null,
+                firstLoginAt: prev ? prev.firstLoginAt : now,
+                lastLoginAt: now,
+                loginCount: prev ? prev.loginCount + 1 : 1
+            });
+            return;
+        }
+
+        await pool.query(
+            `INSERT INTO users (email, google_id, name, photo)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (email) DO UPDATE SET
+                google_id     = EXCLUDED.google_id,
+                name          = EXCLUDED.name,
+                photo         = EXCLUDED.photo,
+                last_login_at = now(),
+                login_count   = users.login_count + 1`,
+            [key, id || null, name || null, photo || null]
+        );
+    }
+
+    // ---------- Cuotas diarias ----------
+
+    // Descuenta 1 de cada contador de `items` ({ key, limit }) para el día
+    // `day` (texto AAAA-MM-DD). `limit: null` cuenta pero nunca bloquea.
+    // Es todo-o-nada: si algún contador ya llegó a su tope, no se descuenta
+    // ninguno y devuelve el índice de ese contador; si todo va bien, null.
+    // Nunca lanza error: si Postgres falla, cuenta en memoria para no dejar
+    // la API key sin protección.
+    async function consumeQuotas(day, items) {
+
+        if (usePg()) {
+            try {
+                return await consumeQuotasPg(day, items);
+            } catch (e) {
+                console.error(
+                    "Cuotas (Postgres): se usa memoria esta vez:", e.message || e
+                );
+            }
+        }
+
+        return consumeQuotasMem(day, items);
+    }
+
+    async function consumeQuotasPg(day, items) {
+
+        const client = await pool.connect();
+
+        try {
+
+            await client.query("BEGIN");
+
+            for (let i = 0; i < items.length; i++) {
+
+                const { key, limit } = items[i];
+
+                // Un solo comando atómico: sube el contador solo si todavía
+                // hay cupo. Si no devuelve fila, el tope ya se alcanzó.
+                const r = await client.query(
+                    `INSERT INTO usage_counters (key, day, count)
+                     VALUES ($1, $2, 1)
+                     ON CONFLICT (key, day) DO UPDATE
+                        SET count = usage_counters.count + 1
+                        WHERE $3::int IS NULL OR usage_counters.count < $3::int
+                     RETURNING count`,
+                    [key, day, limit == null ? null : limit]
+                );
+
+                if (!r.rows.length) {
+                    await client.query("ROLLBACK");
+                    return i;
+                }
+            }
+
+            await client.query("COMMIT");
+            return null;
+
+        } catch (error) {
+            await client.query("ROLLBACK").catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
+    function consumeQuotasMem(day, items) {
+
+        if (mem.usageDay !== day) {
+            mem.usageDay = day;
+            mem.usage.clear();
+        }
+
+        for (let i = 0; i < items.length; i++) {
+            const { key, limit } = items[i];
+            if (limit != null && (mem.usage.get(key) || 0) >= limit) {
+                return i;
+            }
+        }
+
+        for (const { key } of items) {
+            mem.usage.set(key, (mem.usage.get(key) || 0) + 1);
+        }
+
+        return null;
+    }
+
     return {
         state,
         get persistent() { return usePg(); },
@@ -309,6 +427,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         saveChat,
         deleteChat,
         deleteAllChats,
+        upsertUser,
+        consumeQuotas,
         MAX_MESSAGES_PER_CHAT
     };
 }

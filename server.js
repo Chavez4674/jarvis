@@ -248,6 +248,11 @@ if (hasGoogleCreds) {
                 role: roleForEmail(email)
             };
 
+            // Registro del usuario en la base (no bloquea el inicio de sesión).
+            storage.upsertUser(user).catch(e =>
+                console.error("No se pudo registrar al usuario:", e.message || e)
+            );
+
             return done(null, user);
 
         }
@@ -774,7 +779,10 @@ function buildContextBlocks({ sources, webNote, doc, hasImage }) {
     return parts.length ? "\n\n" + parts.join("\n") : "";
 }
 
-// --- Cuotas y límites (en memoria) ---
+// --- Cuotas y límites ---
+// El límite por minuto vive en memoria (ventana muy corta). Los topes
+// diarios (mensajes y búsquedas) van a la base de datos cuando hay
+// DATABASE_URL, para que un reinicio no devuelva toda la cuota.
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minuto
 const RATE_LIMIT_MAX_USER = parsePositiveInt(process.env.RATE_LIMIT_USER, 15);
@@ -786,9 +794,6 @@ const DAILY_LIMIT_ADMIN = parsePositiveInt(process.env.DAILY_LIMIT_ADMIN, 1000);
 const DAILY_LIMIT_GLOBAL = parsePositiveInt(process.env.DAILY_LIMIT_GLOBAL, 2000);
 
 const rateLimitMap = new Map();
-const dailyMap = new Map();
-let dailyDay = todayKey();
-let dailyGlobal = 0;
 
 function todayKey() {
     return new Date().toISOString().slice(0, 10);
@@ -808,29 +813,25 @@ function isRateLimited(key, max) {
 }
 
 // Devuelve null si todo bien, o un mensaje de error si se pasó la cuota.
-function checkDailyQuota(email, isAdmin) {
+// Descuenta del tope del usuario y del global en un solo paso: si alguno
+// está agotado, no se descuenta ninguno. Los admins cuentan en el global
+// pero nunca se bloquean por él.
+async function checkDailyQuota(email, isAdmin) {
 
-    const today = todayKey();
+    const owner = String(email || "").toLowerCase();
 
-    if (today !== dailyDay) {
-        dailyDay = today;
-        dailyGlobal = 0;
-        dailyMap.clear();
-    }
+    const failed = await storage.consumeQuotas(todayKey(), [
+        { key: "daily:" + owner, limit: isAdmin ? DAILY_LIMIT_ADMIN : DAILY_LIMIT_USER },
+        { key: "daily:global", limit: isAdmin ? null : DAILY_LIMIT_GLOBAL }
+    ]);
 
-    const used = dailyMap.get(email) || 0;
-    const userMax = isAdmin ? DAILY_LIMIT_ADMIN : DAILY_LIMIT_USER;
-
-    if (used >= userMax) {
+    if (failed === 0) {
         return "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
     }
 
-    if (!isAdmin && dailyGlobal >= DAILY_LIMIT_GLOBAL) {
+    if (failed === 1) {
         return "JARVIS alcanzó su límite diario de uso. Vuelve mañana.";
     }
-
-    dailyMap.set(email, used + 1);
-    dailyGlobal++;
 
     return null;
 }
@@ -839,27 +840,16 @@ function checkDailyQuota(email, isAdmin) {
 // proveedor de búsqueda). Devuelve true si todavía puede buscar.
 const SEARCH_LIMIT_USER = parsePositiveInt(process.env.SEARCH_LIMIT_USER, 30);
 const SEARCH_LIMIT_ADMIN = parsePositiveInt(process.env.SEARCH_LIMIT_ADMIN, 200);
-const searchMap = new Map();
-let searchDay = todayKey();
 
-function checkSearchQuota(email, isAdmin) {
+async function checkSearchQuota(email, isAdmin) {
 
-    const today = todayKey();
+    const owner = String(email || "").toLowerCase();
 
-    if (today !== searchDay) {
-        searchDay = today;
-        searchMap.clear();
-    }
+    const failed = await storage.consumeQuotas(todayKey(), [
+        { key: "search:" + owner, limit: isAdmin ? SEARCH_LIMIT_ADMIN : SEARCH_LIMIT_USER }
+    ]);
 
-    const used = searchMap.get(email) || 0;
-    const max = isAdmin ? SEARCH_LIMIT_ADMIN : SEARCH_LIMIT_USER;
-
-    if (used >= max) {
-        return false;
-    }
-
-    searchMap.set(email, used + 1);
-    return true;
+    return failed === null;
 }
 
 setInterval(() => {
@@ -1061,7 +1051,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         });
     }
 
-    const quotaError = checkDailyQuota(req.user.email, isAdmin);
+    const quotaError = await checkDailyQuota(req.user.email, isAdmin);
 
     if (quotaError) {
         return res.status(429).json({
@@ -1082,7 +1072,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     if (body.webSearch === true && search.enabled && !image) {
 
-        if (!checkSearchQuota(req.user.email, isAdmin)) {
+        if (!(await checkSearchQuota(req.user.email, isAdmin))) {
 
             webNote =
                 "Hoy se agotó el límite de búsquedas web de este usuario: " +

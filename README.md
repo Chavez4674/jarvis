@@ -41,9 +41,41 @@ Si `DATABASE_URL` no está definida, todo funciona igual pero en memoria
 
 Los usuarios pueden borrar su historial desde Ajustes > *Borrar mi historial de chats*.
 
+### Qué guarda la base de datos
+
+| Tabla | Contenido |
+| --- | --- |
+| `sessions` | Sesiones de inicio de sesión (30 días). |
+| `chats` | Historial de chats por usuario. |
+| `kv` | Estado de la app (modo mantenimiento). |
+| `users` | Quién inició sesión: correo, nombre, foto, primer y último acceso, cantidad de accesos. El rol no se guarda: sale de `ADMIN_EMAILS`. |
+| `usage_counters` | Mensajes y búsquedas web usados por día, por usuario y en total. Un reinicio ya no devuelve la cuota. |
+| `schema_migrations` | Qué migraciones ya se aplicaron. |
+
+Solo el límite por minuto (`RATE_LIMIT_*`) sigue en memoria, porque es una
+ventana de 60 segundos.
+
+### Migraciones
+
+El esquema vive en `migrations.js` y se aplica solo al arrancar el servidor;
+cada migración corre una sola vez. Para cambiar una tabla, agrega una migración
+nueva al final de la lista con el siguiente `id` (no edites las anteriores).
+Es seguro sobre una base que ya tenía las tablas de la versión anterior.
+
+### Base de datos en tu computadora
+
+```
+docker compose up -d db
+# en tu .env:
+# DATABASE_URL=postgres://jarvis:jarvis@localhost:5432/jarvis
+npm start
+```
+
+Pruebas (no necesitan base de datos): `npm test`.
+
 ## Variables de entorno
 
-Ver `.env.example`. Las nuevas: `DATABASE_URL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
+Ver `.env.example`. Las nuevas: `DATABASE_URL`, `DATABASE_SSL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
 `TAVILY_API_KEY` / `BRAVE_API_KEY`, `SEARCH_LIMIT_USER`.
 
 ## App Android (APK/AAB)
