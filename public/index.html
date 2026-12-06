@@ -91,9 +91,10 @@
 </div>
 
 <header>
-    <button class="icon" aria-label="Nueva conversación" onclick="newChat()">＋</button>
+    <button id="menuBtn" class="icon" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">☰</button>
     <div class="logo">JARVIS</div>
     <div class="hdrRight">
+        <button class="icon" aria-label="Nueva conversación" onclick="newChat()">＋</button>
         <button id="shareBtn" class="icon" aria-label="Compartir o exportar conversación" hidden>⤴</button>
         <button class="icon" aria-label="Configuración" onclick="toggleSettings()">⚙</button>
     </div>
@@ -321,6 +322,7 @@
 <script src="ui.js"></script>
 <script src="extras.js"></script>
 <script src="billing.js"></script>
+<script src="sidebar.js"></script>
 
 </body>
 </html>

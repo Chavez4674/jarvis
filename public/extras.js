@@ -48,6 +48,15 @@ function toast(message){
 
 JX.toast = toast;
 
+// Lo usa el menú lateral (sidebar.js): este archivo es un bloque privado.
+JX.chats = {
+    list: () => store.list(),
+    remove: id => store.remove(id),
+    open: id => openChat(id),
+    getCurrentId: () => currentChatId,
+    clearCurrentId: () => { currentChatId = null; }
+};
+
 
 /* =========================
    ESTADO DEL SERVIDOR
