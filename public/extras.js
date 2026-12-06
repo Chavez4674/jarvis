@@ -1,5 +1,5 @@
 /* =====================================================
-   JARVIS 4.2 - EXTRAS
+   JARVIS 4.3 - EXTRAS
    Historial de chats, adjuntos (foto, PDF, texto), búsqueda web,
    detener/regenerar, compartir, aviso sin conexión y atajos.
 

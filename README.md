@@ -1,4 +1,4 @@
-# JARVIS 4.2
+# JARVIS 4.3
 
 Asistente virtual con voz e IA (web, PWA y app Android).
 
@@ -48,12 +48,59 @@ Los usuarios pueden borrar su historial desde Ajustes > *Borrar mi historial de 
 | `sessions` | Sesiones de inicio de sesión (30 días). |
 | `chats` | Historial de chats por usuario. |
 | `kv` | Estado de la app (modo mantenimiento). |
-| `users` | Quién inició sesión: correo, nombre, foto, primer y último acceso, cantidad de accesos. El rol no se guarda: sale de `ADMIN_EMAILS`. |
+| `users` | Quién inició sesión: correo, nombre, foto, primer y último acceso, cantidad de accesos, y su plan (con fecha de vencimiento opcional). El rol de admin no se guarda: sale de `ADMIN_EMAILS`. |
 | `usage_counters` | Mensajes y búsquedas web usados por día, por usuario y en total. Un reinicio ya no devuelve la cuota. |
 | `schema_migrations` | Qué migraciones ya se aplicaron. |
 
-Solo el límite por minuto (`RATE_LIMIT_*`) sigue en memoria, porque es una
-ventana de 60 segundos.
+Solo el límite por minuto sigue en memoria, porque es una ventana de 60 segundos.
+
+## Planes
+
+| Plan | Mensajes por minuto | Mensajes por día | Búsquedas web por día |
+| --- | --- | --- | --- |
+| **Gratis** (todos por defecto) | 15 | 150 | 30 |
+| **Pro** (de paga) | 40 | 600 | 100 |
+| **Ilimitado** (de paga) | 120 (solo antiabuso) | sin tope | sin tope |
+| **Admin** (`ADMIN_EMAILS`) | 60 | 1000 | 200 |
+
+Los números son los valores por defecto y se cambian con variables de entorno
+(ver `.env.example`: `DAILY_LIMIT_PRO`, `RATE_LIMIT_UNLIMITED`, etc.).
+El tope global diario (`DAILY_LIMIT_GLOBAL`) solo frena al plan Gratis: quien
+paga no se queda sin servicio porque los usuarios gratis agotaron el día.
+
+### Cómo darle un plan a alguien
+
+**Opción 1: variables de entorno** (la más simple; en Render, *Environment*).
+Pon sus correos en `PRO_EMAILS` o `UNLIMITED_EMAILS`, separados por coma, y
+reinicia. Manda sobre cualquier otra cosa y no necesita base de datos.
+
+**Opción 2: API de admin** (se guarda en la base, y el plan puede vencer).
+Con tu sesión de admin iniciada, abre la consola del navegador en la app
+(F12 > Consola) y pega:
+
+```js
+fetch("/api/admin/plan", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: "cliente@gmail.com", plan: "pro", days: 30 })
+}).then(r => r.json()).then(console.log)
+```
+
+- `plan`: `"free"`, `"pro"` o `"unlimited"`. Con `"free"` se le quita el plan de paga.
+- `days` (opcional): cuántos días dura. Sin él, no vence. Al vencer vuelve a Gratis.
+- Funciona aunque la persona todavía no haya iniciado sesión.
+- Si la respuesta trae `effectivePlan` distinto de `plan`, una variable de
+  entorno (`PRO_EMAILS`, `UNLIMITED_EMAILS` o `ADMIN_EMAILS`) lo está tapando.
+
+Para ver los usuarios y sus planes: `fetch("/api/admin/users").then(r => r.json()).then(console.log)`.
+
+`/api/me` ahora devuelve el plan de quien inició sesión (`plan.label` y sus
+límites), listo para mostrarlo en la interfaz.
+
+> **El cobro no está integrado.** La app aplica los límites de cada plan, pero
+> no cobra: cuando alguien pague (transferencia, PayPal, etc.), le asignas el
+> plan con una de las dos opciones. Se puede conectar un cobro automático
+> (por ejemplo Stripe) más adelante.
 
 ### Migraciones
 
@@ -76,7 +123,8 @@ Pruebas (no necesitan base de datos): `npm test`.
 ## Variables de entorno
 
 Ver `.env.example`. Las nuevas: `DATABASE_URL`, `DATABASE_SSL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
-`TAVILY_API_KEY` / `BRAVE_API_KEY`, `SEARCH_LIMIT_USER`.
+`TAVILY_API_KEY` / `BRAVE_API_KEY`, `SEARCH_LIMIT_USER`, y las de los planes
+(`PRO_EMAILS`, `UNLIMITED_EMAILS`, `*_PRO`, `RATE_LIMIT_UNLIMITED`).
 
 ## App Android (APK/AAB)
 

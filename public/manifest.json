@@ -1,7 +1,7 @@
 {
-  "name": "JARVIS 4.2",
+  "name": "JARVIS 4.3",
   "short_name": "JARVIS",
-  "description": "Asistente virtual JARVIS 4.2",
+  "description": "Asistente virtual JARVIS 4.3",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

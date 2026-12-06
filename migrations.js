@@ -64,6 +64,14 @@ const migrations = [
             );
             CREATE INDEX IF NOT EXISTS usage_counters_day_idx ON usage_counters (day);
         `
+    },
+    {
+        id: 4,
+        name: "planes de usuario (gratis, pro, ilimitado)",
+        sql: `
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'free';
+            ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at TIMESTAMPTZ;
+        `
     }
 ];
 

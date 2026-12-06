@@ -12,6 +12,7 @@ const OpenAI = require("openai");
 require("dotenv").config();
 const { createStorage } = require("./db");
 const { createSearch } = require("./search");
+const { createPlans } = require("./plans");
 const { extractPdfText } = require("./docs");
 const {
     createModelCatalog,
@@ -39,16 +40,14 @@ function parseList(value) {
         .filter(Boolean);
 }
 
-function parsePositiveInt(value, fallback) {
-    const n = parseInt(value, 10);
-    return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
 // Sesiones, chats y estado: Postgres si hay DATABASE_URL; si no, memoria.
 const storage = createStorage({
     databaseUrl: (process.env.DATABASE_URL || "").trim(),
     session
 });
+
+// Planes (Gratis, Pro, Ilimitado) y sus límites. Ver plans.js.
+const plans = createPlans(process.env);
 
 // Búsqueda web (opcional): TAVILY_API_KEY o BRAVE_API_KEY.
 const search = createSearch(process.env);
@@ -323,11 +322,13 @@ app.post("/auth/logout", (req, res) => {
 
 });
 
-app.get("/api/me", (req, res) => {
+app.get("/api/me", async (req, res) => {
 
     res.set("Cache-Control", "no-store");
 
     if (req.isAuthenticated && req.isAuthenticated()) {
+
+        const limits = await planFor(req.user);
 
         return res.json({
             ok: true,
@@ -337,6 +338,14 @@ app.get("/api/me", (req, res) => {
                 email: req.user.email,
                 photo: req.user.photo,
                 role: req.user.role
+            },
+            // null = sin tope
+            plan: {
+                id: limits.id,
+                label: limits.label,
+                perMinute: limits.rate,
+                perDay: limits.daily,
+                searchPerDay: limits.search
             }
         });
 
@@ -633,7 +642,7 @@ function buildSystemPrompt(profile, ctx = {}) {
     const personality = PERSONALITIES[profile.personality] || PERSONALITIES.jarvis;
 
     const lines = [
-        "Eres JARVIS 4.2, un asistente virtual de voz y texto, inteligente, " +
+        "Eres JARVIS 4.3, un asistente virtual de voz y texto, inteligente, " +
         "confiable y amable. Tu meta es ser tan útil como los mejores " +
         "asistentes de IA: entender lo que la persona realmente necesita y " +
         "darle una respuesta correcta, clara y bien pensada.",
@@ -785,15 +794,32 @@ function buildContextBlocks({ sources, webNote, doc, hasImage }) {
 // DATABASE_URL, para que un reinicio no devuelva toda la cuota.
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minuto
-const RATE_LIMIT_MAX_USER = parsePositiveInt(process.env.RATE_LIMIT_USER, 15);
-const RATE_LIMIT_MAX_ADMIN = parsePositiveInt(process.env.RATE_LIMIT_ADMIN, 60);
 
-// Tope diario por usuario y tope global diario (protege tu cuota de Groq).
-const DAILY_LIMIT_USER = parsePositiveInt(process.env.DAILY_LIMIT_USER, 150);
-const DAILY_LIMIT_ADMIN = parsePositiveInt(process.env.DAILY_LIMIT_ADMIN, 1000);
-const DAILY_LIMIT_GLOBAL = parsePositiveInt(process.env.DAILY_LIMIT_GLOBAL, 2000);
+// Los límites de cada plan (por minuto, por día y de búsquedas) y el tope
+// global diario (protege tu cuota de Groq) salen de plans.js.
 
 const rateLimitMap = new Map();
+
+// Límites que le tocan ahora a esta persona: admin, o el plan que tenga
+// (variables PRO_EMAILS / UNLIMITED_EMAILS, o el guardado en la base).
+// Si la base falla, se trata como plan Gratis en vez de romper el chat.
+async function planFor(user) {
+
+    const isAdmin = user.role === "admin";
+    let stored = null;
+
+    if (!isAdmin) {
+        try {
+            stored = await storage.getUserPlan(user.email);
+        } catch (e) {
+            console.error("No se pudo leer el plan:", e.message || e);
+        }
+    }
+
+    return plans.limitsFor(
+        plans.planIdFor({ email: user.email, isAdmin, stored })
+    );
+}
 
 function todayKey() {
     return new Date().toISOString().slice(0, 10);
@@ -814,19 +840,23 @@ function isRateLimited(key, max) {
 
 // Devuelve null si todo bien, o un mensaje de error si se pasó la cuota.
 // Descuenta del tope del usuario y del global en un solo paso: si alguno
-// está agotado, no se descuenta ninguno. Los admins cuentan en el global
-// pero nunca se bloquean por él.
-async function checkDailyQuota(email, isAdmin) {
+// está agotado, no se descuenta ninguno. Todos cuentan en el global, pero
+// solo el plan Gratis se bloquea por él (quien paga no se queda sin
+// servicio porque los usuarios gratis agotaron el día). `daily: null`
+// (plan Ilimitado) cuenta el uso pero nunca bloquea.
+async function checkDailyQuota(email, plan) {
 
     const owner = String(email || "").toLowerCase();
 
     const failed = await storage.consumeQuotas(todayKey(), [
-        { key: "daily:" + owner, limit: isAdmin ? DAILY_LIMIT_ADMIN : DAILY_LIMIT_USER },
-        { key: "daily:global", limit: isAdmin ? null : DAILY_LIMIT_GLOBAL }
+        { key: "daily:" + owner, limit: plan.daily },
+        { key: "daily:global", limit: plan.globalCapped ? plans.globalDaily : null }
     ]);
 
     if (failed === 0) {
-        return "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
+        return plan.id === "free"
+            ? "Alcanzaste tu límite diario de mensajes del plan Gratis. Vuelve mañana o mejora tu plan."
+            : "Alcanzaste tu límite diario de mensajes del plan " + plan.label + ". Vuelve mañana.";
     }
 
     if (failed === 1) {
@@ -838,15 +868,12 @@ async function checkDailyQuota(email, isAdmin) {
 
 // Tope diario de búsquedas web por usuario (cada una gasta cuota del
 // proveedor de búsqueda). Devuelve true si todavía puede buscar.
-const SEARCH_LIMIT_USER = parsePositiveInt(process.env.SEARCH_LIMIT_USER, 30);
-const SEARCH_LIMIT_ADMIN = parsePositiveInt(process.env.SEARCH_LIMIT_ADMIN, 200);
-
-async function checkSearchQuota(email, isAdmin) {
+async function checkSearchQuota(email, plan) {
 
     const owner = String(email || "").toLowerCase();
 
     const failed = await storage.consumeQuotas(todayKey(), [
-        { key: "search:" + owner, limit: isAdmin ? SEARCH_LIMIT_ADMIN : SEARCH_LIMIT_USER }
+        { key: "search:" + owner, limit: plan.search }
     ]);
 
     return failed === null;
@@ -1009,10 +1036,9 @@ function sse(res, payload) {
 
 app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, res) => {
 
-    const isAdmin = req.user.role === "admin";
-    const max = isAdmin ? RATE_LIMIT_MAX_ADMIN : RATE_LIMIT_MAX_USER;
+    const plan = await planFor(req.user);
 
-    if (isRateLimited(req.user.email, max)) {
+    if (isRateLimited(req.user.email, plan.rate)) {
         return res.status(429).json({
             ok: false,
             error: "Demasiadas solicitudes. Espera un momento."
@@ -1051,7 +1077,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         });
     }
 
-    const quotaError = await checkDailyQuota(req.user.email, isAdmin);
+    const quotaError = await checkDailyQuota(req.user.email, plan);
 
     if (quotaError) {
         return res.status(429).json({
@@ -1072,7 +1098,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     if (body.webSearch === true && search.enabled && !image) {
 
-        if (!(await checkSearchQuota(req.user.email, isAdmin))) {
+        if (!(await checkSearchQuota(req.user.email, plan))) {
 
             webNote =
                 "Hoy se agotó el límite de búsquedas web de este usuario: " +
@@ -1274,6 +1300,110 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     }
 
 });
+
+// =====================================================
+// ADMIN: PLANES DE USUARIO
+// =====================================================
+
+function requireAdmin(req, res, next) {
+
+    if (req.user && req.user.role === "admin") {
+        return next();
+    }
+
+    res.status(403).json({
+        ok: false,
+        error: "Solo un administrador puede hacer esto."
+    });
+}
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
+
+// El plan que realmente rige: lo guardado puede estar vencido, o estar
+// tapado por PRO_EMAILS / UNLIMITED_EMAILS / ADMIN_EMAILS.
+function effectivePlanId(email, stored) {
+    return plans.planIdFor({
+        email,
+        isAdmin: roleForEmail(email) === "admin",
+        stored
+    });
+}
+
+// Lista de usuarios (los 200 más recientes) con su plan.
+app.get("/api/admin/users", ensureAuth, requireAdmin, async (req, res) => {
+
+    res.set("Cache-Control", "no-store");
+
+    const users = await storage.listUsers(200);
+
+    res.json({
+        ok: true,
+        users: users.map(u => ({
+            ...u,
+            effectivePlan: effectivePlanId(u.email, {
+                plan: u.plan,
+                expiresAt: u.planExpiresAt
+            })
+        }))
+    });
+});
+
+// Asigna un plan. Cuerpo: { "email": "...", "plan": "free|pro|unlimited",
+// "days": 30 }. `days` es opcional: sin él, el plan no vence.
+// Pasar a "free" quita el plan de paga.
+app.post("/api/admin/plan", ensureAuth, requireAdmin, async (req, res) => {
+
+    const body = req.body || {};
+
+    const email = typeof body.email === "string"
+        ? body.email.trim().toLowerCase()
+        : "";
+
+    if (!EMAIL_RE.test(email)) {
+        return res.status(400).json({ ok: false, error: "Correo inválido." });
+    }
+
+    if (!plans.PLAN_IDS.includes(body.plan)) {
+        return res.status(400).json({
+            ok: false,
+            error: "Plan inválido. Usa: " + plans.PLAN_IDS.join(", ") + "."
+        });
+    }
+
+    let expiresAt = null;
+
+    if (body.plan !== "free" && body.days !== undefined && body.days !== null) {
+
+        const days = Number(body.days);
+
+        if (!Number.isInteger(days) || days < 1 || days > 3660) {
+            return res.status(400).json({
+                ok: false,
+                error: "days debe ser un número entero entre 1 y 3660."
+            });
+        }
+
+        expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
+    }
+
+    await storage.setUserPlan(email, body.plan, expiresAt);
+
+    console.log(
+        `💳 Plan de ${email} → ${body.plan}` +
+        (expiresAt ? ` hasta ${new Date(expiresAt).toISOString()}` : "") +
+        ` (por ${req.user.email})`
+    );
+
+    res.json({
+        ok: true,
+        email,
+        plan: body.plan,
+        expiresAt,
+        // Si es distinto de `plan`, una variable de entorno lo está tapando.
+        effectivePlan: effectivePlanId(email, { plan: body.plan, expiresAt })
+    });
+});
+
 
 // =====================================================
 // HISTORIAL DE CHATS (por usuario, en la base de datos)

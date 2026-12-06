@@ -1,5 +1,5 @@
 /* =====================================================
-   JARVIS 4.2 - Service Worker
+   JARVIS 4.3 - Service Worker
 
    Estrategia: red primero, caché como respaldo (solo para los
    archivos estáticos de la app). NUNCA se cachean ni se interceptan
@@ -7,7 +7,7 @@
    estado de mantenimiento viejo cuando no hay conexión.
 ===================================================== */
 
-const CACHE_NAME = "jarvis-4.2-v6";
+const CACHE_NAME = "jarvis-4.3-v1";
 
 const FILES_TO_CACHE = [
     "./",

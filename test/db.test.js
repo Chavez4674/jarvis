@@ -29,6 +29,7 @@ function fakePool({ failOn } = {}) {
 
     const applied = new Map();   // id -> name
     const counters = new Map();  // "key|day" -> count
+    const users = new Map();     // email -> { plan, plan_expires_at }
     const calls = [];
     let undo = null;
     let released = 0;
@@ -75,11 +76,22 @@ function fakePool({ failOn } = {}) {
             return { rows: [{ count: cur + 1 }] };
         }
 
+        if (s.startsWith("INSERT INTO users (email, plan")) {
+            users.set(params[0], { plan: params[1], plan_expires_at: params[2] });
+            return { rows: [] };
+        }
+
+        if (s.startsWith("SELECT plan, plan_expires_at FROM users")) {
+            const row = users.get(params[0]);
+            return { rows: row ? [row] : [] };
+        }
+
         return { rows: [] };
     }
 
     return {
         calls,
+        users,
         applied,
         counters,
         get released() { return released; },
@@ -173,6 +185,79 @@ test("postgres: upsertUser guarda el correo en minúsculas", async () => {
 
     await s.upsertUser({ email: "Ana@Mail.com", id: "1", name: "Ana", photo: null });
     assert.equal(params[0], "ana@mail.com");
+});
+
+
+// ---------- planes ----------
+
+test("memoria: setUserPlan y getUserPlan guardan el plan y el vencimiento", async () => {
+    const s = createStorage({ databaseUrl: "", session: fakeSession });
+
+    assert.equal(await s.getUserPlan("nadie@x.com"), null);
+
+    const vence = Date.now() + 1000;
+    await s.setUserPlan("Ana@X.com", "pro", vence);
+
+    assert.deepEqual(await s.getUserPlan("ana@x.com"), { plan: "pro", expiresAt: vence });
+});
+
+test("memoria: iniciar sesión no borra el plan ya asignado", async () => {
+    const s = createStorage({ databaseUrl: "", session: fakeSession });
+
+    await s.setUserPlan("ana@x.com", "unlimited", null);
+    await s.upsertUser({ email: "ana@x.com", id: "1", name: "Ana" });
+
+    assert.deepEqual(await s.getUserPlan("ana@x.com"), { plan: "unlimited", expiresAt: null });
+});
+
+test("memoria: un usuario nuevo nace en plan free", async () => {
+    const s = createStorage({ databaseUrl: "", session: fakeSession });
+
+    await s.upsertUser({ email: "ana@x.com", id: "1", name: "Ana" });
+
+    assert.deepEqual(await s.getUserPlan("ana@x.com"), { plan: "free", expiresAt: null });
+});
+
+test("memoria: listUsers devuelve los más recientes primero con su plan", async () => {
+    const s = createStorage({ databaseUrl: "", session: fakeSession });
+
+    await s.upsertUser({ email: "vieja@x.com", id: "1", name: "V" });
+    await new Promise(r => setTimeout(r, 5));
+    await s.upsertUser({ email: "nueva@x.com", id: "2", name: "N" });
+    await s.setUserPlan("nueva@x.com", "pro", null);
+
+    const list = await s.listUsers();
+
+    assert.deepEqual(list.map(u => u.email), ["nueva@x.com", "vieja@x.com"]);
+    assert.equal(list[0].plan, "pro");
+    assert.equal(list[1].plan, "free");
+});
+
+test("postgres: setUserPlan y getUserPlan van y vuelven (correo en minúsculas, vencimiento en ms)", async () => {
+    const pool = fakePool();
+    const s = pgStorage(pool);
+    await quiet(() => s.init());
+
+    const vence = Date.now() + 5000;
+    await s.setUserPlan("Ana@X.com", "pro", vence);
+
+    assert.ok(pool.users.has("ana@x.com"));
+    assert.equal(pool.users.get("ana@x.com").plan, "pro");
+    assert.ok(pool.users.get("ana@x.com").plan_expires_at instanceof Date);
+
+    assert.deepEqual(await s.getUserPlan("ANA@x.com"), { plan: "pro", expiresAt: vence });
+    assert.equal(await s.getUserPlan("otro@x.com"), null);
+});
+
+test("postgres: un plan sin vencimiento se guarda como null", async () => {
+    const pool = fakePool();
+    const s = pgStorage(pool);
+    await quiet(() => s.init());
+
+    await s.setUserPlan("ana@x.com", "unlimited", null);
+
+    assert.equal(pool.users.get("ana@x.com").plan_expires_at, null);
+    assert.deepEqual(await s.getUserPlan("ana@x.com"), { plan: "unlimited", expiresAt: null });
 });
 
 

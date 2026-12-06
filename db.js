@@ -312,7 +312,10 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 photo: photo || null,
                 firstLoginAt: prev ? prev.firstLoginAt : now,
                 lastLoginAt: now,
-                loginCount: prev ? prev.loginCount + 1 : 1
+                loginCount: prev ? prev.loginCount + 1 : 1,
+                // El plan no cambia al iniciar sesión.
+                plan: prev ? prev.plan : "free",
+                planExpiresAt: prev ? prev.planExpiresAt : null
             });
             return;
         }
@@ -328,6 +331,107 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 login_count   = users.login_count + 1`,
             [key, id || null, name || null, photo || null]
         );
+    }
+
+    // ---------- Planes ----------
+
+    // Plan guardado de un usuario: { plan, expiresAt } (expiresAt en ms, o
+    // null si no vence), o null si no hay registro. Quien decide si el plan
+    // sigue vigente es plans.js; aquí solo se lee.
+    async function getUserPlan(email) {
+
+        const key = String(email || "").toLowerCase();
+
+        if (!usePg()) {
+            const u = mem.users.get(key);
+            return u ? { plan: u.plan, expiresAt: u.planExpiresAt } : null;
+        }
+
+        const r = await pool.query(
+            "SELECT plan, plan_expires_at FROM users WHERE email = $1",
+            [key]
+        );
+
+        const row = r.rows[0];
+
+        return row
+            ? {
+                plan: row.plan,
+                expiresAt: row.plan_expires_at
+                    ? new Date(row.plan_expires_at).getTime()
+                    : null
+            }
+            : null;
+    }
+
+    // Asigna un plan. Funciona aunque la persona todavía no haya iniciado
+    // sesión: queda listo para cuando entre por primera vez.
+    async function setUserPlan(email, plan, expiresAt = null) {
+
+        const key = String(email || "").toLowerCase();
+
+        if (!key) return;
+
+        if (!usePg()) {
+            const prev = mem.users.get(key);
+            const now = Date.now();
+            mem.users.set(key, {
+                email: key,
+                googleId: prev ? prev.googleId : null,
+                name: prev ? prev.name : null,
+                photo: prev ? prev.photo : null,
+                firstLoginAt: prev ? prev.firstLoginAt : now,
+                lastLoginAt: prev ? prev.lastLoginAt : now,
+                loginCount: prev ? prev.loginCount : 0,
+                plan,
+                planExpiresAt: expiresAt
+            });
+            return;
+        }
+
+        await pool.query(
+            `INSERT INTO users (email, plan, plan_expires_at, login_count)
+             VALUES ($1, $2, $3, 0)
+             ON CONFLICT (email) DO UPDATE SET
+                plan            = EXCLUDED.plan,
+                plan_expires_at = EXCLUDED.plan_expires_at`,
+            [key, plan, expiresAt == null ? null : new Date(expiresAt)]
+        );
+    }
+
+    // Usuarios más recientes primero, con su plan guardado.
+    async function listUsers(limit = 200) {
+
+        if (!usePg()) {
+            return [...mem.users.values()]
+                .sort((a, b) => b.lastLoginAt - a.lastLoginAt)
+                .slice(0, limit)
+                .map(u => ({
+                    email: u.email,
+                    name: u.name,
+                    plan: u.plan,
+                    planExpiresAt: u.planExpiresAt,
+                    lastLoginAt: u.lastLoginAt,
+                    loginCount: u.loginCount
+                }));
+        }
+
+        const r = await pool.query(
+            `SELECT email, name, plan, plan_expires_at, last_login_at, login_count
+             FROM users ORDER BY last_login_at DESC LIMIT $1`,
+            [limit]
+        );
+
+        return r.rows.map(row => ({
+            email: row.email,
+            name: row.name,
+            plan: row.plan,
+            planExpiresAt: row.plan_expires_at
+                ? new Date(row.plan_expires_at).getTime()
+                : null,
+            lastLoginAt: new Date(row.last_login_at).getTime(),
+            loginCount: Number(row.login_count)
+        }));
     }
 
     // ---------- Cuotas diarias ----------
@@ -428,6 +532,9 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         deleteChat,
         deleteAllChats,
         upsertUser,
+        getUserPlan,
+        setUserPlan,
+        listUsers,
         consumeQuotas,
         MAX_MESSAGES_PER_CHAT
     };
