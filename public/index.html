@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>JARVIS 4.2</title>
+
+<meta name="theme-color" content="#090c10">
+<meta name="description" content="JARVIS 4.2 - Asistente virtual">
+
+<link rel="manifest" href="manifest.json">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+<div id="loginScreen" class="loginScreen hidden">
+
+    <div class="loginCard">
+
+        <span class="logo">JARVIS 4.2</span>
+
+        <p>Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
+
+        <a class="googleBtn" href="/auth/google">
+
+            <svg viewBox="0 0 48 48">
+                <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.9 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.5 6.1 29.5 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/>
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.5 6.1 29.5 4 24 4c-7.5 0-14 4.1-17.7 10.7z"/>
+                <path fill="#4CAF50" d="M24 44c5.4 0 10.3-2.1 14-5.5l-6.5-5.5C29.4 34.8 26.8 36 24 36c-5.3 0-9.7-3.1-11.3-7.6l-6.6 5.1C9.9 39.8 16.4 44 24 44z"/>
+                <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.3 5.7l6.5 5.5C40.9 36.8 44 31 44 24c0-1.3-.1-2.7-.4-3.5z"/>
+            </svg>
+
+            Continuar con Google
+
+        </a>
+
+        <button
+            type="button"
+            class="googleBtn"
+            style="background:transparent;color:var(--text-dim);border:1px solid rgba(0,234,255,.2);box-shadow:none;margin-top:9px"
+            onclick="continueWithoutLogin()">
+            Usar sin iniciar sesión
+        </button>
+
+        <div id="loginError" class="loginError">
+            Acceso denegado. Tu cuenta no está autorizada.
+        </div>
+
+    </div>
+
+</div>
+
+<div id="maintenanceScreen" class="maintenanceScreen hidden">
+
+    <div class="maintenanceCard">
+
+        <span class="icon-big">🛠️</span>
+
+        <h2>JARVIS EN MANTENIMIENTO</h2>
+
+        <p>
+            El sistema está recibiendo actualizaciones en este momento.
+            Vuelve a intentarlo en unos minutos.
+        </p>
+
+    </div>
+
+</div>
+
+<div id="maintenanceBanner" class="maintenanceBanner">
+    🛠️ Modo mantenimiento activo — solo tú (admin) puedes usar el sistema
+</div>
+
+<header>
+    <button class="icon" aria-label="Nueva conversación" onclick="newChat()">＋</button>
+    <div class="logo">JARVIS</div>
+    <button class="icon" aria-label="Configuración" onclick="toggleSettings()">⚙</button>
+</header>
+
+<main>
+
+<section id="view-home" class="view active">
+
+    <div class="hero">
+        <canvas id="orb" aria-hidden="true"></canvas>
+        <h1 id="greeting">Hola.</h1>
+        <div class="state">
+            <div id="stateTitle" class="stateTitle">JARVIS ONLINE</div>
+            <div id="stateSub" class="stateSub">Di "Hola JARVIS" para comenzar</div>
+        </div>
+        <div id="voiceBars" hidden></div>
+    </div>
+
+    <div id="messages" class="messages">
+        <div id="typingIndicator" class="typingIndicator"><span></span><span></span><span></span></div>
+    </div>
+
+    <div class="chips">
+        <button onclick="processCommand('¿Qué hora es?')">¿Qué hora es?</button>
+        <button onclick="processCommand('¿Qué fecha es hoy?')">Fecha de hoy</button>
+        <button onclick="processCommand('¿Qué recuerdas?')">¿Qué recuerdas?</button>
+    </div>
+
+    <div class="controls">
+        <div id="writeRow" class="writeRow">
+            <input id="input" placeholder="Escribe una orden..." aria-label="Escribe una orden" autocomplete="off">
+            <button class="send" aria-label="Enviar" onclick="sendText()">➤</button>
+        </div>
+        <button class="write" onclick="toggleWrite()">⌨ Escribir</button>
+        <button id="mic" class="mic" aria-label="Activar micrófono" onclick="toggleListening()">
+            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+    </div>
+
+</section>
+
+<section id="view-today" class="view">
+    <h2>Hoy</h2>
+    <div class="card clock" id="clock">
+        <div id="clockTime">00:00:00</div>
+        <div class="date" id="clockDate">---</div>
+    </div>
+    <div class="card" id="battery">🔋 --</div>
+    <div class="card" id="modelInfo">⚡ COMMAND ENGINE</div>
+</section>
+
+<section id="view-memory" class="view">
+    <h2>Memoria</h2>
+    <div class="muted" id="memoryInfo">🧠 MEMORIA</div>
+    <div id="memoryList"></div>
+</section>
+
+</main>
+
+<nav>
+    <button class="active" data-view="home" onclick="showView('home')"><b>◉</b>Jarvis</button>
+    <button data-view="today" onclick="showView('today')"><b>☰</b>Hoy</button>
+    <button data-view="memory" onclick="showView('memory')"><b>◈</b>Memoria</button>
+</nav>
+
+<div
+    id="settings"
+    class="settings">
+
+    <h3>Ajustes</h3>
+
+    <div
+            id="userBadge"
+            class="userBadge"
+            style="display:none"
+            onclick="toggleSettings()"
+            role="button"
+            tabindex="0"
+            aria-label="Cuenta y configuración">
+
+            <img id="userPhoto" src="" alt="">
+
+            <span class="name" id="userName2"></span>
+
+            <span class="roleTag" id="userRole">USER</span>
+
+        </div>
+
+    <div class="setting">
+
+        <label>Tu nombre</label>
+
+        <input
+            id="name"
+            placeholder="Tu nombre">
+
+    </div>
+
+    <div class="setting">
+
+        <label for="model">Modelo de IA</label>
+
+        <select id="model">
+            <option value="">Predeterminado</option>
+        </select>
+
+    </div>
+
+    <div class="setting">
+
+        <label>Personalidad</label>
+
+        <select id="personality">
+
+            <option value="jarvis">
+                JARVIS
+            </option>
+
+            <option value="friendly">
+                Amigable
+            </option>
+
+            <option value="formal">
+                Formal
+            </option>
+
+            <option value="original">
+                Original (como el modelo real)
+            </option>
+
+        </select>
+
+    </div>
+
+    <div id="adminToggle" class="adminToggle" style="display:none">
+
+        <label for="maintenanceSwitch">
+            🛠️ Modo mantenimiento
+        </label>
+
+        <div class="switch">
+            <input
+                type="checkbox"
+                id="maintenanceSwitch"
+                onchange="toggleMaintenance(this.checked)">
+            <span class="slider"></span>
+        </div>
+
+    </div>
+
+    <button
+        class="save"
+        onclick="saveSettings()">
+        Guardar
+    </button>
+
+    <button
+        class="save"
+        id="logoutBtn"
+        style="margin-top:9px;background:rgba(255,59,92,.12);border-color:rgba(255,59,92,.3);display:none"
+        onclick="logout()">
+        Cerrar sesión
+    </button>
+
+    <a
+        class="save"
+        id="loginBtn"
+        href="/auth/google"
+        style="margin-top:9px;display:none;text-align:center;text-decoration:none">
+        Iniciar sesión con Google
+    </a>
+
+</div>
+
+<script src="app.js"></script>
+<script src="ui.js"></script>
+
+</body>
+</html>

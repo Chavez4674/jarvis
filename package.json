@@ -1,0 +1,23 @@
+{
+  "name": "jarvis-ai",
+  "version": "4.2.0",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "compression": "^1.8.2",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-session": "^1.19.0",
+    "helmet": "^8.3.0",
+    "memorystore": "^1.6.8",
+    "openai": "^5.0.0",
+    "passport": "^0.7.0",
+    "passport-google-oauth20": "^2.0.0"
+  },
+  "description": "JARVIS 4.2 - asistente virtual con voz e IA",
+  "engines": {
+    "node": ">=18"
+  }
+}

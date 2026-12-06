@@ -1,0 +1,2969 @@
+
+/* =====================================================
+   JARVIS 4.2
+===================================================== */
+
+const $ = id =>
+    document.getElementById(id);
+
+
+/* =========================
+   AUTENTICACIÓN
+========================= */
+
+let currentUser = null;
+
+
+async function checkAuth(){
+
+    try{
+
+        const response =
+            await fetch("/api/me");
+
+        const data =
+            await response.json();
+
+        if(data.authenticated){
+
+            currentUser = data.user;
+
+            showApp();
+
+        }else{
+
+            showLogin();
+
+        }
+
+    }catch(e){
+
+        console.log(
+            "Auth:",
+            e
+        );
+
+        // Si /api/me no existe (por ejemplo corriendo el HTML
+        // suelto sin el servidor), dejamos usar la app igual
+        // en vez de bloquear al usuario con una pantalla rota.
+        showApp();
+
+    }
+
+    // El chequeo de mantenimiento va DESPUÉS de saber el rol del
+    // usuario (currentUser), porque un admin debe poder pasar aunque
+    // el mantenimiento esté activo.
+    checkMaintenance();
+
+}
+
+
+/* =========================
+   MODO MANTENIMIENTO
+========================= */
+
+let maintenanceActive = false;
+
+/*
+   Info del creador. Por defecto el texto de abajo; si el servidor
+   define CREATOR_INFO, /api/status la devuelve y se usa esa.
+*/
+let creatorInfo =
+    "Fui creado por un estudiante de segundo año de Desarrollo de Software, en el Instituto Nacional de Usulután.";
+
+
+async function checkMaintenance(){
+
+    try{
+
+        const response =
+            await fetch("/api/status");
+
+        const data =
+            await response.json();
+
+        maintenanceActive =
+            !!data.maintenance;
+
+        if(
+            typeof data.creator === "string" &&
+            data.creator.trim()
+        ){
+
+            creatorInfo =
+                data.creator.trim();
+
+        }
+
+    }catch(e){
+
+        // Si /api/status no responde, asumimos que NO hay
+        // mantenimiento en vez de bloquear a todos por error.
+        maintenanceActive = false;
+
+    }
+
+    applyMaintenanceUI();
+
+    if(currentUser && currentUser.role === "admin"){
+
+        $("adminToggle").style.display =
+            "flex";
+
+        $("maintenanceSwitch").checked =
+            maintenanceActive;
+
+    }
+
+}
+
+
+function applyMaintenanceUI(){
+
+    const isAdmin =
+        currentUser &&
+        currentUser.role === "admin";
+
+    if(maintenanceActive && !isAdmin){
+
+        $("maintenanceScreen").classList.remove(
+            "hidden"
+        );
+
+        $("loginScreen").classList.add(
+            "hidden"
+        );
+
+        stopListening();
+
+    }else{
+
+        $("maintenanceScreen").classList.add(
+            "hidden"
+        );
+
+    }
+
+    $("maintenanceBanner").classList.toggle(
+        "show",
+        maintenanceActive && isAdmin
+    );
+
+}
+
+
+async function toggleMaintenance(enabled){
+
+    try{
+
+        const response =
+            await fetch(
+                "/api/maintenance",
+                {
+                    method:"POST",
+
+                    headers:{
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body:JSON.stringify({
+                        enabled
+                    })
+                }
+            );
+
+        const data =
+            await response.json();
+
+        if(!data.ok){
+
+            $("maintenanceSwitch").checked =
+                !enabled;
+
+            answer(
+                "No pude cambiar el modo mantenimiento: "+
+                (data.error || "error desconocido")
+            );
+
+            return;
+
+        }
+
+        maintenanceActive =
+            data.maintenance;
+
+        applyMaintenanceUI();
+
+        answer(
+            maintenanceActive
+            ? "Modo mantenimiento activado. Solo los administradores podrán usar la IA."
+            : "Modo mantenimiento desactivado. El sistema vuelve a estar disponible para todos."
+        );
+
+    }catch(e){
+
+        $("maintenanceSwitch").checked =
+            !enabled;
+
+        answer(
+            "No pude conectar con el servidor para cambiar el modo mantenimiento."
+        );
+
+    }
+
+}
+
+
+function showLogin(){
+
+    $("loginScreen").classList.remove(
+        "hidden"
+    );
+
+    const params =
+        new URLSearchParams(
+            window.location.search
+        );
+
+    if(params.get("error")){
+
+        $("loginError").classList.add(
+            "show"
+        );
+
+    }
+
+}
+
+
+function continueWithoutLogin(){
+
+    currentUser = null;
+
+    showApp();
+
+}
+
+
+/* =========================
+   MODELOS DE IA
+========================= */
+
+function showModelInfo(){
+
+    $("modelInfo").textContent =
+        "⚡ "+(settings.model || "COMMAND ENGINE");
+
+}
+
+
+// Pide al servidor los modelos de la API conectada.
+async function loadModels(){
+
+    try{
+
+        const response =
+            await fetch("/api/models");
+
+        const data =
+            await response.json();
+
+        if(!data.ok || !data.models.length)
+            return;
+
+        const select =
+            $("model");
+
+        select.textContent = "";
+
+        data.models.forEach(function(id){
+
+            select.appendChild(
+                new Option(id,id)
+            );
+
+        });
+
+        select.value =
+            data.models.includes(settings.model)
+            ? settings.model
+            : data.default;
+
+        settings.model =
+            select.value;
+
+        showModelInfo();
+
+    }catch(e){
+
+        console.log("Modelos:",e);
+
+    }
+
+}
+
+
+function showApp(){
+
+    if(currentUser){
+        loadModels();
+    }
+
+    $("loginScreen").classList.add(
+        "hidden"
+    );
+
+    if(currentUser){
+
+        $("userBadge").style.display =
+            "flex";
+
+        $("logoutBtn").style.display =
+            "block";
+
+        $("loginBtn").style.display =
+            "none";
+
+        $("userPhoto").src =
+            currentUser.photo || "";
+
+        $("userName2").textContent =
+            (currentUser.name || "")
+            .split(" ")[0];
+
+        const roleTag =
+            $("userRole");
+
+        roleTag.textContent =
+            currentUser.role === "admin"
+            ? "ADMIN"
+            : "USER";
+
+        roleTag.classList.toggle(
+            "admin",
+            currentUser.role === "admin"
+        );
+
+        if(!recall("userName")){
+
+            remember(
+                "userName",
+                (currentUser.name || "")
+                .split(" ")[0]
+            );
+
+        }
+
+    }else{
+
+        $("userBadge").style.display =
+            "none";
+
+        $("logoutBtn").style.display =
+            "none";
+
+        $("loginBtn").style.display =
+            "block";
+
+    }
+
+    // Limpia el ?error=... de la URL sin recargar
+    if(window.location.search){
+
+        window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname
+        );
+
+    }
+
+    applyMaintenanceUI();
+
+}
+
+
+async function logout(){
+
+    try{
+
+        await fetch(
+            "/auth/logout",
+            { method:"POST" }
+        );
+
+    }catch(e){}
+
+    window.location.reload();
+
+}
+
+
+/* =========================
+   RELOJ HUD
+========================= */
+
+function updateClock(){
+
+    const now = new Date();
+
+    $("clockTime").textContent =
+        now.toLocaleTimeString(
+            "es-SV",
+            { hour:"2-digit", minute:"2-digit", second:"2-digit" }
+        );
+
+    $("clockDate").textContent =
+        now.toLocaleDateString(
+            "es-SV",
+            { weekday:"short", day:"2-digit", month:"short" }
+        ).toUpperCase();
+
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+
+/* =========================
+   MEMORY
+========================= */
+
+/*
+   Lectura/escritura segura de localStorage.
+   Un valor corrupto (o el modo privado del navegador) ya no
+   rompe toda la app al cargar.
+*/
+
+function safeParse(key){
+
+    try{
+
+        const value =
+            JSON.parse(
+                localStorage.getItem(key) || "{}"
+            );
+
+        return (
+            value &&
+            typeof value === "object" &&
+            !Array.isArray(value)
+        ) ? value : {};
+
+    }catch(e){
+
+        return {};
+
+    }
+
+}
+
+function safeSet(key,value){
+
+    try{
+
+        localStorage.setItem(
+            key,
+            JSON.stringify(value)
+        );
+
+    }catch(e){
+
+        console.log("Storage:",e);
+
+    }
+
+}
+
+let memory =
+    safeParse("jarvis_memory");
+
+let settings =
+    safeParse("jarvis_settings");
+
+
+function remember(key,value){
+
+    memory[key] = value;
+
+    safeSet(
+        "jarvis_memory",
+        memory
+    );
+
+    updateMemory();
+
+}
+
+
+function recall(key){
+
+    return memory[key];
+
+}
+
+
+function updateMemory(){
+
+    $("memoryInfo").textContent =
+        "🧠 MEMORIA "+
+        Object.keys(memory).length;
+
+}
+
+
+/* =========================
+   CHAT
+========================= */
+
+function timeLabel(){
+
+    return new Date().toLocaleTimeString(
+        "es-SV",
+        { hour:"2-digit", minute:"2-digit" }
+    );
+
+}
+
+
+/*
+   Limpia el markdown "en línea" para mostrarlo en el chat
+   (negritas, encabezados, viñetas, links) pero CONSERVA el
+   contenido de los bloques de código, que se dibujan aparte.
+*/
+
+function cleanInline(text){
+
+    return text
+        .replace(/\*\*(.*?)\*\*/g, "$1")
+        .replace(/(^|[\s(])\*(?!\s)(.*?)\*(?=[\s).,;:!?]|$)/g, "$1$2")
+        .replace(/__(.*?)__/g, "$1")
+        .replace(/`([^`\n]*)`/g, "$1")
+        .replace(/^#{1,6}\s+/gm, "")
+        .replace(/^[ \t]*[-*+]\s+/gm, "• ")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+
+}
+
+
+/*
+   Dibuja el cuerpo de un mensaje SIN innerHTML:
+   todo entra como textContent, así que no hay riesgo de XSS.
+*/
+
+function renderMessageBody(body,text){
+
+    body.textContent = "";
+
+    String(text)
+        .split("```")
+        .forEach(function(part,index){
+
+            if(index % 2 === 1){
+
+                const pre =
+                    document.createElement("pre");
+
+                const code =
+                    document.createElement("code");
+
+                code.textContent =
+                    part
+                    .replace(/^[a-zA-Z0-9+#_-]*\n/,"")
+                    .replace(/\n$/,"");
+
+                pre.appendChild(code);
+
+                body.appendChild(pre);
+
+            }else{
+
+                const clean =
+                    cleanInline(part)
+                    .replace(/^\n+|\s+$/g,"");
+
+                if(clean){
+
+                    const span =
+                        document.createElement("span");
+
+                    span.textContent = clean;
+
+                    body.appendChild(span);
+
+                }
+
+            }
+
+        });
+
+}
+
+
+function scrollMessages(){
+
+    $("messages").scrollTop =
+        $("messages").scrollHeight;
+
+}
+
+
+function addMessage(type,text){
+
+    const div =
+        document.createElement("div");
+
+    div.className =
+        "message "+type;
+
+    const who =
+        document.createElement("span");
+
+    who.className = "who";
+
+    who.textContent =
+        type === "user" ? "TÚ" : "JARVIS";
+
+    const time =
+        document.createElement("span");
+
+    time.className = "time";
+
+    time.textContent = timeLabel();
+
+    who.appendChild(time);
+
+    div.appendChild(who);
+
+    const body =
+        document.createElement("div");
+
+    body.className = "body";
+
+    div.appendChild(body);
+
+    renderMessageBody(body,text);
+
+    $("messages").insertBefore(
+        div,
+        $("typingIndicator")
+    );
+
+    scrollMessages();
+
+    return body;
+
+}
+
+
+function showTyping(show){
+
+    $("typingIndicator").classList.toggle(
+        "show",
+        show
+    );
+
+    if(show){
+
+        $("messages").scrollTop =
+            $("messages").scrollHeight;
+
+    }
+
+}
+
+
+/* =========================
+   VOICE BARS (equalizador visual del orbe)
+========================= */
+
+function buildVoiceBars(){
+
+    const container =
+        $("voiceBars");
+
+    const count = 28;
+
+    const radius = 95;
+
+    for(let i=0;i<count;i++){
+
+        const angle =
+            (360/count)*i;
+
+        const wrap =
+            document.createElement("div");
+
+        wrap.className =
+            "barWrap";
+
+        wrap.style.transform =
+            "rotate("+angle+"deg) translateY(-"+radius+"px)";
+
+        const bar =
+            document.createElement("div");
+
+        bar.className =
+            "bar";
+
+        /*
+           Duración y delay aleatorios por barra para que el
+           equalizador se vea orgánico (como una onda de voz
+           real) en vez de moverse todo en bloque y sincronizado.
+        */
+
+        bar.style.animationDuration =
+            (0.55 + Math.random()*0.55)+"s";
+
+        bar.style.animationDelay =
+            (Math.random()*0.6)+"s";
+
+        wrap.appendChild(bar);
+
+        container.appendChild(wrap);
+
+    }
+
+}
+
+
+/* =========================
+   VOICE (reconocimiento)
+========================= */
+
+let recognition = null;
+
+let listening = false;
+
+let autoListen = false;
+
+let ttsSpeaking = false;
+
+let restartTimer = null;
+
+
+function setupVoice(){
+
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if(!SpeechRecognition){
+
+        $("stateTitle").textContent =
+            "VOZ LIMITADA";
+
+        $("stateSub").textContent =
+            "Usa Chrome en Android";
+
+        return;
+
+    }
+
+    recognition =
+        new SpeechRecognition();
+
+    recognition.lang =
+        "es-SV";
+
+    /*
+       IMPORTANTE: continuous=false.
+
+       En modo continuo, cuando el reconocimiento se
+       reinicia (por ejemplo después de que JARVIS
+       termina de hablar) el navegador a veces arrastra
+       resultados de la sesión anterior o dispara
+       onresult con índices que no calzan, y eso es lo
+       que provocaba que se duplicaran palabras o
+       frases. En modo NO continuo, cada sesión escucha
+       UNA sola frase, la entrega completa y se cierra
+       sola; nosotros la reabrimos automáticamente
+       (ver onend) si el modo escucha sigue activo. Es
+       más lento a nivel técnico pero mucho más estable.
+    */
+
+    recognition.continuous =
+        false;
+
+    recognition.interimResults =
+        false;
+
+
+    recognition.onstart =
+        function(){
+
+            listening = true;
+
+            document.body.classList.add(
+                "listening"
+            );
+
+            $("mic").classList.add(
+                "active"
+            );
+
+            setState(
+                "ESCUCHANDO",
+                "Estoy esperando tu orden..."
+            );
+
+        };
+
+
+    recognition.onend =
+        function(){
+
+            listening = false;
+
+            document.body.classList.remove(
+                "listening"
+            );
+
+            $("mic").classList.remove(
+                "active"
+            );
+
+            /*
+               No reiniciamos aquí si JARVIS está
+               hablando: el reinicio real ocurre
+               cuando termina de hablar (ver speak()).
+               Así evitamos que intente arrancar el
+               reconocimiento dos veces a la vez, que
+               es lo que causaba el bloqueo del
+               micrófono.
+            */
+
+            if(autoListen && !ttsSpeaking){
+
+                clearTimeout(restartTimer);
+
+                restartTimer =
+                    setTimeout(
+                        startListening,
+                        600
+                    );
+
+            }
+
+        };
+
+
+    recognition.onerror =
+        function(event){
+
+            console.log(
+                "Voice:",
+                event.error
+            );
+
+        };
+
+
+    recognition.onresult =
+        function(event){
+
+            /*
+               Ignoramos cualquier resultado que
+               llegue mientras JARVIS está hablando.
+               Sin esto, el micrófono puede captar la
+               propia voz de JARVIS (por el altavoz)
+               y procesarla como si fuera una orden
+               nueva, haciendo que "lea otras cosas".
+            */
+
+            if(ttsSpeaking){
+
+                return;
+
+            }
+
+            /*
+               Solo procesamos resultados FINALES. Con
+               continuous=false + interimResults=false
+               cada sesión entrega como mucho un
+               resultado final, así que ya no hace falta
+               recorrer por resultIndex.
+            */
+
+            let finalText = "";
+
+            for(
+                let i=0;
+                i<event.results.length;
+                i++
+            ){
+
+                if(event.results[i].isFinal){
+
+                    finalText +=
+                        event.results[i][0]
+                        .transcript;
+
+                }
+
+            }
+
+            finalText =
+                finalText.trim();
+
+            if(finalText){
+
+                processVoice(finalText);
+
+            }
+
+        };
+
+}
+
+
+function startListening(){
+
+    if(!recognition)
+        return;
+
+    /*
+       Si ya está escuchando o JARVIS está
+       hablando, no intentamos arrancar de nuevo.
+       Llamar a start() sobre un reconocimiento que
+       ya está activo lanza un error (InvalidState)
+       que antes se tragaba en silencio y dejaba el
+       micrófono "colgado" (icono activo pero sin
+       funcionar realmente).
+    */
+
+    if(listening || ttsSpeaking)
+        return;
+
+    try{
+
+        recognition.start();
+
+    }catch(e){
+
+        console.log(
+            "No se pudo iniciar el micrófono:",
+            e
+        );
+
+    }
+
+}
+
+
+function stopListening(){
+
+    autoListen = false;
+
+    clearTimeout(restartTimer);
+
+    if(recognition){
+
+        try{
+            recognition.stop();
+        }catch(e){}
+
+    }
+
+}
+
+
+function toggleListening(){
+
+    if(!recognition){
+
+        speak(
+            "El reconocimiento de voz no está disponible."
+        );
+
+        return;
+
+    }
+
+    if(listening){
+
+        stopListening();
+
+    }else{
+
+        autoListen = true;
+
+        startListening();
+
+    }
+
+}
+
+
+/* =========================
+   SPEECH
+========================= */
+
+/*
+   Los navegadores cargan la lista de voces
+   de forma asíncrona. Si llamamos a
+   getVoices() apenas arranca la página,
+   casi siempre devuelve una lista vacía y
+   terminamos usando la voz por defecto
+   (robótica/genérica) en vez de una voz
+   real en español. Por eso guardamos la
+   lista en cuanto el navegador avisa que
+   ya está lista.
+*/
+
+let cachedVoices = [];
+
+function loadVoices(){
+
+    cachedVoices =
+        speechSynthesis.getVoices();
+
+}
+
+if(window.speechSynthesis){
+
+    loadVoices();
+
+    speechSynthesis.onvoiceschanged =
+        loadVoices;
+
+}
+
+
+function pickSpanishVoice(){
+
+    if(!cachedVoices.length)
+        return null;
+
+    const spanishVoices =
+        cachedVoices.filter(
+            v =>
+            v.lang &&
+            v.lang
+            .toLowerCase()
+            .startsWith("es")
+        );
+
+    if(!spanishVoices.length)
+        return null;
+
+    /*
+       Preferimos una voz masculina real
+       (por nombre conocido) en vez de la
+       primera voz en español disponible,
+       que muchas veces es femenina o muy
+       robótica.
+    */
+
+    const malePattern =
+        /male|hombre|jorge|diego|pablo|carlos|javier|enrique|juan|miguel|mateo|leo/i;
+
+    const male =
+        spanishVoices.find(
+            v => malePattern.test(v.name)
+        );
+
+    if(male)
+        return male;
+
+    /*
+       Si no hay ninguna que matchee por
+       nombre, preferimos una voz de
+       Google/Microsoft en español latino
+       (suelen sonar más naturales que las
+       voces del sistema).
+    */
+
+    const natural =
+        spanishVoices.find(
+            v =>
+            /google|microsoft/i.test(v.name)
+        );
+
+    return natural || spanishVoices[0];
+
+}
+
+
+function stripMarkdown(text){
+
+    return text
+
+        // negrita/cursiva: **texto** *texto* __texto__ _texto_
+        .replace(/\*\*(.*?)\*\*/g, "$1")
+        .replace(/\*(.*?)\*/g, "$1")
+        .replace(/__(.*?)__/g, "$1")
+        .replace(/_(.*?)_/g, "$1")
+
+        // código en línea o bloques
+        .replace(/```[\s\S]*?```/g, "")
+        .replace(/`([^`]*)`/g, "$1")
+
+        // encabezados tipo ## Título
+        .replace(/^#{1,6}\s+/gm, "")
+
+        // viñetas de listas
+        .replace(/^[\s]*[-*+]\s+/gm, "")
+
+        // links markdown [texto](url)
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+
+        // asteriscos o guiones sueltos que hayan quedado
+        .replace(/[*_#]/g, "")
+
+        .trim();
+
+}
+
+
+/*
+   Token de turno de habla.
+
+   ESTE ES EL FIX DEL BUG PRINCIPAL:
+
+   Antes, cada llamada a speak() hacía
+   speechSynthesis.cancel() para cortar la frase
+   anterior. Pero esa frase interrumpida disparaba
+   igual su propio onerror/onend, y ese callback
+   viejo terminaba apagando "ttsSpeaking" y
+   reactivando el micrófono AUNQUE la frase nueva
+   ya estuviera sonando por el altavoz. Resultado:
+   el micrófono se encendía y apagaba solo, se
+   escuchaba a sí mismo y todo se volvía inestable.
+
+   Con este token, solo el callback de la ÚLTIMA
+   frase pedida puede tocar el estado del micrófono.
+   Cualquier callback de una frase vieja e
+   interrumpida se ignora.
+*/
+
+let speechToken = 0;
+
+
+/*
+   speechClean(): deja SOLO lo que se puede pronunciar.
+
+   Lo que JARVIS escribe en el chat no cambia; esto solo afecta a lo
+   que dice en voz alta. Hace tres cosas:
+   1) Quita lo que no se debe leer: bloques de código, enlaces y emojis.
+   2) Convierte símbolos útiles en palabras (% → "por ciento",
+      $5 → "5 dólares", 20°C → "20 grados Celsius", 2+3 → "2 más 3"...).
+   3) Elimina cualquier otro símbolo, para que nunca diga "asterisco",
+      "numeral" o "guion bajo". Solo quedan letras, números y la
+      puntuación básica que da las pausas (. , ; : ? ! ¿ ¡).
+*/
+
+function speechClean(text){
+
+    let t = String(text);
+
+    // 1) código y enlaces
+    t = t
+        .replace(/```[\s\S]*?(```|$)/g," ")
+        .replace(/https?:\/\/\S+|www\.\S+/gi," ");
+
+    // 2) símbolos con significado → palabras
+    //    (antes de quitar el markdown, que borra asteriscos)
+    t = t
+        // snake_case: "mi_archivo" se lee "mi archivo", no "miarchivo"
+        .replace(/([\p{L}\p{N}])_+(?=[\p{L}\p{N}])/gu,"$1 ")
+        .replace(/(\d)\s?[×*]\s?(\d)/g,"$1 por $2")
+        .replace(/(\d)\s?x\s?(\d)/gi,"$1 por $2")
+        .replace(/\$\s?(\d(?:[\d.,]*\d)?)/g,"$1 dólares")
+        .replace(/€\s?(\d(?:[\d.,]*\d)?)/g,"$1 euros")
+        .replace(/(\d)\s?%/g,"$1 por ciento")
+        .replace(/%/g," por ciento ")
+        .replace(/°\s?C\b/g," grados Celsius")
+        .replace(/°\s?F\b/g," grados Fahrenheit")
+        .replace(/°/g," grados ")
+        .replace(/&/g," y ")
+        .replace(/(\d)\s?\+\s?(\d)/g,"$1 más $2")
+        .replace(/\s\+\s/g," más ")
+        .replace(/÷/g," entre ")
+        .replace(/=/g," igual a ")
+        .replace(/(^|\s)[-−–]\s?(\d)/g,"$1menos $2")
+        .replace(/(\d)\s?[-–]\s?(\d)/g,"$1 a $2");
+
+    // markdown (negritas, encabezados, viñetas, links)
+    t = stripMarkdown(t);
+
+    // 3) emojis y símbolos
+    t = t
+        .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu," ")
+        // cada salto de línea sin puntuación pasa a ser una pausa
+        .replace(/([^.!?:;,\s])[ \t]*\n+/g,"$1. ")
+        // solo letras, números, espacios y puntuación de pausa
+        .replace(/[^\p{L}\p{N}\s.,;:?!¿¡]/gu," ");
+
+    // limpieza final de espacios y puntuación repetida
+    return t
+        .replace(/\s+/g," ")
+        .replace(/\s+([.,;:?!])/g,"$1")
+        .replace(/([.,;:?!])(\s*[.,;:])+/g,"$1")
+        .replace(/^[\s.,;:]+/,"")
+        .trim();
+
+}
+
+
+/*
+   Un "turno de habla" agrupa una o varias frases que JARVIS dice
+   seguidas (por ejemplo, las que llegan una a una desde el streaming
+   de la IA). El micrófono solo se reactiva cuando TODAS las frases
+   del turno terminaron y el turno fue cerrado con endSpeech().
+*/
+
+function beginSpeech(){
+
+    const turn = {
+        token: ++speechToken,
+        pending: 0,
+        done: false
+    };
+
+    if(window.speechSynthesis){
+
+        speechSynthesis.cancel();
+
+    }
+
+    ttsSpeaking = true;
+
+    clearTimeout(restartTimer);
+
+    if(recognition && listening){
+
+        try{
+            recognition.stop();
+        }catch(e){}
+
+    }
+
+    document.body.classList.add(
+        "speaking"
+    );
+
+    return turn;
+
+}
+
+
+function finishSpeech(turn){
+
+    // Ignoramos turnos viejos/interrumpidos.
+    if(turn.token !== speechToken)
+        return;
+
+    ttsSpeaking = false;
+
+    document.body.classList.remove(
+        "speaking"
+    );
+
+    setState(
+        "JARVIS",
+        "Esperando siguiente orden..."
+    );
+
+    if(autoListen){
+
+        clearTimeout(restartTimer);
+
+        restartTimer =
+            setTimeout(
+                startListening,
+                400
+            );
+
+    }
+
+}
+
+
+function speakPart(turn,text){
+
+    if(!window.speechSynthesis)
+        return;
+
+    const cleanText =
+        speechClean(text);
+
+    // Si no queda nada pronunciable, no se dice nada.
+    if(!/[\p{L}\p{N}]/u.test(cleanText))
+        return;
+
+    const u =
+        new SpeechSynthesisUtterance(
+            cleanText
+        );
+
+    u.lang =
+        "es-SV";
+
+    u.rate =
+        .95;
+
+    u.pitch =
+        .85;
+
+    const voice =
+        pickSpanishVoice();
+
+    if(voice)
+        u.voice = voice;
+
+    turn.pending++;
+
+    function partEnded(){
+
+        if(turn.token !== speechToken)
+            return;
+
+        turn.pending--;
+
+        if(turn.done && turn.pending <= 0){
+
+            finishSpeech(turn);
+
+        }
+
+    }
+
+    u.onend = partEnded;
+
+    u.onerror = partEnded;
+
+    speechSynthesis.speak(u);
+
+}
+
+
+function endSpeech(turn){
+
+    turn.done = true;
+
+    if(turn.pending <= 0){
+
+        finishSpeech(turn);
+
+    }
+
+}
+
+
+function speak(text){
+
+    if(!window.speechSynthesis)
+        return;
+
+    const turn =
+        beginSpeech();
+
+    speakPart(turn,text);
+
+    endSpeech(turn);
+
+}
+
+
+function answer(text){
+
+    document.body.classList.remove(
+        "thinking"
+    );
+
+    showTyping(false);
+
+    addMessage(
+        "jarvis",
+        text
+    );
+
+    setState(
+        "HABLANDO",
+        "JARVIS está respondiendo..."
+    );
+
+    speak(text);
+
+}
+
+
+/* =========================
+   STATE
+========================= */
+
+function setState(title,sub){
+
+    $("stateTitle").textContent =
+        title;
+
+    $("stateSub").textContent =
+        sub;
+
+}
+
+
+/* =====================================================
+   INTENT ENGINE
+===================================================== */
+
+/*
+   normalize(): minúsculas y sin espacios sobrantes (conserva
+   acentos y ñ, para los textos que se guardan o se buscan).
+
+   fold(): además quita acentos y signos. Se usa SOLO para comparar,
+   así "¿Qué hora es?" y "que hora es" se reconocen igual y no
+   dependemos de \b con letras acentuadas (JavaScript no las trata
+   como parte de una palabra).
+*/
+
+function normalize(text){
+
+    return text
+        .toLowerCase()
+        .trim();
+
+}
+
+function fold(text){
+
+    return normalize(text)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g,"")
+        .replace(/[¿?¡!.,;:]+/g," ")
+        .replace(/\s+/g," ")
+        .trim();
+
+}
+
+function cleanQuery(text){
+
+    return text
+        .replace(/[.,;:!?¿¡\s]+$/,"")
+        .trim();
+
+}
+
+function titleCase(word){
+
+    return word.charAt(0).toUpperCase() + word.slice(1);
+
+}
+
+
+const OPEN_TARGETS = {
+
+    "youtube":      { type:"open", url:"https://www.youtube.com",   name:"YouTube" },
+    "google":       { type:"open", url:"https://www.google.com",    name:"Google" },
+    "google maps":  { type:"open", url:"https://maps.google.com",   name:"Google Maps" },
+    "maps":         { type:"open", url:"https://maps.google.com",   name:"Google Maps" },
+    "instagram":    { type:"open", url:"https://www.instagram.com", name:"Instagram" },
+    "gmail":        { type:"open", url:"https://mail.google.com",   name:"Gmail" },
+    "whatsapp":     { type:"whatsapp" }
+
+};
+
+const NAME_STOP_WORDS = new Set([
+    "y","e","que","pero","para","asi","soy","tengo","vivo",
+    "estoy","quiero","porque","necesito","hoy"
+]);
+
+
+/*
+   Los comandos locales solo se activan con frases CLARAS.
+   Todo lo demás (preguntas abiertas) va a la IA. Antes, palabras
+   sueltas como "tiempo", "dia", "carga" o "hola" capturaban
+   preguntas que debía contestar la IA.
+*/
+
+function detectIntent(command){
+
+    const raw = normalize(command);   // conserva acentos/ñ
+    const c   = fold(command);        // solo para comparar
+
+
+    /* CREADOR (primero, para que "hola, quién te creó" funcione) */
+
+    if(
+        /\bquien te (creo|hizo|programo|desarrollo|diseno|invento|construyo|armo)\b/.test(c) ||
+        /\bquien (creo|hizo|programo|desarrollo|diseno|invento|construyo|armo) (a |este |esta |el |al )?(jarvis|asistente|app|aplicacion|programa|sistema)\b/.test(c) ||
+        /\bquien (es|fue) (tu|el) (creador|programador|desarrollador|autor|dueno)\b/.test(c) ||
+        /\b(tu|su) (creador|programador|desarrollador|autor)\b/.test(c) ||
+        /\bquien esta detras de (ti|jarvis)\b/.test(c) ||
+        /\bde quien eres (obra|creacion)\b/.test(c)
+    ){
+
+        return { type:"creator" };
+
+    }
+
+
+    /* MANTENIMIENTO (solo admins; el servidor lo vuelve a validar).
+       Se revisa primero "desactivar": contiene la palabra "activa". */
+
+    if(
+        /\b(desactiva|desactivar|quita|quitar|apaga|apagar)\s+(el\s+)?(modo\s+)?mantenimiento\b/.test(c)
+    ){
+
+        return { type:"maintenance_off" };
+
+    }
+
+    if(
+        /\b(activa|activar|enciende|encender|pon|poner)\s+(el\s+)?(modo\s+)?mantenimiento\b/.test(c) ||
+        /\bmodo mantenimiento (activa|activar|on)\b/.test(c)
+    ){
+
+        return { type:"maintenance_on" };
+
+    }
+
+
+    /* DETENER ESCUCHA */
+
+    if(
+        /\b(deja|para|pare)\s+de\s+escuchar\b/.test(c) ||
+        /\bdetente\b/.test(c)
+    ){
+
+        return { type:"stop" };
+
+    }
+
+
+    /* YOUTUBE */
+
+    let yt =
+        raw.match(/^(?:busca|buscar|pon|poner|reproduce|reproducir)\s+(.+?)\s+en\s+youtube[.!?\s]*$/);
+
+    if(yt){
+
+        return {
+            type:"youtube_search",
+            query:cleanQuery(yt[1])
+        };
+
+    }
+
+    yt =
+        raw.match(/(?:busca|buscar|pon|poner|reproduce|reproducir)\b.*?\byoutube\s+(.+)/);
+
+    if(yt){
+
+        return {
+            type:"youtube_search",
+            query:cleanQuery(yt[1])
+        };
+
+    }
+
+    yt =
+        raw.match(/^youtube\s+(.+)/);
+
+    if(yt){
+
+        return {
+            type:"youtube_search",
+            query:cleanQuery(yt[1])
+        };
+
+    }
+
+
+    /* GOOGLE */
+
+    let g =
+        raw.match(/^(?:busca|buscar)\s+(.+?)\s+en\s+google[.!?\s]*$/);
+
+    if(!g){
+
+        g =
+            raw.match(/^(?:busca|buscar|google)\s+(?:en\s+google\s+)?(.+)/);
+
+    }
+
+    if(g){
+
+        return {
+            type:"google_search",
+            query:cleanQuery(g[1])
+        };
+
+    }
+
+
+    /* ABRIR APPS / SITIOS */
+
+    const open =
+        c.match(/\b(?:abre|abrir|abreme|abrime)\s+(?:la\s+)?(?:app\s+de\s+|aplicacion\s+de\s+)?(google maps|maps|youtube|whatsapp|instagram|gmail|google)\b/);
+
+    if(open){
+
+        return OPEN_TARGETS[open[1]];
+
+    }
+
+
+    /* NOMBRE */
+
+    if(
+        /\bcomo me llamo\b/.test(c) ||
+        /\bcual es mi nombre\b/.test(c)
+    ){
+
+        return { type:"recall_name" };
+
+    }
+
+    const nm =
+        raw.match(/(?:me llamo|mi nombre es)\s+([\p{L}][\p{L}'-]*(?:\s+[\p{L}][\p{L}'-]*){0,2})/u);
+
+    if(nm){
+
+        const keep = [];
+
+        for(const word of nm[1].split(/\s+/)){
+
+            if(NAME_STOP_WORDS.has(fold(word)))
+                break;
+
+            keep.push(titleCase(word));
+
+        }
+
+        if(keep.length){
+
+            return {
+                type:"remember_name",
+                name:keep.join(" ")
+            };
+
+        }
+
+    }
+
+
+    /* MEMORIA */
+
+    const rem =
+        raw.match(/recuerda que\s+(.+)/);
+
+    if(rem){
+
+        return {
+            type:"remember",
+            text:cleanQuery(rem[1])
+        };
+
+    }
+
+    if(/\bque recuerdas\b/.test(c)){
+
+        return { type:"memory" };
+
+    }
+
+    if(
+        /\bolvida todo\b/.test(c) ||
+        /\bborra (tu|la) memoria\b/.test(c)
+    ){
+
+        return { type:"clear_memory" };
+
+    }
+
+
+    /* MODO OSCURO / RECARGAR */
+
+    if(
+        /\bmodo oscuro\b/.test(c) ||
+        /\bactiva(r)? (el )?oscuro\b/.test(c)
+    ){
+
+        return { type:"dark" };
+
+    }
+
+    if(
+        /\breinicia jarvis\b/.test(c) ||
+        /\brecarga(r)? (la )?(pagina|app|aplicacion)\b/.test(c) ||
+        /^recarga(r)?$/.test(c)
+    ){
+
+        return { type:"reload" };
+
+    }
+
+
+    /* HORA */
+
+    if(
+        /\bque hora (es|son|tenemos)\b/.test(c) ||
+        /\b(dime|dame|di|decime)\s+la\s+hora\b/.test(c) ||
+        /\bhora actual\b/.test(c) ||
+        /^(la )?hora$/.test(c)
+    ){
+
+        return { type:"time" };
+
+    }
+
+
+    /* FECHA */
+
+    if(
+        /\bque (dia|fecha) (es|estamos|tenemos)\b/.test(c) ||
+        /\bque dia de la semana\b/.test(c) ||
+        /\ba cuanto estamos\b/.test(c) ||
+        /\b(dime|dame|di|decime)\s+la\s+fecha\b/.test(c) ||
+        /\b(fecha|dia) de hoy\b/.test(c) ||
+        /^(la )?fecha$/.test(c)
+    ){
+
+        return { type:"date" };
+
+    }
+
+
+    /* BATERÍA */
+
+    if(
+        /\b(cuanta|cuanto|que) (bateria|carga)\b/.test(c) ||
+        /\bnivel de (la )?(bateria|carga)\b/.test(c) ||
+        /\bestado de (la )?bateria\b/.test(c) ||
+        /\bbateria (me )?(queda|tengo)\b/.test(c) ||
+        /\bbateria (del|de mi) (telefono|celular|movil|dispositivo)\b/.test(c) ||
+        /^(la )?bateria$/.test(c)
+    ){
+
+        return { type:"battery" };
+
+    }
+
+
+    /* SALUDO: solo si el mensaje ES un saludo corto.
+       Antes, "hola, explícame la fotosíntesis" se quedaba en el saludo. */
+
+    if(
+        /^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|ey|saludos|que tal)( jarvis| amigo| a todos| como estas| que tal)?$/.test(c)
+    ){
+
+        return { type:"greeting" };
+
+    }
+
+
+    return {
+        type:"ai"
+    };
+
+}
+
+
+/* =====================================================
+   EXECUTE INTENT
+===================================================== */
+
+function executeIntent(intent){
+
+    switch(intent.type){
+
+        case "time":
+
+            const time =
+                new Date()
+                .toLocaleTimeString(
+                    "es-SV",
+                    {
+                        hour:"2-digit",
+                        minute:"2-digit"
+                    }
+                );
+
+            answer(
+                "Son las "+time.replace(/\.$/,"")+"."
+            );
+
+            break;
+
+
+        case "date":
+
+            const date =
+                new Date()
+                .toLocaleDateString(
+                    "es-SV",
+                    {
+                        weekday:"long",
+                        day:"numeric",
+                        month:"long",
+                        year:"numeric"
+                    }
+                );
+
+            answer(
+                "Hoy es "+date+"."
+            );
+
+            break;
+
+
+        case "battery":
+
+            getBattery();
+
+            break;
+
+
+        case "youtube_search":
+
+            answer(
+                "Buscando "+intent.query+
+                " en YouTube."
+            );
+
+            setTimeout(
+                function(){
+
+                    window.open(
+                        "https://www.youtube.com/results?search_query="+
+                        encodeURIComponent(
+                            intent.query
+                        ),
+                        "_blank"
+                    );
+
+                },
+                700
+            );
+
+            break;
+
+
+        case "google_search":
+
+            answer(
+                "Buscando "+intent.query+
+                " en Google."
+            );
+
+            setTimeout(
+                function(){
+
+                    window.open(
+                        "https://www.google.com/search?q="+
+                        encodeURIComponent(
+                            intent.query
+                        ),
+                        "_blank"
+                    );
+
+                },
+                700
+            );
+
+            break;
+
+
+        case "open":
+
+            answer(
+                "Abriendo "+intent.name+"."
+            );
+
+            setTimeout(
+                function(){
+
+                    window.open(
+                        intent.url,
+                        "_blank"
+                    );
+
+                },
+                700
+            );
+
+            break;
+
+
+        case "whatsapp":
+
+            answer(
+                "Intentando abrir WhatsApp."
+            );
+
+            setTimeout(
+                function(){
+
+                    window.location.href =
+                        "whatsapp://";
+
+                },
+                700
+            );
+
+            break;
+
+
+        case "remember_name":
+
+            remember(
+                "userName",
+                intent.name
+            );
+
+            answer(
+                "Entendido. Recordaré que te llamas "+
+                intent.name+"."
+            );
+
+            break;
+
+
+        case "recall_name":
+
+            const userName =
+                recall("userName");
+
+            answer(
+                userName
+                ? "Te llamas "+userName+"."
+                : "Todavía no me has dicho tu nombre."
+            );
+
+            break;
+
+
+        case "remember":
+
+            const key =
+                "nota_"+Date.now();
+
+            remember(
+                key,
+                intent.text
+            );
+
+            answer(
+                "Lo recordaré durante el uso de esta aplicación."
+            );
+
+            break;
+
+
+        case "memory":
+
+            const values =
+                Object.values(memory);
+
+            if(values.length){
+
+                answer(
+                    "Recuerdo: "+
+                    values.join(". ")
+                );
+
+            }else{
+
+                answer(
+                    "Mi memoria está vacía."
+                );
+
+            }
+
+            break;
+
+
+        case "clear_memory":
+
+            memory = {};
+
+            chatHistory = [];
+
+            try{
+                localStorage.removeItem(
+                    "jarvis_memory"
+                );
+            }catch(e){}
+
+            updateMemory();
+
+            answer(
+                "Mi memoria local ha sido borrada."
+            );
+
+            break;
+
+
+        case "stop":
+
+            stopListening();
+
+            answer(
+                "Modo escucha desactivado."
+            );
+
+            break;
+
+
+        case "dark":
+
+            document.body.style.background =
+                "#000000";
+
+            answer(
+                "Modo oscuro activado."
+            );
+
+            break;
+
+
+        case "reload":
+
+            answer(
+                "Reiniciando JARVIS."
+            );
+
+            setTimeout(
+                function(){
+
+                    location.reload();
+
+                },
+                900
+            );
+
+            break;
+
+
+        case "greeting":
+
+            const n =
+                recall("userName");
+
+            answer(
+                n
+                ? "Hola "+n+". ¿Qué necesitas?"
+                : "Hola. ¿Qué necesitas?"
+            );
+
+            break;
+
+
+        case "creator":
+
+            answer(
+                creatorInfo
+            );
+
+            break;
+
+
+        case "maintenance_on":
+
+            if(currentUser && currentUser.role === "admin"){
+
+                toggleMaintenance(true);
+
+            }else{
+
+                answer(
+                    "Solo un administrador puede activar el modo mantenimiento."
+                );
+
+            }
+
+            break;
+
+
+        case "maintenance_off":
+
+            if(currentUser && currentUser.role === "admin"){
+
+                toggleMaintenance(false);
+
+            }else{
+
+                answer(
+                    "Solo un administrador puede desactivar el modo mantenimiento."
+                );
+
+            }
+
+            break;
+
+
+        case "ai":
+
+            askAI(
+                currentCommand
+            );
+
+            break;
+
+    }
+
+}
+
+
+/* =====================================================
+   PROCESS COMMAND
+===================================================== */
+
+let currentCommand = "";
+
+
+function processCommand(text){
+
+    currentCommand =
+        text;
+
+    addMessage(
+        "user",
+        text
+    );
+
+    const intent =
+        detectIntent(text);
+
+    if(intent.type === "ai"){
+
+        askAI(text);
+
+    }else{
+
+        executeIntent(intent);
+
+    }
+
+}
+
+
+/* =====================================================
+   VOICE
+===================================================== */
+
+let lastVoiceText = "";
+
+let lastVoiceTime = 0;
+
+
+function processVoice(text){
+
+    const command =
+        normalize(text);
+
+    /*
+       Anti-duplicado: si por cualquier motivo el
+       reconocimiento entrega la MISMA frase dos veces
+       en menos de 2.5s (por ejemplo, un reinicio que se
+       solapa con la sesión anterior), la segunda vez la
+       ignoramos en vez de procesarla como una orden
+       nueva.
+    */
+
+    const now =
+        Date.now();
+
+    if(
+        command === lastVoiceText &&
+        (now - lastVoiceTime) < 2500
+    ){
+
+        return;
+
+    }
+
+    lastVoiceText = command;
+
+    lastVoiceTime = now;
+
+    if(
+        command.includes(
+            "hola jarvis"
+        ) ||
+        command.includes(
+            "oye jarvis"
+        ) ||
+        command.includes(
+            "hey jarvis"
+        )
+    ){
+
+        autoListen = true;
+
+        answer(
+            "Sí. Estoy escuchando."
+        );
+
+        return;
+
+    }
+
+    if(!autoListen){
+
+        return;
+
+    }
+
+    processCommand(text);
+
+}
+
+
+/* =====================================================
+   TEXT
+===================================================== */
+
+function sendText(){
+
+    const text =
+        $("input")
+        .value
+        .trim();
+
+    if(!text)
+        return;
+
+    $("input").value = "";
+
+    autoListen = true;
+
+    processCommand(text);
+
+}
+
+
+$("input").addEventListener(
+    "keydown",
+    function(event){
+
+        if(event.key === "Enter"){
+
+            sendText();
+
+        }
+
+    }
+);
+
+
+/* =====================================================
+   BATTERY
+===================================================== */
+
+async function getBattery(){
+
+    if(!navigator.getBattery){
+
+        answer(
+            "Tu navegador no permite consultar la batería."
+        );
+
+        return;
+
+    }
+
+    try{
+
+        const battery =
+            await navigator.getBattery();
+
+        const level =
+            Math.round(
+                battery.level*100
+            );
+
+        updateBatteryBadge(level);
+
+        answer(
+            "La batería está al "+
+            level+" por ciento."
+        );
+
+    }catch(e){
+
+        answer(
+            "No pude consultar la batería."
+        );
+
+    }
+
+}
+
+
+function updateBatteryBadge(level){
+
+    const badge = $("battery");
+
+    badge.textContent =
+        "🔋 "+level+"%";
+
+    badge.classList.remove("warn","critical");
+
+    if(level <= 15){
+
+        badge.classList.add("critical");
+
+    }else if(level <= 30){
+
+        badge.classList.add("warn");
+
+    }
+
+}
+
+
+/* =====================================================
+   IA
+===================================================== */
+
+/*
+   Historial de la conversación con la IA (solo en memoria).
+   Se envía junto con cada mensaje para que JARVIS recuerde de qué
+   se estaba hablando. El servidor lo vuelve a validar y recortar.
+*/
+
+const MAX_CLIENT_HISTORY = 10;
+
+let chatHistory = [];
+
+let aiRequestId = 0;
+
+let aiAbort = null;
+
+
+function getProfile(){
+
+    const personalitySelect =
+        $("personality");
+
+    return {
+
+        userName:
+            String(
+                recall("userName") ||
+                settings.userName ||
+                ""
+            ),
+
+        personality:
+            settings.personality ||
+            (personalitySelect ? personalitySelect.value : "") ||
+            "jarvis"
+
+    };
+
+}
+
+
+function stopThinking(){
+
+    document.body.classList.remove(
+        "thinking"
+    );
+
+    showTyping(false);
+
+}
+
+
+function rememberExchange(userText,assistantText){
+
+    chatHistory.push(
+        { role:"user", content:userText },
+        { role:"assistant", content:assistantText }
+    );
+
+    if(chatHistory.length > MAX_CLIENT_HISTORY){
+
+        chatHistory =
+            chatHistory.slice(-MAX_CLIENT_HISTORY);
+
+    }
+
+}
+
+
+async function askAI(text){
+
+    // Si había una respuesta en curso, la cancelamos.
+    if(aiAbort){
+
+        try{
+            aiAbort.abort();
+        }catch(e){}
+
+    }
+
+    const requestId = ++aiRequestId;
+
+    const controller = new AbortController();
+
+    aiAbort = controller;
+
+    document.body.classList.add(
+        "thinking"
+    );
+
+    showTyping(true);
+
+    setState(
+        "IA ACTIVA",
+        "JARVIS está pensando..."
+    );
+
+
+    // ¿Sigue vigente esta petición (no la reemplazó otra)?
+    const isCurrent = () => requestId === aiRequestId;
+
+
+    let turn = null;          // turno de voz (streaming)
+    let body = null;          // burbuja del mensaje
+    let full = "";            // texto completo recibido
+    let speakBuf = "";        // texto pendiente de decir
+    let inCode = false;       // dentro de un bloque ``` (no se lee)
+    let usedModel = "";       // modelo que contestó
+
+
+    function flushSpeech(final){
+
+        if(!turn)
+            return;
+
+        if(final){
+
+            if(speakBuf.trim())
+                speakPart(turn,speakBuf);
+
+            speakBuf = "";
+
+            return;
+
+        }
+
+        // Hablamos hasta la última frase completa, pero sin
+        // trocear de más: mínimo ~30 caracteres por bloque.
+        const re = /[.!?…]+(?=\s)|\n/g;
+
+        let cut = -1;
+        let m;
+
+        while((m = re.exec(speakBuf)) !== null){
+
+            cut = m.index + m[0].length;
+
+        }
+
+        if(cut >= 30){
+
+            speakPart(
+                turn,
+                speakBuf.slice(0,cut)
+            );
+
+            speakBuf =
+                speakBuf.slice(cut);
+
+        }
+
+    }
+
+
+    function onDelta(piece){
+
+        if(!body){
+
+            stopThinking();
+
+            body =
+                addMessage("jarvis","");
+
+            if(usedModel){
+
+                body.parentNode
+                    .querySelector(".who")
+                    .title = usedModel;
+
+                body.parentNode
+                    .querySelector(".time")
+                    .textContent += " · "+usedModel;
+
+            }
+
+            setState(
+                "HABLANDO",
+                "JARVIS está respondiendo..."
+            );
+
+            if(window.speechSynthesis){
+
+                turn = beginSpeech();
+
+            }
+
+        }
+
+        full += piece;
+
+        renderMessageBody(body,full);
+
+        scrollMessages();
+
+        // Lo que está dentro de ``` no se lee en voz alta.
+        piece.split("```").forEach(function(part,index){
+
+            if(index > 0)
+                inCode = !inCode;
+
+            if(!inCode)
+                speakBuf += part;
+
+        });
+
+        flushSpeech(false);
+
+    }
+
+
+    function closeVoiceTurn(){
+
+        if(turn){
+
+            flushSpeech(true);
+
+            endSpeech(turn);
+
+        }else{
+
+            setState(
+                "JARVIS",
+                "Esperando siguiente orden..."
+            );
+
+        }
+
+    }
+
+
+    try{
+
+        const response =
+            await fetch(
+                "/api/chat",
+                {
+                    method:"POST",
+
+                    headers:{
+                        "Content-Type":
+                            "application/json"
+                    },
+
+                    body:JSON.stringify({
+                        messages:
+                            chatHistory.concat([
+                                {
+                                    role:"user",
+                                    content:text
+                                }
+                            ]),
+                        stream:true,
+                        model:settings.model || "",
+                        profile:getProfile()
+                    }),
+
+                    signal:controller.signal
+                }
+            );
+
+        if(!isCurrent())
+            return;
+
+
+        if(response.status === 401){
+
+            stopThinking();
+
+            if(currentUser){
+
+                answer(
+                    "Tu sesión expiró. Vuelve a iniciar sesión."
+                );
+
+                setTimeout(
+                    () => location.reload(),
+                    2500
+                );
+
+            }else{
+
+                answer(
+                    "Para usar la inteligencia artificial necesitas iniciar sesión con Google. Los demás comandos (hora, batería, búsquedas, memoria, etc.) funcionan sin cuenta."
+                );
+
+            }
+
+            return;
+
+        }
+
+        if(response.status === 503){
+
+            stopThinking();
+
+            maintenanceActive = true;
+
+            applyMaintenanceUI();
+
+            answer(
+                "JARVIS está en mantenimiento en este momento. Vuelve a intentarlo más tarde."
+            );
+
+            return;
+
+        }
+
+        const contentType =
+            response.headers.get("content-type") || "";
+
+
+        // Respuestas de error o respuesta normal (sin stream) en JSON.
+        if(!contentType.includes("text/event-stream")){
+
+            let data = null;
+
+            try{
+                data = await response.json();
+            }catch(e){}
+
+            if(!isCurrent())
+                return;
+
+            stopThinking();
+
+            if(response.ok && data && data.ok && data.text){
+
+                rememberExchange(text,data.text);
+
+                answer(data.text);
+
+            }else if(
+                data &&
+                data.error &&
+                (response.status === 429 || response.status === 504)
+            ){
+
+                answer(data.error);
+
+            }else{
+
+                throw new Error(
+                    "IA no disponible"
+                );
+
+            }
+
+            return;
+
+        }
+
+
+        // --- Respuesta en streaming ---
+
+        const reader =
+            response.body.getReader();
+
+        const decoder =
+            new TextDecoder();
+
+        let buffer = "";
+        let finished = false;
+        let streamError = null;
+
+        while(true){
+
+            const chunk =
+                await reader.read();
+
+            if(!isCurrent()){
+
+                try{
+                    reader.cancel();
+                }catch(e){}
+
+                return;
+
+            }
+
+            if(chunk.done)
+                break;
+
+            buffer +=
+                decoder.decode(
+                    chunk.value,
+                    { stream:true }
+                );
+
+            let end;
+
+            while((end = buffer.indexOf("\n\n")) !== -1){
+
+                const eventText =
+                    buffer.slice(0,end);
+
+                buffer =
+                    buffer.slice(end + 2);
+
+                const line =
+                    eventText
+                    .split("\n")
+                    .find(l => l.startsWith("data:"));
+
+                if(!line)
+                    continue;
+
+                let payload;
+
+                try{
+
+                    payload =
+                        JSON.parse(
+                            line.slice(5).trim()
+                        );
+
+                }catch(e){
+
+                    continue;
+
+                }
+
+                if(payload.model){
+
+                    usedModel = payload.model;
+
+                }else if(typeof payload.t === "string"){
+
+                    onDelta(payload.t);
+
+                }else if(payload.error){
+
+                    streamError = payload.error;
+
+                }else if(payload.done){
+
+                    finished = true;
+
+                }
+
+            }
+
+        }
+
+        if(!isCurrent())
+            return;
+
+        if(!body){
+
+            // No llegó ningún texto.
+            stopThinking();
+
+            answer(
+                streamError ||
+                "No pude obtener una respuesta de la IA. Inténtalo de nuevo."
+            );
+
+            return;
+
+        }
+
+        closeVoiceTurn();
+
+        if(finished && !streamError){
+
+            rememberExchange(text,full);
+
+        }else{
+
+            addMessage(
+                "jarvis",
+                "⚠️ La respuesta se cortó antes de terminar."
+            );
+
+        }
+
+    }catch(error){
+
+        if(!isCurrent())
+            return;
+
+        console.log(
+            "IA:",
+            error
+        );
+
+        stopThinking();
+
+        if(body){
+
+            closeVoiceTurn();
+
+            addMessage(
+                "jarvis",
+                "⚠️ Se perdió la conexión a mitad de la respuesta."
+            );
+
+            return;
+
+        }
+
+        answer(
+            "No pude comunicarme con el módulo de inteligencia artificial. Mis comandos locales siguen funcionando."
+        );
+
+    }finally{
+
+        if(aiAbort === controller){
+
+            aiAbort = null;
+
+        }
+
+    }
+
+}
+
+
+/* =====================================================
+   SETTINGS
+===================================================== */
+
+function toggleSettings(){
+
+    $("settings")
+        .classList
+        .toggle("show");
+
+}
+
+
+function saveSettings(){
+
+    const userName =
+        $("name")
+        .value
+        .trim();
+
+    const personality =
+        $("personality")
+        .value;
+
+    const model =
+        $("model").value ||
+        settings.model ||
+        "";
+
+    settings = {
+        userName,
+        personality,
+        model
+    };
+
+    showModelInfo();
+
+    safeSet(
+        "jarvis_settings",
+        settings
+    );
+
+    if(userName){
+
+        remember(
+            "userName",
+            userName
+        );
+
+    }
+
+    answer(
+        "Configuración guardada."
+    );
+
+    toggleSettings();
+
+}
+
+
+/* =====================================================
+   INITIALIZE
+===================================================== */
+
+function initialize(){
+
+    checkAuth();
+
+    updateMemory();
+
+    buildVoiceBars();
+
+    if(settings.userName){
+
+        $("name").value =
+            settings.userName;
+
+    }
+
+    if(settings.personality){
+
+        $("personality").value =
+            settings.personality;
+
+    }
+
+    setupVoice();
+
+    // Al arrancar solo se actualiza el indicador, sin mensaje en el chat.
+    if(navigator.getBattery){
+        navigator.getBattery()
+            .then(b => updateBatteryBadge(Math.round(b.level*100)))
+            .catch(() => {});
+    }
+
+    setTimeout(
+        function(){
+
+            speak(
+                "JARVIS cuatro punto dos iniciado. Todos los sistemas están listos."
+            );
+
+        },
+        900
+    );
+
+}
+
+
+initialize();
+
+
+/* =====================================================
+   SERVICE WORKER
+===================================================== */
+
+if(
+    "serviceWorker" in navigator
+){
+
+    navigator.serviceWorker
+        .register("sw.js")
+        .catch(
+            error =>
+                console.log(
+                    "SW:",
+                    error
+                )
+        );
+
+}
+
