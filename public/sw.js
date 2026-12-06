@@ -7,7 +7,7 @@
    estado de mantenimiento viejo cuando no hay conexión.
 ===================================================== */
 
-const CACHE_NAME = "jarvis-4.2-v5";
+const CACHE_NAME = "jarvis-4.2-v6";
 
 const FILES_TO_CACHE = [
     "./",
@@ -15,6 +15,8 @@ const FILES_TO_CACHE = [
     "./styles.css",
     "./app.js",
     "./ui.js",
+    "./extras.js",
+    "./offline.html",
     "./manifest.json",
     "./icon-any-192.png",
     "./icon-any-512.png"
@@ -101,11 +103,18 @@ self.addEventListener("fetch", event => {
             })
 
             .catch(() =>
+                // ignoreSearch: así "/?action=talk" o "/?text=..." también
+                // encuentran la página guardada cuando no hay internet.
                 caches
-                    .match(request)
+                    .match(request,{ ignoreSearch:true })
                     .then(cached =>
-                        cached || caches.match("./index.html")
+                        cached ||
+                        (request.mode === "navigate"
+                            ? caches.match("./index.html")
+                                .then(page => page || caches.match("./offline.html"))
+                            : undefined)
                     )
+                    .then(found => found || new Response("",{ status:504 }))
             )
 
     );

@@ -14,6 +14,8 @@ function showView(name){
 
     if(name === "memory") renderMemory();
 
+    if(name === "history") hook("renderHistory");
+
 }
 
 
@@ -34,6 +36,8 @@ function newChat(){
     if(window.speechSynthesis) beginSpeechReset();
 
     chatHistory = [];
+
+    hook("resetChat");
 
     document.querySelectorAll(".message").forEach(m => m.remove());
     document.body.classList.remove("chat","thinking");

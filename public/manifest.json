@@ -38,5 +38,42 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "Nuevo chat",
+      "short_name": "Nuevo chat",
+      "description": "Empezar una conversación nueva",
+      "url": "./index.html?action=new",
+      "icons": [
+        {
+          "src": "icon-any-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Hablar con JARVIS",
+      "short_name": "Hablar",
+      "description": "Abrir y activar el micrófono",
+      "url": "./index.html?action=talk",
+      "icons": [
+        {
+          "src": "icon-any-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

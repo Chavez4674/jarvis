@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS - Sin conexión</title>
+<meta name="theme-color" content="#090c10">
+<style>
+:root{--bg:#090c10;--text:#eef3f6;--dim:#8493a1;--accent:#6ee1f5}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:500 18px/1.5 system-ui,sans-serif;min-height:100dvh;display:grid;place-items:center;padding:24px;text-align:center}
+main{max-width:340px}
+img{width:96px;height:96px;border-radius:24px;margin-bottom:20px}
+h1{font-size:24px;letter-spacing:3px;margin-bottom:10px}
+p{color:var(--dim);margin-bottom:24px}
+button{background:var(--accent);color:var(--bg);border:0;border-radius:14px;padding:12px 28px;font:inherit;font-weight:700;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+    <img src="icon-any-192.png" alt="">
+    <h1>SIN CONEXIÓN</h1>
+    <p>JARVIS no puede conectarse a internet ahora mismo. Revisa tu Wi-Fi o tus datos y vuelve a intentarlo.</p>
+    <button onclick="location.reload()">Reintentar</button>
+</main>
+</body>
+</html>

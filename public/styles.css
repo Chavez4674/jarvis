@@ -10,9 +10,9 @@ body{
     display:flex;flex-direction:column;
     height:100dvh;max-width:560px;margin:0 auto;overflow:hidden;
 }
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hidden{display:none!important}
 
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px}
@@ -56,7 +56,8 @@ body.chat .messages{display:flex;flex-direction:column;gap:12px;flex:1;min-heigh
 .controls{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0 14px}
 .writeRow{display:none;gap:8px;width:100%}
 .writeRow.show{display:flex}
-input,select{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
+input,select,textarea{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
+textarea{resize:vertical;min-height:72px}
 .send{flex:none;width:48px;border-radius:14px;background:var(--accent);color:var(--bg)}
 .write{color:var(--text-dim)}
 .mic{width:68px;height:68px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 0 32px rgba(110,225,245,.28)}
@@ -73,7 +74,7 @@ h2{font-size:28px;margin:8px 0 14px}
 #battery.warn{color:#ffc857}
 #battery.critical{color:#ff6b81}
 
-nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding:8px 0 max(8px,env(safe-area-inset-bottom))}
+nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:8px 0 max(8px,env(safe-area-inset-bottom))}
 nav button{display:flex;flex-direction:column;align-items:center;color:var(--text-dim);font-size:13px}
 nav button b{font-size:20px;line-height:1.2}
 nav button.active{color:var(--accent)}
@@ -83,7 +84,7 @@ nav button.active{color:var(--accent)}
 .settings.show{display:block}
 .setting{margin-top:12px}
 .setting label{display:block;color:var(--text-dim);margin-bottom:5px}
-.setting input,.setting select{background:var(--bg)}
+.setting input,.setting select,.setting textarea{background:var(--bg)}
 .save{display:block;width:100%;margin-top:14px;padding:11px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
 .userBadge{align-items:center;gap:10px;margin-top:10px}
 .userBadge img{width:34px;height:34px;border-radius:50%}
@@ -91,6 +92,61 @@ nav button.active{color:var(--accent)}
 .adminToggle{align-items:center;justify-content:space-between;margin-top:14px}
 .switch input{width:22px;height:22px;accent-color:var(--accent)}
 .switch .slider{display:none}
+
+/* ---------- Extras ---------- */
+
+.hdrRight{display:flex;gap:2px}
+[hidden]{display:none!important}
+
+/* Pantalla de carga (el servidor gratis tarda al despertar) */
+.splash{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .35s}
+.splash.out{opacity:0;pointer-events:none}
+.splashOrb{width:110px;height:110px;border-radius:26px;animation:splashPulse 1.6s ease-in-out infinite}
+.splashTitle{font:700 20px Orbitron,sans-serif;letter-spacing:6px}
+.splashMsg{color:var(--text-dim);max-width:280px}
+@keyframes splashPulse{50%{transform:scale(1.06);opacity:.75}}
+
+/* Sin conexión */
+.offlineBanner{display:none;position:fixed;top:0;left:0;right:0;z-index:45;text-align:center;padding:6px 12px;background:#3a2c0b;font-size:14px}
+.offlineBanner.show{display:block}
+
+/* Avisos */
+.toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);max-width:min(420px,calc(100vw - 32px));background:#1c2530;border:1px solid var(--line);border-radius:14px;padding:10px 16px;font-size:15px;opacity:0;pointer-events:none;transition:.25s;z-index:60;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* Código con encabezado y botón copiar */
+.codeBlock{margin:8px 0;border-radius:10px;overflow:hidden;background:#05070a;border:1px solid var(--line)}
+.codeBar{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 4px 12px;background:#0c1117;font:12px 'Share Tech Mono',monospace;color:var(--text-dim)}
+.codeBar button{color:var(--accent);padding:4px 10px;border-radius:8px;font-size:13px}
+.codeBlock pre{margin:0;border-radius:0}
+
+/* Acciones bajo cada respuesta, fuentes y adjuntos */
+.msgActions{display:flex;gap:6px;margin-top:8px}
+.msgActions button{color:var(--text-dim);font-size:13px;border:1px solid var(--line);border-radius:99px;padding:3px 12px}
+.msgActions button:hover{color:var(--accent)}
+.sources{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:13px;color:var(--text-dim)}
+.sources a{color:var(--accent);border:1px solid var(--line);border-radius:99px;padding:2px 10px;text-decoration:none}
+.msgImg{display:block;max-width:100%;max-height:200px;border-radius:12px;margin-top:8px}
+.msgDoc{margin-top:6px;font-size:13px;color:var(--text-dim)}
+
+.attachChip{display:flex;align-items:center;gap:8px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 10px}
+.attachChip img{width:36px;height:36px;object-fit:cover;border-radius:8px}
+.attachChip #attachName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attachChip button{color:var(--text-dim);padding:2px 8px}
+.attach{flex:none;width:44px;border-radius:14px;border:1px solid var(--line);font-size:20px}
+
+.toggles{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.stopBtn{display:none;border:1px solid #ff6b81;color:#ff6b81;border-radius:99px;padding:6px 18px}
+body.busy .stopBtn,body.speaking .stopBtn{display:inline-block}
+.webToggle{border:1px solid var(--line);border-radius:99px;padding:6px 14px;color:var(--text-dim)}
+.webToggle.on{border-color:var(--accent);color:var(--accent)}
+
+/* Historial */
+.chatRow{align-items:center;padding:10px 14px}
+.chatOpen{flex:1;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px}
+.chatOpen strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.chatDel{color:var(--text-dim);padding:6px 10px;border-radius:10px}
+.chatDel.armed{color:#ff6b81;border:1px solid #ff6b81}
 
 /* Login y mantenimiento */
 .loginScreen,.maintenanceScreen{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;place-items:center;padding:20px;text-align:center}

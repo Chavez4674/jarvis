@@ -7,6 +7,81 @@ const $ = id =>
     document.getElementById(id);
 
 
+/*
+   Conexión con extras.js (historial, adjuntos, etc.). Si extras.js
+   no cargó, las llamadas simplemente no hacen nada.
+*/
+function hook(name){
+
+    const fn = window.JX && window.JX[name];
+
+    return typeof fn === "function"
+        ? fn.apply(null,Array.prototype.slice.call(arguments,1))
+        : undefined;
+
+}
+
+
+// Copia texto al portapapeles y avisa en el propio botón.
+function copyText(text,button){
+
+    function done(ok){
+
+        if(!button)
+            return;
+
+        const original = button.dataset.label || button.textContent;
+
+        button.dataset.label = original;
+
+        button.textContent = ok ? "¡Copiado!" : "No se pudo";
+
+        setTimeout(() => button.textContent = original,1500);
+
+    }
+
+    if(navigator.clipboard && navigator.clipboard.writeText){
+
+        navigator.clipboard.writeText(text)
+            .then(() => done(true))
+            .catch(() => done(legacyCopy(text)));
+
+        return;
+
+    }
+
+    done(legacyCopy(text));
+
+}
+
+function legacyCopy(text){
+
+    try{
+
+        const area = document.createElement("textarea");
+
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+
+        document.body.appendChild(area);
+        area.select();
+
+        const ok = document.execCommand("copy");
+
+        area.remove();
+
+        return ok;
+
+    }catch(e){
+
+        return false;
+
+    }
+
+}
+
+
 /* =========================
    AUTENTICACIÓN
 ========================= */
@@ -14,12 +89,43 @@ const $ = id =>
 let currentUser = null;
 
 
+function hideSplash(){
+
+    const splash = $("splash");
+
+    if(!splash)
+        return;
+
+    splash.classList.add("out");
+
+    setTimeout(() => splash.classList.add("hidden"),350);
+
+}
+
+
 async function checkAuth(){
+
+    // En el plan gratis de Render el servidor duerme y la primera visita
+    // tarda; mientras tanto mostramos una pantalla de carga con mensaje.
+    const slow = setTimeout(function(){
+
+        const msg = $("splashMsg");
+
+        if(msg){
+            msg.textContent =
+                "Despertando el servidor... puede tardar hasta 30 segundos.";
+        }
+
+    },3500);
+
+    const wait = new AbortController();
+
+    const giveUp = setTimeout(() => wait.abort(),75000);
 
     try{
 
         const response =
-            await fetch("/api/me");
+            await fetch("/api/me",{ signal:wait.signal });
 
         const data =
             await response.json();
@@ -49,6 +155,12 @@ async function checkAuth(){
         showApp();
 
     }
+
+    clearTimeout(slow);
+
+    clearTimeout(giveUp);
+
+    hideSplash();
 
     // El chequeo de mantenimiento va DESPUÉS de saber el rol del
     // usuario (currentUser), porque un admin debe poder pasar aunque
@@ -381,6 +493,8 @@ function showApp(){
 
     applyMaintenanceUI();
 
+    hook("onAuth");
+
 }
 
 
@@ -562,20 +676,57 @@ function renderMessageBody(body,text){
 
             if(index % 2 === 1){
 
+                const langMatch =
+                    part.match(/^([a-zA-Z0-9+#_-]*)\n/);
+
+                const codeText =
+                    part
+                    .replace(/^[a-zA-Z0-9+#_-]*\n/,"")
+                    .replace(/\n$/,"");
+
+                const wrap =
+                    document.createElement("div");
+
+                wrap.className = "codeBlock";
+
+                const bar =
+                    document.createElement("div");
+
+                bar.className = "codeBar";
+
+                const lang =
+                    document.createElement("span");
+
+                lang.textContent =
+                    (langMatch && langMatch[1]) || "código";
+
+                const copy =
+                    document.createElement("button");
+
+                copy.type = "button";
+
+                copy.textContent = "Copiar";
+
+                copy.addEventListener(
+                    "click",
+                    () => copyText(codeText,copy)
+                );
+
+                bar.append(lang,copy);
+
                 const pre =
                     document.createElement("pre");
 
                 const code =
                     document.createElement("code");
 
-                code.textContent =
-                    part
-                    .replace(/^[a-zA-Z0-9+#_-]*\n/,"")
-                    .replace(/\n$/,"");
+                code.textContent = codeText;
 
                 pre.appendChild(code);
 
-                body.appendChild(pre);
+                wrap.append(bar,pre);
+
+                body.appendChild(wrap);
 
             }else{
 
@@ -2120,15 +2271,19 @@ function processCommand(text){
     currentCommand =
         text;
 
-    addMessage(
-        "user",
-        text
-    );
+    const userBody =
+        addMessage(
+            "user",
+            text
+        );
+
+    hook("decorateUser",userBody);
 
     const intent =
         detectIntent(text);
 
-    if(intent.type === "ai"){
+    // Con una foto o documento adjunto, siempre va a la IA.
+    if(intent.type === "ai" || hook("hasAttachment")){
 
         askAI(text);
 
@@ -2219,10 +2374,17 @@ function processVoice(text){
 
 function sendText(){
 
-    const text =
+    let text =
         $("input")
         .value
         .trim();
+
+    // Solo un adjunto, sin texto: usamos una petición por defecto.
+    if(!text && hook("hasAttachment")){
+
+        text = hook("defaultPrompt");
+
+    }
 
     if(!text)
         return;
@@ -2352,7 +2514,10 @@ function getProfile(){
         personality:
             settings.personality ||
             (personalitySelect ? personalitySelect.value : "") ||
-            "jarvis"
+            "jarvis",
+
+        custom:
+            String(settings.custom || "")
 
     };
 
@@ -2384,10 +2549,23 @@ function rememberExchange(userText,assistantText){
 
     }
 
+    // extras.js guarda la conversación completa (historial de chats).
+    hook("onExchange",userText,assistantText);
+
 }
 
 
 async function askAI(text){
+
+    if(navigator.onLine === false){
+
+        answer(
+            "Estás sin conexión a internet. La inteligencia artificial necesita conexión, pero mis comandos locales siguen funcionando."
+        );
+
+        return;
+
+    }
 
     // Si había una respuesta en curso, la cancelamos.
     if(aiAbort){
@@ -2403,6 +2581,9 @@ async function askAI(text){
     const controller = new AbortController();
 
     aiAbort = controller;
+
+    // Muestra el botón "Detener" mientras la IA trabaja.
+    document.body.classList.add("busy");
 
     document.body.classList.add(
         "thinking"
@@ -2426,6 +2607,7 @@ async function askAI(text){
     let speakBuf = "";        // texto pendiente de decir
     let inCode = false;       // dentro de un bloque ``` (no se lee)
     let usedModel = "";       // modelo que contestó
+    let sources = [];         // fuentes de la búsqueda web (si hubo)
 
 
     function flushSpeech(final){
@@ -2548,6 +2730,13 @@ async function askAI(text){
     }
 
 
+    // Foto / documento adjuntos y búsqueda web (ver extras.js).
+    const att = hook("getAttachment") || {};
+
+    const webSearch = hook("webOn") === true;
+
+    hook("afterSend");
+
     try{
 
         const response =
@@ -2571,7 +2760,10 @@ async function askAI(text){
                             ]),
                         stream:true,
                         model:settings.model || "",
-                        profile:getProfile()
+                        profile:getProfile(),
+                        image:att.image || undefined,
+                        document:att.document || undefined,
+                        webSearch:webSearch || undefined
                     }),
 
                     signal:controller.signal
@@ -2743,6 +2935,10 @@ async function askAI(text){
 
                     usedModel = payload.model;
 
+                }else if(Array.isArray(payload.sources)){
+
+                    sources = payload.sources;
+
                 }else if(typeof payload.t === "string"){
 
                     onDelta(payload.t);
@@ -2784,6 +2980,8 @@ async function askAI(text){
 
             rememberExchange(text,full);
 
+            hook("decorate",body,full,sources,text);
+
         }else{
 
             addMessage(
@@ -2794,6 +2992,40 @@ async function askAI(text){
         }
 
     }catch(error){
+
+        // El usuario pulsó "Detener": conservamos lo que ya llegó.
+        if(controller.userStopped){
+
+            stopThinking();
+
+            if(turn){
+
+                try{
+                    window.speechSynthesis.cancel();
+                }catch(e){}
+
+                finishSpeech(turn);
+
+            }else{
+
+                setState(
+                    "JARVIS",
+                    "Esperando siguiente orden..."
+                );
+
+            }
+
+            if(full){
+
+                rememberExchange(text,full+" …");
+
+                hook("decorate",body,full,sources,text);
+
+            }
+
+            return;
+
+        }
 
         if(!isCurrent())
             return;
@@ -2827,6 +3059,8 @@ async function askAI(text){
         if(aiAbort === controller){
 
             aiAbort = null;
+
+            document.body.classList.remove("busy");
 
         }
 
@@ -2864,10 +3098,18 @@ function saveSettings(){
         settings.model ||
         "";
 
+    const custom =
+        $("custom")
+        .value
+        .trim()
+        .slice(0,500);
+
     settings = {
         userName,
         personality,
-        model
+        model,
+        custom,
+        web:settings.web
     };
 
     showModelInfo();
@@ -2918,6 +3160,13 @@ function initialize(){
 
         $("personality").value =
             settings.personality;
+
+    }
+
+    if(settings.custom){
+
+        $("custom").value =
+            settings.custom;
 
     }
 
