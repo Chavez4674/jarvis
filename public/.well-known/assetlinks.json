@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.onrender.jarvis_6a4x.twa",
+        "sha256_cert_fingerprints": ["B1:37:78:F0:C6:DC:B5:0D:6F:1C:21:D8:81:8D:8A:27:D5:BF:27:E3:CF:BA:61:E6:CC:B5:A3:54:74:C3:7F:6F"]
+      }
+    }]

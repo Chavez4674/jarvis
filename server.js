@@ -462,6 +462,18 @@ function blockDuringMaintenance(req, res, next) {
 // index.html se sirve siempre (sin sesión muestra la pantalla de login,
 // con sesión muestra la app — la decisión visual ocurre en el cliente
 // según lo que devuelva /api/me).
+// Digital Asset Links para la app Android (TWA / Google Play).
+// express.static ignora las carpetas que empiezan con punto, por eso
+// /.well-known se sirve con una ruta explícita. Debe responder 200 con
+// application/json y sin redirecciones.
+app.get("/.well-known/assetlinks.json", (req, res) => {
+    res.type("application/json");
+    res.sendFile(
+        path.join(__dirname, "public", ".well-known", "assetlinks.json"),
+        { dotfiles: "allow" }
+    );
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 
 
