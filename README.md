@@ -19,6 +19,12 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 - Atajos de la app (*Nuevo chat*, *Hablar*) y **compartir texto hacia JARVIS**
   desde otras apps de Android.
 
+- **Herramientas**: la IA decide sola cuándo calcular, consultar el clima (Open-Meteo)
+  o buscar en internet (esto último envía la consulta a Tavily o Brave).
+- **Manos libres**: decir "Jarvis" e interrumpir hablando (se activan en la pantalla
+  principal; solo con la app abierta).
+- **Voz neuronal** opcional y de pago (`TTS_API_KEY`).
+
 ## Puesta en marcha
 
 ```

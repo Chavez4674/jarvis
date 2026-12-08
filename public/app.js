@@ -197,6 +197,8 @@ async function checkMaintenance(){
         maintenanceActive =
             !!data.maintenance;
 
+        neuralVoice = data.tts === true;
+
         if(
             typeof data.creator === "string" &&
             data.creator.trim()
@@ -937,8 +939,9 @@ function setupVoice(){
     recognition.continuous =
         false;
 
+    // Resultados parciales: para interrumpir sin esperar al final.
     recognition.interimResults =
-        false;
+        true;
 
 
     recognition.onstart =
@@ -954,7 +957,8 @@ function setupVoice(){
                 "active"
             );
 
-            setState(
+            if(!ttsSpeaking)
+                setState(
                 "ESCUCHANDO",
                 "Estoy esperando tu orden..."
             );
@@ -985,7 +989,7 @@ function setupVoice(){
                micrófono.
             */
 
-            if(autoListen && !ttsSpeaking){
+            if(keepListening() && (!ttsSpeaking || bargeOn)){
 
                 clearTimeout(restartTimer);
 
@@ -1025,7 +1029,18 @@ function setupVoice(){
 
             if(ttsSpeaking){
 
-                return;
+                if(!bargeOn)
+                    return;
+
+                const heard =
+                    Array.from(event.results)
+                    .map(r => r[0].transcript)
+                    .join(" ");
+
+                if(!isBargeIn(heard))
+                    return;
+
+                interruptSpeech();
 
             }
 
@@ -1084,7 +1099,11 @@ function startListening(){
        funcionar realmente).
     */
 
-    if(listening || ttsSpeaking)
+    if(listening || (ttsSpeaking && !bargeOn))
+        return;
+
+    // Con la app en segundo plano no se escucha.
+    if(document.hidden)
         return;
 
     try{
@@ -1132,7 +1151,7 @@ function toggleListening(){
 
     }
 
-    if(listening){
+    if(listening && autoListen){
 
         stopListening();
 
@@ -1292,6 +1311,176 @@ function stripMarkdown(text){
 let speechToken = 0;
 
 
+/* =========================
+   MANOS LIBRES: "JARVIS" E INTERRUPCIÓN
+========================= */
+
+let wakeOn = safeParse("jarvis_wake") === true;
+let bargeOn = safeParse("jarvis_barge") === true;
+let armedUntil = 0;       // tras decir solo "Jarvis"
+let spokenText = "";      // lo que JARVIS está diciendo (para el eco)
+let spokeEndedAt = 0;
+
+function keepListening(){
+    return autoListen || wakeOn;
+}
+
+// ¿Lo oído es la propia voz de JARVIS saliendo del altavoz?
+function isEcho(heard){
+
+    const words = fold(heard).split(" ").filter(Boolean);
+    const said = new Set(fold(spokenText).split(" "));
+    const hits = words.filter(w => said.has(w)).length;
+
+    return words.length > 0 && hits / words.length >= 0.5;
+
+}
+
+const STOP_RE = /^(jarvis )?(para|detente|silencio|callate|basta|alto)( jarvis)?$/;
+
+function isBargeIn(heard){
+
+    const t = fold(heard);
+
+    if(isEcho(t))
+        return false;
+
+    return STOP_RE.test(t) ||
+        /\bjarvis\b/.test(t) ||
+        t.split(" ").length >= 3;
+
+}
+
+function interruptSpeech(){
+
+    speechToken++;
+    cancelSpeech();
+    ttsSpeaking = false;
+    armedUntil = Date.now() + 8000;
+    document.body.classList.remove("speaking");
+
+}
+
+function setupHandsFree(){
+
+    function bind(id,key,label,get,set){
+
+        const button = $(id);
+
+        function paint(){
+            button.textContent = label+(get() ? " activado" : " apagado");
+            button.setAttribute("aria-pressed",String(get()));
+        }
+
+        button.addEventListener("click",function(){
+
+            set(!get());
+            safeSet(key,get());
+            paint();
+
+            if(keepListening()){
+                startListening();
+            }else if(recognition){
+                try{ recognition.stop(); }catch(e){}
+            }
+
+        });
+
+        button.hidden = !recognition;
+        paint();
+
+    }
+
+    bind("wakeToggle","jarvis_wake",'👂 "Jarvis"',
+        () => wakeOn, v => { wakeOn = v; });
+
+    bind("bargeToggle","jarvis_barge","✋ Interrumpir",
+        () => bargeOn, v => { bargeOn = v; });
+
+    document.addEventListener("visibilitychange",function(){
+
+        if(document.hidden){
+            if(recognition && listening){
+                try{ recognition.stop(); }catch(e){}
+            }
+        }else if(keepListening()){
+            startListening();
+        }
+
+    });
+
+    if(wakeOn)
+        startListening();
+
+}
+
+
+/* =========================
+   VOZ NEURONAL (si el servidor la tiene)
+========================= */
+
+let neuralVoice = false;
+let currentAudio = null;
+let stopAudio = null;
+
+function cancelSpeech(){
+
+    if(window.speechSynthesis){
+        speechSynthesis.cancel();
+    }
+
+    if(stopAudio){
+        stopAudio();
+    }
+
+}
+
+async function fetchVoice(text){
+
+    try{
+
+        const response = await fetch("/api/tts",{
+            method:"POST",
+            headers:{ "Content-Type":"application/json" },
+            body:JSON.stringify({ text })
+        });
+
+        return response.ok ? await response.blob() : null;
+
+    }catch(e){
+        return null;
+    }
+
+}
+
+// Resuelve true si sonó (o se interrumpió); false para usar la voz del teléfono.
+function playVoice(blob){
+
+    return new Promise(function(resolve){
+
+        const url = URL.createObjectURL(blob);
+        currentAudio = new Audio(url);
+
+        function done(ok){
+            URL.revokeObjectURL(url);
+            stopAudio = null;
+            resolve(ok);
+        }
+
+        stopAudio = function(){
+            currentAudio.pause();
+            done(true);
+        };
+
+        currentAudio.onended = () => done(true);
+        currentAudio.onerror = () => done(false);
+        currentAudio.play().catch(() => done(false));
+
+    });
+
+}
+
+
 /*
    speechClean(): deja SOLO lo que se puede pronunciar.
 
@@ -1373,17 +1562,18 @@ function beginSpeech(){
         done: false
     };
 
-    if(window.speechSynthesis){
+    cancelSpeech();
 
-        speechSynthesis.cancel();
-
-    }
-
+    spokenText = "";
     ttsSpeaking = true;
 
     clearTimeout(restartTimer);
 
-    if(recognition && listening){
+    if(bargeOn && keepListening()){
+
+        startListening();
+
+    }else if(recognition && listening){
 
         try{
             recognition.stop();
@@ -1407,6 +1597,7 @@ function finishSpeech(turn){
         return;
 
     ttsSpeaking = false;
+    spokeEndedAt = Date.now();
 
     document.body.classList.remove(
         "speaking"
@@ -1417,7 +1608,7 @@ function finishSpeech(turn){
         "Esperando siguiente orden..."
     );
 
-    if(autoListen){
+    if(keepListening()){
 
         clearTimeout(restartTimer);
 
@@ -1434,7 +1625,8 @@ function finishSpeech(turn){
 
 function speakPart(turn,text){
 
-    if(!window.speechSynthesis)
+    // Turno interrumpido: no se dice nada más.
+    if(!window.speechSynthesis || turn.token !== speechToken)
         return;
 
     const cleanText =
@@ -1482,10 +1674,32 @@ function speakPart(turn,text){
     }
 
     u.onend = partEnded;
-
     u.onerror = partEnded;
 
-    speechSynthesis.speak(u);
+    spokenText += " "+cleanText;
+
+    if(!neuralVoice || !currentUser || cleanText.length > 800){
+        speechSynthesis.speak(u);
+        return;
+    }
+
+    // Se pide el audio ya, pero se reproduce en orden.
+    const audio = fetchVoice(cleanText);
+
+    turn.chain = (turn.chain || Promise.resolve()).then(async function(){
+
+        const blob = await audio;
+
+        if(turn.token !== speechToken)
+            return;
+
+        if(blob && await playVoice(blob)){
+            partEnded();
+        }else if(turn.token === speechToken){
+            speechSynthesis.speak(u);
+        }
+
+    });
 
 }
 
@@ -2339,33 +2553,32 @@ function processVoice(text){
 
     lastVoiceTime = now;
 
-    if(
-        command.includes(
-            "hola jarvis"
-        ) ||
-        command.includes(
-            "oye jarvis"
-        ) ||
-        command.includes(
-            "hey jarvis"
-        )
-    ){
+    const heard = fold(command);
 
-        autoListen = true;
-
-        answer(
-            "Sí. Estoy escuchando."
-        );
-
+    // El final de la propia voz de JARVIS puede llegar tarde.
+    if(bargeOn && now - spokeEndedAt < 2000 && isEcho(heard))
         return;
 
-    }
-
-    if(!autoListen){
-
+    // "Para", "silencio"...: ya se calló, no hay nada que preguntar.
+    if(STOP_RE.test(heard))
         return;
 
+    const called = /\bjarvis\b/.test(heard);
+
+    // "Jarvis" solo (u "oye Jarvis"): espera la orden.
+    if(/^((hola|oye|hey) )?jarvis$/.test(heard)){
+        armedUntil = now + 8000;
+        answer("Sí. Estoy escuchando.");
+        return;
     }
+
+    if(!autoListen && !called && now > armedUntil)
+        return;
+
+    armedUntil = 0;
+
+    // Quita la llamada del principio de la orden.
+    text = text.replace(/^\s*(?:(?:hola|oye|hey)[\s,]+)?jarvis[\s,.:!]*/i,"") || text;
 
     inputVia = "voice";
 
@@ -3009,9 +3222,7 @@ async function askAI(text){
 
             if(turn){
 
-                try{
-                    window.speechSynthesis.cancel();
-                }catch(e){}
+                cancelSpeech();
 
                 finishSpeech(turn);
 
@@ -3180,6 +3391,8 @@ function initialize(){
     }
 
     setupVoice();
+
+    setupHandsFree();
 
     // Al arrancar solo se actualiza el indicador, sin mensaje en el chat.
     if(navigator.getBattery){
