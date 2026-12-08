@@ -1012,6 +1012,15 @@ function setupVoice(){
                 event.error
             );
 
+            // Sin permiso no se reintenta en bucle.
+            if(
+                event.error === "not-allowed" ||
+                event.error === "service-not-allowed"
+            ){
+                micBlocked = true;
+                autoListen = false;
+            }
+
         };
 
 
@@ -1150,6 +1159,8 @@ function toggleListening(){
         return;
 
     }
+
+    micBlocked = false;
 
     if(listening && autoListen){
 
@@ -1315,14 +1326,22 @@ let speechToken = 0;
    MANOS LIBRES: "JARVIS" E INTERRUPCIÓN
 ========================= */
 
-let wakeOn = safeParse("jarvis_wake") === true;
-let bargeOn = safeParse("jarvis_barge") === true;
+// Manos libres: activado salvo que el usuario lo apague.
+let wakeOn = true;
+try{ wakeOn = localStorage.getItem("jarvis_handsfree") !== "false"; }catch(e){}
+let bargeOn = wakeOn;
+let micBlocked = false;   // permiso del micrófono negado
+
+// El teléfono a veces escribe "Yarvis", "Jarbis", "Harvis"...
+function fixName(text){
+    return String(text).replace(/(^|[^\p{L}])(?:j|y|ll|h|ch|g)[aáe]r[vb]i[sz]?(?![\p{L}])/giu,"$1Jarvis");
+}
 let armedUntil = 0;       // tras decir solo "Jarvis"
 let spokenText = "";      // lo que JARVIS está diciendo (para el eco)
 let spokeEndedAt = 0;
 
 function keepListening(){
-    return autoListen || wakeOn;
+    return !micBlocked && (autoListen || wakeOn);
 }
 
 // ¿Lo oído es la propia voz de JARVIS saliendo del altavoz?
@@ -1340,7 +1359,7 @@ const STOP_RE = /^(jarvis )?(para|detente|silencio|callate|basta|alto)( jarvis)?
 
 function isBargeIn(heard){
 
-    const t = fold(heard);
+    const t = fold(fixName(heard));
 
     if(isEcho(t))
         return false;
@@ -1363,40 +1382,38 @@ function interruptSpeech(){
 
 function setupHandsFree(){
 
-    function bind(id,key,label,get,set){
+    const button = $("wakeToggle");
 
-        const button = $(id);
-
-        function paint(){
-            button.textContent = label+(get() ? " activado" : " apagado");
-            button.setAttribute("aria-pressed",String(get()));
-            button.classList.toggle("on",get());
-        }
-
-        button.addEventListener("click",function(){
-
-            set(!get());
-            safeSet(key,get());
-            paint();
-
-            if(keepListening()){
-                startListening();
-            }else if(recognition){
-                try{ recognition.stop(); }catch(e){}
-            }
-
-        });
-
-        button.hidden = !recognition;
-        paint();
-
+    function paint(){
+        button.textContent = "👂 Manos libres"+(wakeOn ? " activado" : " apagado");
+        button.setAttribute("aria-pressed",String(wakeOn));
+        button.classList.toggle("on",wakeOn);
     }
 
-    bind("wakeToggle","jarvis_wake",'👂 "Jarvis"',
-        () => wakeOn, v => { wakeOn = v; });
+    button.addEventListener("click",function(){
 
-    bind("bargeToggle","jarvis_barge","✋ Interrumpir",
-        () => bargeOn, v => { bargeOn = v; });
+        wakeOn = bargeOn = !wakeOn;
+        micBlocked = false;
+        try{ localStorage.setItem("jarvis_handsfree",String(wakeOn)); }catch(e){}
+        paint();
+
+        if(keepListening()){
+            startListening();
+        }else if(recognition){
+            try{ recognition.stop(); }catch(e){}
+        }
+
+    });
+
+    button.hidden = !recognition;
+    paint();
+
+    // Algunos navegadores piden un toque antes de abrir el micrófono.
+    document.addEventListener("pointerdown",function(){
+        micBlocked = false;
+        if(keepListening())
+            startListening();
+    },{ once:true });
 
     document.addEventListener("visibilitychange",function(){
 
@@ -2525,6 +2542,8 @@ let lastVoiceTime = 0;
 let inputVia = "voice";
 
 function processVoice(text){
+
+    text = fixName(text);
 
     const command =
         normalize(text);
