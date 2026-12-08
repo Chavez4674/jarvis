@@ -239,7 +239,9 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .fileView summary{cursor:pointer;color:var(--text-dim)}
 .fileView>div{margin-top:6px;max-height:50vh;overflow:auto}
 
-/* ===== Login navideño (se activa con la clase .xmas, ver ui.js) ===== */
+/* ===== Navidad (clase .xmas en <html>, ver xmas.js) ===== */
+
+/* Login navideño */
 .xmasOnly{display:none}
 .loginScreen.xmas{background:linear-gradient(180deg,#0b2a1c 0%,#0d1f17 52%,#3a0d14 100%);overflow:hidden}
 .loginScreen.xmas .xmasOnly{display:block}
@@ -251,8 +253,8 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .xmasGreet{margin-top:6px;font-weight:700;letter-spacing:.04em;color:#ffd978}
 .loginScreen.xmas .googleBtn+.googleBtn{border-color:rgba(255,215,120,.45)!important;color:#ffd978!important}
 
-/* Luces */
-.xmasLights{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;justify-content:space-between;padding:0 6px;pointer-events:none}
+/* Luces (la pantalla que las usa decide si se muestran) */
+.xmasLights{position:absolute;top:0;left:0;right:0;z-index:2;justify-content:space-between;padding:0 6px;pointer-events:none}
 .xmasLights::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;background:#1c1c1c}
 .xmasLights i{position:relative;display:block;width:12px;height:18px;margin-top:6px;border-radius:50% 50% 55% 55%;animation:xmasTwinkle 1.6s ease-in-out infinite}
 .xmasLights i:nth-child(4n+1){background:#ff3b4e;color:#ff3b4e}
@@ -262,10 +264,11 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .xmasLights i{box-shadow:0 0 12px 3px currentColor}
 @keyframes xmasTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
 
-/* Nieve (solo CSS, sin JavaScript) */
+/* Nieve (solo CSS). Se anima con transform: no obliga a repintar y cuida la batería. */
 .snow{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none}
-.snow::before,.snow::after{content:"";position:absolute;inset:0;background-repeat:repeat}
+.snow::before,.snow::after{content:"";position:absolute;left:0;right:0;bottom:0;background-repeat:repeat;will-change:transform}
 .snow::before{
+    top:-300px;
     background-image:
         radial-gradient(2.5px 2.5px at 20px 30px,#fff,transparent),
         radial-gradient(2px 2px at 90px 120px,#fff,transparent),
@@ -275,15 +278,33 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
         radial-gradient(2px 2px at 60px 230px,#fff,transparent);
     background-size:300px 300px;animation:snowFall 14s linear infinite}
 .snow::after{
+    top:-400px;
     background-image:
         radial-gradient(4px 4px at 40px 70px,rgba(255,255,255,.9),transparent),
         radial-gradient(3.5px 3.5px at 160px 200px,rgba(255,255,255,.9),transparent),
         radial-gradient(4px 4px at 250px 20px,rgba(255,255,255,.9),transparent),
         radial-gradient(3px 3px at 110px 140px,rgba(255,255,255,.9),transparent);
-    background-size:400px 400px;animation:snowFall 9s linear infinite}
-@keyframes snowFall{to{background-position:60px 300px}}
-.snow::after{animation-name:snowFall2}
-@keyframes snowFall2{to{background-position:-80px 400px}}
+    background-size:400px 400px;animation:snowFall2 9s linear infinite}
+@keyframes snowFall{to{transform:translateY(300px)}}
+@keyframes snowFall2{to{transform:translateY(400px)}}
+
+/* Toda la app: paleta verde y dorada, luces arriba y nieve suave sobre el contenido.
+   La capa deja pasar los toques (pointer-events:none) y queda debajo del login,
+   del menú lateral y de las ventanas. */
+.xmasLayer{display:none;position:fixed;inset:0;z-index:25;pointer-events:none}
+html.xmas .xmasLayer{display:block}
+html.xmas .xmasLayer .snow{opacity:.5}
+html.xmas .xmasLayer .xmasLights{display:flex;left:50%;right:auto;width:min(100%,560px);transform:translateX(-50%)}
+
+html.xmas{--bg:#08140f;--surface:#0f1f18;--line:#244535;--text:#f3f7f4;--text-dim:#93ab9d;--accent:#ffd978}
+html.xmas body{background:linear-gradient(180deg,#0a1a12 0%,#08140f 55%,#1a0b10 100%)}
+html.xmas header{padding-top:28px}
+html.xmas header .logo::after{content:" 🎄";letter-spacing:0}
+html.xmas #greeting::after{content:" 🎅"}
+html.xmas .message.user{border-color:#7a2a34;background:#2a1118}
+html.xmas .mic{background:#e5384c;box-shadow:0 0 32px rgba(229,56,76,.4)}
+html.xmas .mic svg{stroke:#fff}
+html.xmas nav{border-top-color:rgba(255,217,120,.25)}
 
 @media (prefers-reduced-motion:reduce){
     .snow::before,.snow::after,.xmasLights i{animation:none}

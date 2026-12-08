@@ -7,6 +7,7 @@
 <title>JARVIS 4.2</title>
 
 <meta name="theme-color" content="#090c10">
+<script src="xmas.js"></script>
 <meta name="description" content="JARVIS 4.2 - Asistente virtual">
 
 <link rel="manifest" href="manifest.json">
@@ -22,6 +23,14 @@
 
 <body>
 
+<!-- Decoración navideña de toda la app: solo se ve en temporada (ver xmas.js) -->
+<div class="xmasLayer" aria-hidden="true">
+    <div class="snow"></div>
+    <div class="xmasLights">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+</div>
+
 <div id="splash" class="splash" role="status" aria-live="polite">
     <img class="splashOrb" src="icon-any-192.png" alt="">
     <div class="splashTitle">JARVIS</div>
@@ -34,7 +43,7 @@
 
 <div id="loginScreen" class="loginScreen hidden">
 
-    <!-- Decoración navideña: solo se ve en temporada (ver ui.js) -->
+    <!-- Decoración navideña: solo se ve en temporada (ver xmas.js) -->
     <div class="snow xmasOnly" aria-hidden="true"></div>
     <div class="xmasLights xmasOnly" aria-hidden="true">
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
@@ -336,6 +345,7 @@
 <script src="sidebar.js"></script>
 <script src="features.js"></script>
 <script src="docx.js"></script>
+<script src="pdf.js"></script>
 <script src="files.js"></script>
 
 </body>

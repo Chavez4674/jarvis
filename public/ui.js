@@ -162,6 +162,11 @@ new MutationObserver(function(){
 
             ctx.clearRect(0,0,px,px);
 
+            // En Navidad la esfera es un adorno: puntos rojos, dorados y verdes.
+            const xm = document.documentElement.classList.contains("xmas");
+            const XC = ["255,92,108","255,217,120","98,232,150"];
+            let n = 0;
+
             for(const [x,y,z] of points){
 
                 const k = 1 + wave * Math.sin(t * 6 + y * 7 + x * 4);
@@ -170,7 +175,7 @@ new MutationObserver(function(){
                 const depth = (rz + 1) / 2;
 
                 ctx.fillStyle =
-                    "rgba(110,225,245," + (.15 + depth * .75) + ")";
+                    "rgba(" + (xm ? XC[n++ % 3] : "110,225,245") + "," + (.15 + depth * .75) + ")";
 
                 ctx.beginPath();
                 ctx.arc(
@@ -198,15 +203,11 @@ updateGreeting();
 setInterval(updateGreeting, 5000);
 
 
-/* Tema navideño del login: del 1 de diciembre al 6 de enero.
-   Para probarlo fuera de temporada: ?navidad=1 (o ?navidad=0 para apagarlo). */
+/* Tema navideño del login. La fecha y el modo de prueba (?navidad=1)
+   se deciden en xmas.js; aquí solo se refleja en la pantalla de login. */
 (function () {
     const screen = document.getElementById("loginScreen");
-    if (!screen) return;
-    const now = new Date();
-    const season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
-    const flag = new URLSearchParams(location.search).get("navidad");
-    if (flag === "1" || (flag !== "0" && season)) {
+    if (screen && document.documentElement.classList.contains("xmas")) {
         screen.classList.add("xmas");
     }
 })();
