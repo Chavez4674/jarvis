@@ -2305,6 +2305,10 @@ let lastVoiceText = "";
 let lastVoiceTime = 0;
 
 
+// Cómo llegó el último mensaje: "voice" (micrófono) o "text" (teclado).
+// El servidor lo usa para dar el formato correcto a la respuesta.
+let inputVia = "voice";
+
 function processVoice(text){
 
     const command =
@@ -2363,6 +2367,8 @@ function processVoice(text){
 
     }
 
+    inputVia = "voice";
+
     processCommand(text);
 
 }
@@ -2392,6 +2398,8 @@ function sendText(){
     $("input").value = "";
 
     autoListen = true;
+
+    inputVia = "text";
 
     processCommand(text);
 
@@ -2761,6 +2769,7 @@ async function askAI(text){
                         stream:true,
                         model:settings.model || "",
                         profile:getProfile(),
+                        inputMode:inputVia,
                         image:att.image || undefined,
                         document:att.document || undefined,
                         webSearch:webSearch || undefined
