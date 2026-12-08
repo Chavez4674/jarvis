@@ -98,7 +98,9 @@
 
             if (p.id === me.plan.id) {
                 card.appendChild(el("div", "bl-tag", "Plan actual"));
-            } else if (p.priceUsd > 0 && me.plan.id !== "admin") {
+            } else if (p.priceUsd > 0 && me.plan.id !== "admin" &&
+                !(sub && sub.provider === "lemonsqueezy" &&
+                  (sub.status === "active" || sub.status === "on_trial"))) {
                 const b = el("button", "save", "Elegir " + p.name);
                 b.type = "button";
                 if (!plans.checkout) { b.disabled = true; b.textContent = "Pagos no disponibles aún"; }

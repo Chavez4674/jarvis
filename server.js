@@ -284,6 +284,9 @@ passport.deserializeUser((user, done) => {
     // El rol se recalcula en cada petición: si cambias ADMIN_EMAILS,
     // aplica de inmediato sin esperar a que la sesión expire.
     if (user && user.email) {
+        if (ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(user.email.toLowerCase())) {
+            return done(null, false);
+        }
         user.role = roleForEmail(user.email);
     }
     done(null, user);
@@ -574,7 +577,7 @@ const PERSONALITIES = {
 
 // Visión (fotos): modelo con soporte de imágenes.
 const VISION_MODEL = process.env.AI_VISION_MODEL ||
-    "meta-llama/llama-4-scout-17b-16e-instruct";
+    "qwen/qwen3.8-27b";
 
 // Si usas otra API (AI_BASE_URL), define AI_VISION_MODEL para activarla.
 const VISION_ENABLED =
@@ -1685,6 +1688,13 @@ const PORT = process.env.PORT || 3000;
 async function start() {
 
     await storage.init();
+
+    // Si Postgres falla en producción, se sale para que el hosting reintente:
+    // en memoria se perderían los pagos.
+    if (IS_PROD && process.env.DATABASE_URL && !storage.persistent &&
+        process.env.ALLOW_MEMORY !== "true") {
+        process.exit(1);
+    }
 
     // El estado guardado en la base (p. ej. mantenimiento) manda sobre
     // el archivo local, que en Render se borra en cada deploy.

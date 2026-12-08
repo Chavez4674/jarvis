@@ -441,7 +441,9 @@ function createStorage({ databaseUrl, session, poolFactory }) {
 
     // ---------- Uso diario (persistente) ----------
 
-    function dayKey() { return new Date().toISOString().slice(0, 10); }
+    function dayKey() {
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "America/El_Salvador" }).format(new Date());
+    }
 
     async function getUsage(email, kind) {
         const day = dayKey();

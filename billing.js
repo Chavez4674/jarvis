@@ -144,13 +144,21 @@ function createBilling({ storage, env, appUrl }) {
             const status = mapStatus(attrs.status);
             const end = attrs.ends_at || attrs.renews_at || null;
 
-            await storage.setSubscription(email, {
-                plan,
-                status,
-                provider: "lemonsqueezy",
-                providerSubId: String(data.id),
-                currentPeriodEnd: end
-            });
+            // El aviso de una suscripción vieja no debe quitar la nueva.
+            const current = await storage.getSubscription(email);
+            const stale = current && current.active && current.providerSubId &&
+                current.providerSubId !== String(data.id) &&
+                status !== "active" && status !== "on_trial";
+
+            if (!stale) {
+                await storage.setSubscription(email, {
+                    plan,
+                    status,
+                    provider: "lemonsqueezy",
+                    providerSubId: String(data.id),
+                    currentPeriodEnd: end
+                });
+            }
 
             await storage.recordPayment({
                 email, plan, provider: "lemonsqueezy",
@@ -186,6 +194,7 @@ function createBilling({ storage, env, appUrl }) {
                     plan: { id: plan.id, name: plan.name },
                     subscription: subscription && {
                         plan: subscription.plan,
+                        provider: subscription.provider,
                         status: subscription.status,
                         active: subscription.active,
                         currentPeriodEnd: subscription.currentPeriodEnd
@@ -216,6 +225,15 @@ function createBilling({ storage, env, appUrl }) {
 
             try {
                 const email = req.user.email.toLowerCase();
+
+                // Con una suscripción que se renueva, un segundo pago cobraría doble.
+                const current = await storage.getSubscription(email);
+                if (current && current.provider === "lemonsqueezy" &&
+                    (current.status === "active" || current.status === "on_trial")) {
+                    return res.status(409).json({ ok: false,
+                        error: "Ya tienes una suscripción. Cambia de plan en \"Administrar suscripción\"." });
+                }
+
                 const out = await ls("/checkouts", {
                     method: "POST",
                     body: JSON.stringify({

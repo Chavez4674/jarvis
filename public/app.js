@@ -1370,6 +1370,7 @@ function setupHandsFree(){
         function paint(){
             button.textContent = label+(get() ? " activado" : " apagado");
             button.setAttribute("aria-pressed",String(get()));
+            button.classList.toggle("on",get());
         }
 
         button.addEventListener("click",function(){
