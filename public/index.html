@@ -34,9 +34,19 @@
 
 <div id="loginScreen" class="loginScreen hidden">
 
+    <!-- Decoración navideña: solo se ve en temporada (ver ui.js) -->
+    <div class="snow xmasOnly" aria-hidden="true"></div>
+    <div class="xmasLights xmasOnly" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
     <div class="loginCard">
 
+        <span class="xmasTree xmasOnly" aria-hidden="true">🎄</span>
+
         <span class="logo">JARVIS 4.2</span>
+
+        <span class="xmasGreet xmasOnly">🎅 ¡Feliz Navidad! 🎁</span>
 
         <p>Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
 
@@ -325,6 +335,7 @@
 <script src="billing.js"></script>
 <script src="sidebar.js"></script>
 <script src="features.js"></script>
+<script src="docx.js"></script>
 <script src="files.js"></script>
 
 </body>

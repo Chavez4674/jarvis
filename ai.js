@@ -62,7 +62,7 @@ function createModelCatalog({ client, defaultModel, allowed = [] }) {
 }
 
 // Parámetros según el modelo y el modo.
-function modelParams(model, mode, env) {
+function modelParams(model, mode, env, options = {}) {
 
     const params = {};
     const t = parseFloat(env.AI_TEMPERATURE);
@@ -72,12 +72,19 @@ function modelParams(model, mode, env) {
         params.temperature = Number.isFinite(t) && t >= 0 && t <= 2 ? t : 0.6;
     }
 
-    // reasoning_effort solo existe en modelos de razonamiento.
-    if (
-        ["low", "medium", "high"].includes(env.AI_REASONING_EFFORT) &&
-        /gpt-oss|^o\d|gpt-5/i.test(model)
-    ) {
-        params.reasoning_effort = env.AI_REASONING_EFFORT;
+    // reasoning_effort solo existe en modelos de razonamiento. Por defecto
+    // "low": razonar menos gasta bastantes menos tokens.
+    const effort = ["low", "medium", "high"].includes(env.AI_REASONING_EFFORT)
+        ? env.AI_REASONING_EFFORT
+        : "low";
+
+    if (/gpt-oss|^o\d|gpt-5/i.test(model)) {
+        params.reasoning_effort = effort;
+    }
+
+    // Tope de tokens de salida (incluye el razonamiento en esos modelos).
+    if (options.maxTokens) {
+        params.max_completion_tokens = options.maxTokens;
     }
 
     return params;
