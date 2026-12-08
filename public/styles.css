@@ -238,3 +238,53 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .fileView{margin-top:8px;font-size:13px}
 .fileView summary{cursor:pointer;color:var(--text-dim)}
 .fileView>div{margin-top:6px;max-height:50vh;overflow:auto}
+
+/* ===== Login navideño (se activa con la clase .xmas, ver ui.js) ===== */
+.xmasOnly{display:none}
+.loginScreen.xmas{background:linear-gradient(180deg,#0b2a1c 0%,#0d1f17 52%,#3a0d14 100%);overflow:hidden}
+.loginScreen.xmas .xmasOnly{display:block}
+.loginScreen.xmas .xmasLights{display:flex}
+.loginScreen.xmas .loginCard{position:relative;z-index:2;padding:22px 20px 24px;border-radius:20px;background:rgba(8,20,14,.72);border:1px solid rgba(255,215,120,.35);box-shadow:0 0 40px rgba(220,40,60,.18),0 10px 40px rgba(0,0,0,.45);backdrop-filter:blur(4px)}
+.loginScreen.xmas .loginCard p{color:#d6e4dc}
+.xmasTree{font-size:54px;line-height:1;filter:drop-shadow(0 0 14px rgba(80,255,140,.35))}
+.loginScreen.xmas .logo{color:#fff;text-shadow:0 0 18px rgba(255,90,100,.65)}
+.xmasGreet{margin-top:6px;font-weight:700;letter-spacing:.04em;color:#ffd978}
+.loginScreen.xmas .googleBtn+.googleBtn{border-color:rgba(255,215,120,.45)!important;color:#ffd978!important}
+
+/* Luces */
+.xmasLights{position:absolute;top:0;left:0;right:0;z-index:2;display:flex;justify-content:space-between;padding:0 6px;pointer-events:none}
+.xmasLights::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;background:#1c1c1c}
+.xmasLights i{position:relative;display:block;width:12px;height:18px;margin-top:6px;border-radius:50% 50% 55% 55%;animation:xmasTwinkle 1.6s ease-in-out infinite}
+.xmasLights i:nth-child(4n+1){background:#ff3b4e;color:#ff3b4e}
+.xmasLights i:nth-child(4n+2){background:#ffd24a;color:#ffd24a;animation-delay:.4s}
+.xmasLights i:nth-child(4n+3){background:#3be07a;color:#3be07a;animation-delay:.8s}
+.xmasLights i:nth-child(4n){background:#4aa8ff;color:#4aa8ff;animation-delay:1.2s}
+.xmasLights i{box-shadow:0 0 12px 3px currentColor}
+@keyframes xmasTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* Nieve (solo CSS, sin JavaScript) */
+.snow{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none}
+.snow::before,.snow::after{content:"";position:absolute;inset:0;background-repeat:repeat}
+.snow::before{
+    background-image:
+        radial-gradient(2.5px 2.5px at 20px 30px,#fff,transparent),
+        radial-gradient(2px 2px at 90px 120px,#fff,transparent),
+        radial-gradient(3px 3px at 150px 60px,#fff,transparent),
+        radial-gradient(2px 2px at 210px 180px,#fff,transparent),
+        radial-gradient(2.5px 2.5px at 270px 90px,#fff,transparent),
+        radial-gradient(2px 2px at 60px 230px,#fff,transparent);
+    background-size:300px 300px;animation:snowFall 14s linear infinite}
+.snow::after{
+    background-image:
+        radial-gradient(4px 4px at 40px 70px,rgba(255,255,255,.9),transparent),
+        radial-gradient(3.5px 3.5px at 160px 200px,rgba(255,255,255,.9),transparent),
+        radial-gradient(4px 4px at 250px 20px,rgba(255,255,255,.9),transparent),
+        radial-gradient(3px 3px at 110px 140px,rgba(255,255,255,.9),transparent);
+    background-size:400px 400px;animation:snowFall 9s linear infinite}
+@keyframes snowFall{to{background-position:60px 300px}}
+.snow::after{animation-name:snowFall2}
+@keyframes snowFall2{to{background-position:-80px 400px}}
+
+@media (prefers-reduced-motion:reduce){
+    .snow::before,.snow::after,.xmasLights i{animation:none}
+}

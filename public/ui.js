@@ -196,3 +196,17 @@ new MutationObserver(function(){
 
 updateGreeting();
 setInterval(updateGreeting, 5000);
+
+
+/* Tema navideño del login: del 1 de diciembre al 6 de enero.
+   Para probarlo fuera de temporada: ?navidad=1 (o ?navidad=0 para apagarlo). */
+(function () {
+    const screen = document.getElementById("loginScreen");
+    if (!screen) return;
+    const now = new Date();
+    const season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6);
+    const flag = new URLSearchParams(location.search).get("navidad");
+    if (flag === "1" || (flag !== "0" && season)) {
+        screen.classList.add("xmas");
+    }
+})();
