@@ -81,6 +81,15 @@ function printPdf(text) {
     window.JX = window.JX || {};
     JX.decorate = function (body, full) {
         if (decorate) decorate.apply(this, arguments);
+
+        // Documento o página pedidos: tarjeta con descargas en vez del texto.
+        const kind = fileActive() ? fileKind : null;
+        fileKind = null;
+        fileBody = null;
+        if (kind === "page" && pageCard(body, full)) return;
+        if (kind === "doc" && String(full).trim().length >= 160 && docCard(body, full)) return;
+        if (kind) baseRender(body, full);   // no era un archivo: se muestra normal
+
         // Respuestas cortas ("hola", "listo") no necesitan botones.
         if (String(full).trim().length < 160) return;
         const row = node("div", "fileRow");
@@ -93,6 +102,119 @@ function printPdf(text) {
         if (csv) row.append(smallButton("⬇ Excel", () => download("tabla.csv", csv, "text/csv;charset=utf-8")));
         body.parentNode.appendChild(row);
     };
+
+    // ---------- Tarjeta de archivo ----------
+    // Cuando piden un documento o una página, el texto no se muestra en el
+    // chat: se arma una tarjeta con los botones de descarga.
+
+    const VERB = "(?:haz(?:me)?|hacer|crea(?:r|me)?|cr[eé]ame|genera(?:r|me)?|gen[eé]rame|escribe(?:me)?|escr[ií]beme|redacta(?:r|me)?|red[aá]ctame|elabora(?:r|me)?|elab[oó]rame|prepara(?:r|me)?|prep[aá]rame|arma(?:r|me)?|[aá]rmame|dise[nñ]a(?:r|me)?|dise[nñ]ame|necesito|quiero|quisiera|dame|d[aá]me|p[aá]same|programa(?:r|me)?|progr[aá]mame)";
+    const DOC_RE = new RegExp("\\b" + VERB + "\\b[^.?!]{0,60}\\b(documento|informe|carta|ensayo|curr[ií]culum|cv|reporte|presentaci[oó]n|plantilla|contrato|monograf[ií]a|acta|oficio|memorando|cotizaci[oó]n|factura|word|pdf|excel)\\b|\\b(en|como|para)\\s+(word|pdf|excel|documento)\\b", "i");
+    const PAGE_RE = new RegExp("\\b" + VERB + "\\b[^.?!]{0,60}\\b(p[aá]gina|sitio\\s+web|web|landing|html|app|aplicaci[oó]n|juego|calculadora|portafolio)\\b", "i");
+
+    let fileKind = null;      // "doc" | "page" mientras se arma la respuesta
+    let fileBody = null;
+    let fileSince = 0;
+
+    function detectKind(text) {
+        const t = String(text || "");
+        if (PAGE_RE.test(t)) return "page";
+        if (DOC_RE.test(t)) return "doc";
+        return null;
+    }
+
+    const baseAsk = askAI;
+    askAI = function (text) {
+        fileKind = detectKind(text);
+        fileBody = null;
+        fileSince = Date.now();
+        return baseAsk.apply(this, arguments);
+    };
+
+    const fileActive = () => Boolean(fileKind) && Date.now() - fileSince < 5 * 60 * 1000;
+
+    JX.silentSpeech = () => fileActive();
+
+    // Mientras llega la respuesta, en vez del texto se muestra el avance.
+    const baseRender = renderMessageBody;
+    renderMessageBody = function (body, text) {
+        if (fileActive() && body.isConnected && (!fileBody || fileBody === body)) {
+            fileBody = body;
+            const words = String(text).trim().split(/\s+/).filter(Boolean).length;
+            body.textContent = (fileKind === "page" ? "🌐 Creando tu página… " : "📄 Preparando tu documento… ") +
+                words + " palabras";
+            return;
+        }
+        return baseRender.apply(this, arguments);
+    };
+
+    const slug = (t, fallback) => (String(t || "").toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40)) || fallback;
+
+    function cardBox(icon, title, subtitle) {
+        const box = node("div", "fileCard");
+        const head = node("div", "fileCardHead");
+        head.append(node("span", "fileCardIcon", icon));
+        const info = node("div", "fileCardInfo");
+        info.append(node("strong", "", title), node("small", "", subtitle));
+        head.append(info);
+        box.append(head);
+        return box;
+    }
+
+    function pageCard(body, full) {
+        const m = full.match(/```html[^\n]*\n([\s\S]*?)(?:```|$)/i);
+        if (!m) return false;
+        const code = m[1].trim();
+        const title = (code.match(/<title>([^<]{1,80})<\/title>/i) || [])[1] || "Página web";
+        const intro = full.replace(/```html[^\n]*\n[\s\S]*?(?:```|$)/i, "").trim();
+
+        body.textContent = "";
+        if (intro) {
+            const p = node("div", "");
+            baseRender(p, intro.slice(0, 500));
+            body.append(p);
+        }
+        const box = cardBox("🌐", title, "Página web · " + Math.max(1, Math.round(code.length / 1024)) + " KB");
+        const row = node("div", "fileRow");
+        row.append(
+            smallButton("👁 Vista previa", () => preview(code)),
+            smallButton("⬇ Descargar", () => download(slug(title, "pagina") + ".html", code, "text/html;charset=utf-8")),
+            smallButton("Copiar código", e => copyText(code, e.currentTarget))
+        );
+        box.append(row);
+        body.append(box);
+        return true;
+    }
+
+    function docCard(body, full) {
+        const heading = (full.match(/^\s{0,3}#{1,3}\s+(.+)$/m) || [])[1];
+        const title = (heading || "Documento").replace(/[*_`]/g, "").trim().slice(0, 80);
+        const words = full.trim().split(/\s+/).filter(Boolean).length;
+        const name = slug(title, "documento");
+
+        body.textContent = "";
+        const box = cardBox("📄", title, "Documento · " + words + " palabras");
+        const row = node("div", "fileRow");
+        row.append(
+            smallButton("⬇ Word", () => download(name + ".docx", JXDocs.buildDocx(full), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
+            smallButton("⬇ PDF", () => printPdf(full)),
+            smallButton("⬇ Texto", () => download(name + ".txt", full, "text/plain;charset=utf-8"))
+        );
+        const csv = JXDocs.tablesToCsv(full);
+        if (csv) row.append(smallButton("⬇ Excel", () => download(name + ".csv", csv, "text/csv;charset=utf-8")));
+
+        const view = document.createElement("details");
+        view.className = "fileView";
+        view.append(node("summary", "", "Ver contenido"));
+        const text = node("div", "");
+        baseRender(text, full);
+        view.append(text);
+
+        box.append(row, view);
+        body.append(box);
+        return true;
+    }
 
     JX.codeBar = codeActions;
 
@@ -122,7 +244,7 @@ function printPdf(text) {
             img.src = data.image;
             const link = node("a", "fileBtn", "⬇ Descargar imagen");
             link.href = data.image;
-            link.download = "imagen-jarvis.jpg";
+            link.download = "imagen-jarvis." + (/image\/png/.test(data.image) ? "png" : "jpg");
             body.append(img, link);
             speak("Aquí está tu imagen.");
         } catch (e) {

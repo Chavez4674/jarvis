@@ -227,3 +227,14 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .genImage{max-width:100%;border-radius:10px;display:block;margin-bottom:8px}
 .previewBox{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;padding:8px;gap:8px}
 .previewBox iframe{flex:1;border:0;background:#fff;border-radius:8px}
+
+.fileCard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;background:rgba(127,127,127,.08)}
+.fileCardHead{display:flex;align-items:center;gap:10px}
+.fileCardIcon{font-size:26px}
+.fileCardInfo{display:flex;flex-direction:column;min-width:0}
+.fileCardInfo strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fileCardInfo small{color:var(--text-dim)}
+.fileCard .fileRow{margin-top:8px}
+.fileView{margin-top:8px;font-size:13px}
+.fileView summary{cursor:pointer;color:var(--text-dim)}
+.fileView>div{margin-top:6px;max-height:50vh;overflow:auto}

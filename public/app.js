@@ -3003,7 +3003,7 @@ async function askAI(text){
             if(index > 0)
                 inCode = !inCode;
 
-            if(!inCode)
+            if(!inCode && !hook("silentSpeech"))
                 speakBuf += part;
 
         });

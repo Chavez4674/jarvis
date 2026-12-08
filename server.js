@@ -805,8 +805,9 @@ function buildSystemPrompt(profile, ctx = {}) {
             "ARCHIVOS",
             "- La app descarga tus respuestas como Word (.docx), PDF, texto y " +
             "Excel (CSV, si hay una tabla). Si piden un documento, escríbelo " +
-            "completo y listo para usar, sin relleno ni explicaciones " +
-            "largas, y di que usen los botones de descarga.",
+            "completo y listo para usar. Responde con UNA frase corta de " +
+            "introducción y luego el documento; sin comentarios al final. La " +
+            "app lo muestra como archivo con botones de descarga.",
             "- Si piden una página web, app o juego: UN solo archivo HTML " +
             "completo en un bloque ```html, con CSS y JavaScript dentro, " +
             "responsive, compacto y sin comentarios innecesarios. La app lo " +
@@ -1553,10 +1554,70 @@ const CF_ACCOUNT = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
 const CF_TOKEN = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
 const IMAGE_DAILY_LIMIT = parsePositiveInt(process.env.IMAGE_DAILY_LIMIT, 10);
 
+// Modelos de imagen, en orden de preferencia. El primero devuelve JSON con la
+// imagen en base64; el segundo devuelve la imagen directamente.
+const IMAGE_MODELS = [
+    "@cf/black-forest-labs/flux-1-schnell",
+    "@cf/bytedance/stable-diffusion-xl-lightning"
+];
+
+async function cloudflareImage(model, prompt) {
+
+    const body = model.includes("flux") ? { prompt, steps: 4 } : { prompt };
+
+    const response = await fetch(
+        "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(CF_ACCOUNT) +
+        "/ai/run/" + model,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: "Bearer " + CF_TOKEN },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(50000)
+        }
+    );
+
+    const type = (response.headers.get("content-type") || "").split(";")[0];
+
+    if (response.ok && type.startsWith("image/")) {
+        const buffer = Buffer.from(await response.arrayBuffer());
+        return "data:" + type + ";base64," + buffer.toString("base64");
+    }
+
+    const data = await response.json().catch(() => ({}));
+    const image = data.result?.image;
+
+    if (response.ok && image) {
+        return "data:image/jpeg;base64," + image;
+    }
+
+    const detail = (data.errors || []).map(e => e.code + ": " + e.message).join("; ") ||
+        "HTTP " + response.status;
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
+}
+
+function imageErrorText(error) {
+    const text = String(error.message || "");
+    if (error.status === 401 || error.status === 403 || /\b10000\b|authentication|permission/i.test(text)) {
+        return "El token de Cloudflare no es válido o no tiene permiso de Workers AI.";
+    }
+    if (error.status === 429 || /neurons|allocation|quota|limit/i.test(text)) {
+        return "Se agotó la cuota gratis de imágenes de Cloudflare por hoy.";
+    }
+    if (error.status === 404 || /account|not found/i.test(text)) {
+        return "Cloudflare no encontró la cuenta: revisa CLOUDFLARE_ACCOUNT_ID.";
+    }
+    return "No pude crear la imagen. Prueba con otra descripción.";
+}
+
 app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
 
     if (!CF_ACCOUNT || !CF_TOKEN) {
-        return res.status(503).json({ ok: false, error: "La creación de imágenes aún no está configurada." });
+        return res.status(503).json({
+            ok: false,
+            error: "La creación de imágenes aún no está configurada (faltan CLOUDFLARE_ACCOUNT_ID y CLOUDFLARE_API_TOKEN)."
+        });
     }
 
     const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 1000) : "";
@@ -1567,36 +1628,38 @@ app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
 
     const email = chatOwner(req);
 
-    if (isRateLimited("image:" + email, 5) ||
-        !(await storage.consumeUsage(email, "images", IMAGE_DAILY_LIMIT))) {
-        return res.status(429).json({ ok: false, error: "Llegaste al límite de imágenes. Intenta más tarde." });
-    }
-
     try {
-
-        const response = await fetch(
-            "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(CF_ACCOUNT) +
-            "/ai/run/@cf/black-forest-labs/flux-1-schnell",
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: "Bearer " + CF_TOKEN },
-                body: JSON.stringify({ prompt, steps: 4 }),
-                signal: AbortSignal.timeout(45000)
-            }
-        );
-
-        const data = await response.json().catch(() => ({}));
-        const image = data.result?.image;
-
-        if (!response.ok || !image) throw new Error("HTTP " + response.status);
-
-        res.json({ ok: true, image: "data:image/jpeg;base64," + image });
-
+        if (isRateLimited("image:" + email, 5) ||
+            !(await storage.consumeUsage(email, "images", IMAGE_DAILY_LIMIT))) {
+            return res.status(429).json({ ok: false, error: "Llegaste al límite de imágenes. Intenta más tarde." });
+        }
     } catch (error) {
-        console.error("Imagen:", error.message || error);
-        await storage.refundUsage(email, "images");
-        res.status(502).json({ ok: false, error: "No pude crear la imagen." });
+        console.error("Imagen (cuota):", error.message || error);
+        return res.status(500).json({ ok: false, error: "No se pudo comprobar tu límite de imágenes." });
     }
+
+    let lastError = null;
+
+    for (const model of IMAGE_MODELS) {
+        try {
+            const image = await cloudflareImage(model, prompt);
+            return res.json({ ok: true, image });
+        } catch (error) {
+            lastError = error;
+            console.error("Imagen (" + model + "):", error.message || error);
+            // Con clave, permiso o cuenta mal puestos otro modelo no ayuda.
+            if ([401, 403, 404].includes(error.status)) break;
+        }
+    }
+
+    await storage.refundUsage(email, "images").catch(() => {});
+
+    const message = imageErrorText(lastError || new Error(""));
+    const detail = req.user.role === "admin" && lastError
+        ? " (detalle para admin: " + String(lastError.message).slice(0, 200) + ")"
+        : "";
+
+    res.status(502).json({ ok: false, error: message + detail });
 
 });
 
