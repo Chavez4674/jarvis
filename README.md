@@ -31,6 +31,10 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 - **Modo estudio** ("hazme un cuestionario de ...").
 - **Borrar cuenta** y política de privacidad (`/privacidad.html`) desde Ajustes.
 
+- **Archivos**: descarga respuestas en Word, PDF o texto, y el código como archivo
+  (las páginas HTML tienen vista previa sin JavaScript).
+- **Imágenes** ("genera una imagen de ..."), con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`.
+
 ## Puesta en marcha
 
 ```

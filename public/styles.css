@@ -221,3 +221,9 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .tableWrap{overflow-x:auto;margin:8px 0}
 .tableWrap table{border-collapse:collapse;white-space:normal}
 .tableWrap th,.tableWrap td{border:1px solid var(--line);padding:5px 9px;text-align:left}
+
+.fileRow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.fileBtn{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12px;color:var(--text-dim);text-decoration:none;display:inline-block}
+.genImage{max-width:100%;border-radius:10px;display:block;margin-bottom:8px}
+.previewBox{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;padding:8px;gap:8px}
+.previewBox iframe{flex:1;border:0;background:#fff;border-radius:8px}

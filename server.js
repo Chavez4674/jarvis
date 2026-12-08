@@ -789,6 +789,17 @@ function buildSystemPrompt(profile, ctx = {}) {
 
     lines.push(
         "",
+        "ARCHIVOS",
+        "- La app puede descargar tus respuestas como Word, PDF o texto: si " +
+        "piden un documento, escríbelo completo y listo para usar, y di que " +
+        "usen los botones de descarga.",
+        "- Si piden una página web, entrega UN solo archivo HTML completo en " +
+        "un bloque ```html, con el CSS dentro; la app permite descargarlo y verlo.",
+        "- Para imágenes, indica que digan \"genera una imagen de ...\"."
+    );
+
+    lines.push(
+        "",
         "SOBRE TU CREADOR",
         "Si el usuario pregunta quién te creó, quién te hizo, quién te " +
         "programó, quién es tu creador o algo parecido, SIEMPRE responde con " +
@@ -1486,6 +1497,59 @@ app.post("/api/tts", ensureAuth, blockDuringMaintenance, async (req, res) => {
     } catch (error) {
         console.error("Voz:", error.message || error);
         res.status(502).json({ ok: false, error: "No se pudo generar la voz." });
+    }
+
+});
+
+
+// Imágenes con Cloudflare Workers AI (tiene cuota diaria gratuita).
+const CF_ACCOUNT = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+const CF_TOKEN = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
+const IMAGE_DAILY_LIMIT = parsePositiveInt(process.env.IMAGE_DAILY_LIMIT, 10);
+
+app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
+
+    if (!CF_ACCOUNT || !CF_TOKEN) {
+        return res.status(503).json({ ok: false, error: "La creación de imágenes aún no está configurada." });
+    }
+
+    const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim().slice(0, 1000) : "";
+
+    if (!prompt) {
+        return res.status(400).json({ ok: false, error: "Describe la imagen que quieres." });
+    }
+
+    const email = chatOwner(req);
+
+    if (isRateLimited("image:" + email, 5) ||
+        !(await storage.consumeUsage(email, "images", IMAGE_DAILY_LIMIT))) {
+        return res.status(429).json({ ok: false, error: "Llegaste al límite de imágenes. Intenta más tarde." });
+    }
+
+    try {
+
+        const response = await fetch(
+            "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(CF_ACCOUNT) +
+            "/ai/run/@cf/black-forest-labs/flux-1-schnell",
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + CF_TOKEN },
+                body: JSON.stringify({ prompt, steps: 4 }),
+                signal: AbortSignal.timeout(45000)
+            }
+        );
+
+        const data = await response.json().catch(() => ({}));
+        const image = data.result?.image;
+
+        if (!response.ok || !image) throw new Error("HTTP " + response.status);
+
+        res.json({ ok: true, image: "data:image/jpeg;base64," + image });
+
+    } catch (error) {
+        console.error("Imagen:", error.message || error);
+        await storage.refundUsage(email, "images");
+        res.status(502).json({ ok: false, error: "No pude crear la imagen." });
     }
 
 });

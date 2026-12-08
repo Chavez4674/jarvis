@@ -786,6 +786,7 @@ function renderMessageBody(body,text){
                 );
 
                 bar.append(lang,copy);
+                hook("codeBar",bar,lang.textContent,codeText);
 
                 const pre =
                     document.createElement("pre");
