@@ -62,7 +62,16 @@ function documentHtml(text) {
         "</style></head><body>" + box.innerHTML + "</body></html>";
 }
 
+// PDF directo (pdf.js, sin librerías). Si algo falla, se cae al
 // "Guardar como PDF" del propio teléfono o computadora.
+function savePdf(text, name) {
+    try {
+        download((name || "documento") + ".pdf", JXPdf.buildPdf(text), "application/pdf");
+    } catch (e) {
+        printPdf(text);
+    }
+}
+
 function printPdf(text) {
     const frame = document.createElement("iframe");
     frame.style.cssText = "position:fixed;width:0;height:0;border:0";
@@ -95,7 +104,7 @@ function printPdf(text) {
         const row = node("div", "fileRow");
         row.append(
             smallButton("⬇ Word", () => download("documento.docx", JXDocs.buildDocx(full), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
-            smallButton("⬇ PDF", () => printPdf(full)),
+            smallButton("⬇ PDF", () => savePdf(full, "documento")),
             smallButton("⬇ Texto", () => download("documento.txt", full, "text/plain;charset=utf-8"))
         );
         const csv = JXDocs.tablesToCsv(full);
@@ -198,7 +207,7 @@ function printPdf(text) {
         const row = node("div", "fileRow");
         row.append(
             smallButton("⬇ Word", () => download(name + ".docx", JXDocs.buildDocx(full), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
-            smallButton("⬇ PDF", () => printPdf(full)),
+            smallButton("⬇ PDF", () => savePdf(full, name)),
             smallButton("⬇ Texto", () => download(name + ".txt", full, "text/plain;charset=utf-8"))
         );
         const csv = JXDocs.tablesToCsv(full);

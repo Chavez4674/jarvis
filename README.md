@@ -34,6 +34,11 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 - **Archivos**: descarga respuestas como Word (.docx real), PDF, texto y Excel (CSV, si hay una tabla),
   y el código como archivo. Las páginas HTML tienen vista previa con JavaScript (aislada de tu sesión).
   Todo se genera en el navegador: no gasta tokens ni servidor.
+- **PDF directo**: el botón "⬇ PDF" genera un archivo PDF real en el navegador (títulos, listas, tablas,
+  código, acentos y número de página), sin abrir el diálogo de impresión y sin gastar tokens.
+- **Navidad**: del 1 de diciembre al 6 de enero toda la app se viste de fiesta (luces, nieve suave, paleta
+  verde y dorada, esfera con adornos). Para probarlo fuera de temporada abre la app con `?navidad=1`
+  (y `?navidad=0` para apagarlo).
 - **Imágenes** ("genera una imagen de ..."), con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`.
 
 ## Ahorro de tokens
