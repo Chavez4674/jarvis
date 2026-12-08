@@ -1006,6 +1006,11 @@ function setupVoice(){
 
             listening = true;
 
+            if(wantBeep && !ttsSpeaking){
+                wantBeep = false;
+                beep();
+            }
+
             document.body.classList.add(
                 "listening"
             );
@@ -1206,6 +1211,18 @@ function toggleListening(){
 
     micBlocked = false;
 
+    // El toque permite reproducir audio en el navegador.
+    audioReady();
+    wantBeep = !(listening && autoListen) || ttsSpeaking;
+
+    // Ya escuchaba "Jarvis": suena de inmediato.
+    if(listening && !autoListen && !ttsSpeaking){
+        wantBeep = false;
+        autoListen = true;
+        beep();
+        return;
+    }
+
     // Tocar el micrófono mientras habla: se calla y te escucha.
     if(ttsSpeaking){
 
@@ -1382,6 +1399,35 @@ let wakeOn = true;
 try{ wakeOn = localStorage.getItem("jarvis_handsfree") !== "false"; }catch(e){}
 let micBlocked = false;   // permiso del micrófono negado
 
+// Sonido corto cuando ya te está escuchando.
+let wantBeep = false;
+let beepContext = null;
+
+function audioReady(){
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if(!Context)
+        return null;
+    beepContext = beepContext || new Context();
+    if(beepContext.state === "suspended")
+        beepContext.resume().catch(() => {});
+    return beepContext;
+}
+
+function beep(){
+    const ctx = audioReady();
+    if(!ctx)
+        return;
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    tone.frequency.value = 880;
+    gain.gain.setValueAtTime(0.15,now);
+    gain.gain.exponentialRampToValueAtTime(0.001,now + 0.15);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(now);
+    tone.stop(now + 0.15);
+}
+
 // El teléfono a veces escribe "Yarvis", "Jarbis", "Harvis"...
 function fixName(text){
     return String(text).replace(/(^|[^\p{L}])(?:j|y|ll|h|ch|g)[aáe]r[vb]i[sz]?(?![\p{L}])/giu,"$1Jarvis");
@@ -1433,6 +1479,7 @@ function setupHandsFree(){
 
     // Algunos navegadores piden un toque antes de abrir el micrófono.
     document.addEventListener("pointerdown",function(){
+        audioReady();
         micBlocked = false;
         if(keepListening())
             startListening();
@@ -2601,6 +2648,7 @@ function processVoice(text){
     // "Jarvis" solo (u "oye Jarvis"): espera la orden.
     if(/^((hola|oye|hey) )?jarvis$/.test(heard)){
         armedUntil = now + 8000;
+        wantBeep = true;
         answer("Sí. Estoy escuchando.");
         return;
     }
