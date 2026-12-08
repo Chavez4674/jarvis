@@ -31,9 +31,17 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 - **Modo estudio** ("hazme un cuestionario de ...").
 - **Borrar cuenta** y política de privacidad (`/privacidad.html`) desde Ajustes.
 
-- **Archivos**: descarga respuestas en Word, PDF o texto, y el código como archivo
-  (las páginas HTML tienen vista previa sin JavaScript).
+- **Archivos**: descarga respuestas como Word (.docx real), PDF, texto y Excel (CSV, si hay una tabla),
+  y el código como archivo. Las páginas HTML tienen vista previa con JavaScript (aislada de tu sesión).
+  Todo se genera en el navegador: no gasta tokens ni servidor.
 - **Imágenes** ("genera una imagen de ..."), con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`.
+
+## Ahorro de tokens
+
+Para cuidar el plan gratis de la API, JARVIS reenvía solo 6 mensajes de historial, limita la
+longitud de las respuestas (más amplia solo al crear documentos o páginas), usa razonamiento
+`low` y ofrece calculadora/clima/búsqueda solo cuando el mensaje las necesita. Todo se ajusta
+con variables (ver `.env.example`).
 
 ## Puesta en marcha
 

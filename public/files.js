@@ -38,12 +38,13 @@ function codeActions(bar, lang, code) {
     }
 }
 
-// Aislada: sin scripts ni acceso a la app.
+// Aislada: puede ejecutar el JavaScript de la página (juegos, calculadoras),
+// pero sin acceso a la app, a tu sesión ni a otras pestañas.
 function preview(html) {
     const overlay = node("div", "previewBox");
     const close = smallButton("Cerrar vista previa", () => overlay.remove());
     const frame = document.createElement("iframe");
-    frame.setAttribute("sandbox", "");
+    frame.setAttribute("sandbox", "allow-scripts");
     frame.srcdoc = html;
     overlay.append(close, frame);
     document.body.appendChild(overlay);
@@ -80,12 +81,16 @@ function printPdf(text) {
     window.JX = window.JX || {};
     JX.decorate = function (body, full) {
         if (decorate) decorate.apply(this, arguments);
+        // Respuestas cortas ("hola", "listo") no necesitan botones.
+        if (String(full).trim().length < 160) return;
         const row = node("div", "fileRow");
         row.append(
-            smallButton("⬇ Word", () => download("documento.doc", "﻿" + documentHtml(full), "application/msword")),
+            smallButton("⬇ Word", () => download("documento.docx", JXDocs.buildDocx(full), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
             smallButton("⬇ PDF", () => printPdf(full)),
             smallButton("⬇ Texto", () => download("documento.txt", full, "text/plain;charset=utf-8"))
         );
+        const csv = JXDocs.tablesToCsv(full);
+        if (csv) row.append(smallButton("⬇ Excel", () => download("tabla.csv", csv, "text/csv;charset=utf-8")));
         body.parentNode.appendChild(row);
     };
 
@@ -93,7 +98,9 @@ function printPdf(text) {
 
     // ---------- Imágenes ----------
 
-    const IMAGE_RE = /^\s*(?:jarvis[\s,]+)?(?:genera|generame|genérame|crea|créame|creame|haz|hazme|dibuja|dibújame|dibujame)\s+(?:(?:una?\s+)?(?:imagen|foto|dibujo|ilustraci[oó]n|logo)\b|(?<=dibuja\s|dibújame\s|dibujame\s))\s*(.*)$/i;
+    // "genera una imagen de...", "quiero una foto de...", "necesito un logo de...",
+    // "puedes dibujar un gato", "imagen de un perro".
+    const IMAGE_RE = /^\s*(?:jarvis[\s,]+)?(?:(?:por favor[\s,]+)?(?:puedes|podr[ií]as|quiero|quisiera|necesito|me\s+(?:haces|puedes\s+hacer|generas|creas))\s+(?:que\s+)?)?(?:genera(?:r|me)?|gen[eé]rame|crea(?:r|me)?|cr[eé]ame|haz(?:me)?|hacer|dibuja(?:r|me)?|dib[uú]jame|dise[nñ]a(?:r|me)?|una?)\s+(?:(?:una?\s+)?(?:imagen|foto|dibujo|ilustraci[oó]n|logo|logotipo|p[oó]ster|poster|wallpaper|fondo de pantalla)\b|(?<=dibuja\s|dibujar\s|dibújame\s|dibujame\s|diseña\s|diseñame\s))\s*(.*)$/i;
 
     async function createImage(command, prompt) {
         addMessage("user", command);
@@ -133,7 +140,7 @@ function printPdf(text) {
             return createImage(text, text.replace(/^\s*jarvis[\s,]+/i, "").replace(IMAGE_RE, "$1").replace(/^(de|del)\s+/i, ""));
         }
         // Documentos y páginas se escriben completos, no en formato de voz.
-        if (/\b(documento|informe|carta|ensayo|curr[ií]culum|p[aá]gina web|sitio web|c[oó]digo)\b/i.test(text)) {
+        if (/\b(documento|informe|carta|ensayo|curr[ií]culum|cv|reporte|presentaci[oó]n|word|pdf|excel|tabla|p[aá]gina|sitio web|landing|html|app|aplicaci[oó]n|juego|calculadora|c[oó]digo|script|programa)\b/i.test(text)) {
             inputVia = "text";
         }
         return base(text);

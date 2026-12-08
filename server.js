@@ -649,6 +649,18 @@ function buildOriginalPrompt(profile, model, ctx = {}) {
     return lines.join("\n");
 }
 
+// --- Ahorro de tokens: solo se manda lo que el mensaje necesita ---
+const FILE_RE = /\b(documento|informe|carta|ensayo|curr[ií]culum|cv|reporte|monograf[ií]a|presentaci[oó]n|word|pdf|excel|csv|tabla|plantilla|contrato|p[aá]gina|sitio|web|landing|html|css|app|aplicaci[oó]n|juego|calculadora|c[oó]digo|script|programa)\b/i;
+const TOOLS_RE = /\d\s*[-+*\/^%x×÷]\s*\d|\b(calcula|cu[aá]nto|ra[ií]z|porcentaje|clima|temperatura|llover|lluvia|noticias?|precio|cuesta|cotizaci[oó]n|d[oó]lar|hoy|ahora|actual|[uú]ltim[oa]s?|reciente|resultado|gan[oó]|qui[eé]n es|presidente|20(2[4-9]|3\d))\b/i;
+
+function detectIntent(text) {
+    const t = String(text || "").slice(0, 600);
+    return {
+        wantsFile: FILE_RE.test(t),
+        wantsTools: process.env.AI_TOOLS_ALWAYS === "true" || TOOLS_RE.test(t)
+    };
+}
+
 function buildSystemPrompt(profile, ctx = {}) {
 
     const personality = PERSONALITIES[profile.personality] || PERSONALITIES.jarvis;
@@ -787,16 +799,21 @@ function buildSystemPrompt(profile, ctx = {}) {
 
     }
 
-    lines.push(
-        "",
-        "ARCHIVOS",
-        "- La app puede descargar tus respuestas como Word, PDF o texto: si " +
-        "piden un documento, escríbelo completo y listo para usar, y di que " +
-        "usen los botones de descarga.",
-        "- Si piden una página web, entrega UN solo archivo HTML completo en " +
-        "un bloque ```html, con el CSS dentro; la app permite descargarlo y verlo.",
-        "- Para imágenes, indica que digan \"genera una imagen de ...\"."
-    );
+    if (ctx.wantsFile) {
+        lines.push(
+            "",
+            "ARCHIVOS",
+            "- La app descarga tus respuestas como Word (.docx), PDF, texto y " +
+            "Excel (CSV, si hay una tabla). Si piden un documento, escríbelo " +
+            "completo y listo para usar, sin relleno ni explicaciones " +
+            "largas, y di que usen los botones de descarga.",
+            "- Si piden una página web, app o juego: UN solo archivo HTML " +
+            "completo en un bloque ```html, con CSS y JavaScript dentro, " +
+            "responsive, compacto y sin comentarios innecesarios. La app lo " +
+            "descarga y lo muestra con Vista previa (funciona con JavaScript).",
+            "- Para imágenes, indica que digan \"genera una imagen de ...\"."
+        );
+    }
 
     lines.push(
         "",
@@ -925,8 +942,8 @@ setInterval(() => {
 // --- Validación de lo que envía el cliente ---
 
 const MAX_MESSAGE_LENGTH = 8000;
-const MAX_HISTORY_MESSAGES = 10;     // mensajes previos que se reenvían a la IA
-const MAX_HISTORY_CHARS = 24000;     // tope total de caracteres del historial
+const MAX_HISTORY_MESSAGES = parsePositiveInt(process.env.HISTORY_MESSAGES, 6);     // mensajes previos que se reenvían a la IA
+const MAX_HISTORY_CHARS = parsePositiveInt(process.env.HISTORY_CHARS, 12000);     // tope total de caracteres del historial
 
 function extractConversation(body) {
 
@@ -1025,7 +1042,7 @@ function extractProfile(body) {
 
 const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_IMAGE_CHARS = 1500000;
-const MAX_DOC_CHARS = 20000;
+const MAX_DOC_CHARS = parsePositiveInt(process.env.DOC_CHARS, 12000);
 
 function extractAttachments(body) {
 
@@ -1065,6 +1082,14 @@ function extractAttachments(body) {
 
 function sse(res, payload) {
     res.write("data: " + JSON.stringify(payload) + "\n\n");
+}
+
+// Si el tope de tokens corta la respuesta, se cierra el bloque de código
+// abierto y se avisa cómo seguir.
+function truncationNote(text) {
+    const open = (String(text).match(/```/g) || []).length % 2 === 1;
+    return (open ? "\n```" : "") +
+        "\n\n_(La respuesta llegó al límite de longitud. Escribe «continúa» para seguir.)_";
 }
 
 app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, res) => {
@@ -1176,11 +1201,16 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         site: r.site
     }));
 
+    const lastUserText = conversation[conversation.length - 1].content;
+    const intent = detectIntent(lastUserText);
+
     // Herramientas que la IA decide usar sola (no con fotos ni en "original").
+    // Solo se ofrecen si el mensaje parece necesitarlas: ahorra tokens.
     const useTools =
         process.env.AI_TOOLS !== "false" &&
         !image &&
-        profile.personality !== "original";
+        profile.personality !== "original" &&
+        intent.wantsTools;
 
     // Búsqueda automática, salvo que ya se haya buscado con el botón Web.
     const canSearch =
@@ -1206,6 +1236,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         hasTools: useTools,
         canSearch,
         hasWeb: sources.length > 0,
+        wantsFile: intent.wantsFile,
         // La app avisa si el mensaje vino por voz o se escribió.
         inputMode: body.inputMode === "text" ? "text" : "voice"
     };
@@ -1222,7 +1253,15 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         hasImage: Boolean(image)
     });
 
-    const extra = modelParams(model, profile.personality, process.env);
+    // Tope de salida: corto en voz/chat y amplio solo al crear archivos.
+    const inputIsText = ctx.inputMode === "text";
+    const maxTokens = intent.wantsFile
+        ? parsePositiveInt(process.env.AI_MAX_TOKENS_FILE, 6000)
+        : inputIsText
+            ? parsePositiveInt(process.env.AI_MAX_TOKENS, 2000)
+            : parsePositiveInt(process.env.AI_MAX_TOKENS_VOICE, 900);
+
+    const extra = modelParams(model, profile.personality, process.env, { maxTokens });
 
     // La imagen viaja solo en el último mensaje del usuario.
     const history = conversation.slice();
@@ -1314,6 +1353,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                     continue;
                 }
                 text = stripThinking(message.content || "");
+                if (text && response.choices?.[0]?.finish_reason === "length") {
+                    text += truncationNote(text);
+                }
                 break;
             }
 
@@ -1355,12 +1397,14 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             const filter = createThinkFilter();
             const calls = [];
             let content = "";
+            let cutByLength = false;
 
             for await (const chunk of stream) {
 
                 resetTimeout();
 
                 const delta = chunk.choices?.[0]?.delta || {};
+                if (chunk.choices?.[0]?.finish_reason === "length") cutByLength = true;
 
                 // Las llamadas a herramientas llegan en trozos.
                 for (const part of delta.tool_calls || []) {
@@ -1377,6 +1421,8 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             }
 
             emit(filter.flush());
+
+            if (cutByLength && content.trim()) emit(truncationNote(content));
 
             const pending = calls.filter(Boolean);
 
