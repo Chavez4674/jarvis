@@ -997,9 +997,8 @@ function setupVoice(){
     recognition.continuous =
         false;
 
-    // Resultados parciales: para interrumpir sin esperar al final.
     recognition.interimResults =
-        true;
+        false;
 
 
     recognition.onstart =
@@ -1047,7 +1046,7 @@ function setupVoice(){
                micrófono.
             */
 
-            if(keepListening() && (!ttsSpeaking || bargeOn)){
+            if(keepListening() && !ttsSpeaking){
 
                 clearTimeout(restartTimer);
 
@@ -1095,20 +1094,7 @@ function setupVoice(){
             */
 
             if(ttsSpeaking){
-
-                if(!bargeOn)
-                    return;
-
-                const heard =
-                    Array.from(event.results)
-                    .map(r => r[0].transcript)
-                    .join(" ");
-
-                if(!isBargeIn(heard))
-                    return;
-
-                interruptSpeech();
-
+                return;
             }
 
             /*
@@ -1166,7 +1152,7 @@ function startListening(){
        funcionar realmente).
     */
 
-    if(listening || (ttsSpeaking && !bargeOn))
+    if(listening || ttsSpeaking)
         return;
 
     // Con la app en segundo plano no se escucha.
@@ -1220,7 +1206,14 @@ function toggleListening(){
 
     micBlocked = false;
 
-    if(listening && autoListen){
+    // Tocar el micrófono mientras habla: se calla y te escucha.
+    if(ttsSpeaking){
+
+        interruptSpeech();
+        autoListen = true;
+        startListening();
+
+    }else if(listening && autoListen){
 
         stopListening();
 
@@ -1387,7 +1380,6 @@ let speechToken = 0;
 // Manos libres: activado salvo que el usuario lo apague.
 let wakeOn = true;
 try{ wakeOn = localStorage.getItem("jarvis_handsfree") !== "false"; }catch(e){}
-let bargeOn = wakeOn;
 let micBlocked = false;   // permiso del micrófono negado
 
 // El teléfono a veces escribe "Yarvis", "Jarbis", "Harvis"...
@@ -1395,45 +1387,18 @@ function fixName(text){
     return String(text).replace(/(^|[^\p{L}])(?:j|y|ll|h|ch|g)[aáe]r[vb]i[sz]?(?![\p{L}])/giu,"$1Jarvis");
 }
 let armedUntil = 0;       // tras decir solo "Jarvis"
-let spokenText = "";      // lo que JARVIS está diciendo (para el eco)
-let spokeEndedAt = 0;
 
 function keepListening(){
     return !micBlocked && (autoListen || wakeOn);
 }
 
-// ¿Lo oído es la propia voz de JARVIS saliendo del altavoz?
-function isEcho(heard){
-
-    const words = fold(heard).split(" ").filter(Boolean);
-    const said = new Set(fold(spokenText).split(" "));
-    const hits = words.filter(w => said.has(w)).length;
-
-    return words.length > 0 && hits / words.length >= 0.5;
-
-}
-
 const STOP_RE = /^(jarvis )?(para|detente|silencio|callate|basta|alto)( jarvis)?$/;
-
-function isBargeIn(heard){
-
-    const t = fold(fixName(heard));
-
-    if(isEcho(t))
-        return false;
-
-    return STOP_RE.test(t) ||
-        /\bjarvis\b/.test(t) ||
-        t.split(" ").length >= 3;
-
-}
 
 function interruptSpeech(){
 
     speechToken++;
     cancelSpeech();
     ttsSpeaking = false;
-    armedUntil = Date.now() + 8000;
     document.body.classList.remove("speaking");
 
 }
@@ -1450,7 +1415,7 @@ function setupHandsFree(){
 
     button.addEventListener("click",function(){
 
-        wakeOn = bargeOn = !wakeOn;
+        wakeOn = !wakeOn;
         micBlocked = false;
         try{ localStorage.setItem("jarvis_handsfree",String(wakeOn)); }catch(e){}
         paint();
@@ -1640,19 +1605,15 @@ function beginSpeech(){
 
     cancelSpeech();
 
-    spokenText = "";
     ttsSpeaking = true;
 
     clearTimeout(restartTimer);
 
-    if(bargeOn && keepListening()){
-
-        startListening();
-
-    }else if(recognition && listening){
+    // El micrófono se apaga mientras JARVIS habla.
+    if(recognition && listening){
 
         try{
-            recognition.stop();
+            recognition.abort();
         }catch(e){}
 
     }
@@ -1673,7 +1634,6 @@ function finishSpeech(turn){
         return;
 
     ttsSpeaking = false;
-    spokeEndedAt = Date.now();
 
     document.body.classList.remove(
         "speaking"
@@ -1752,7 +1712,6 @@ function speakPart(turn,text){
     u.onend = partEnded;
     u.onerror = partEnded;
 
-    spokenText += " "+cleanText;
 
     if(!neuralVoice || !currentUser || cleanText.length > 800){
         speechSynthesis.speak(u);
@@ -2632,10 +2591,6 @@ function processVoice(text){
     lastVoiceTime = now;
 
     const heard = fold(command);
-
-    // El final de la propia voz de JARVIS puede llegar tarde.
-    if(bargeOn && now - spokeEndedAt < 2000 && isEcho(heard))
-        return;
 
     // "Para", "silencio"...: ya se calló, no hay nada que preguntar.
     if(STOP_RE.test(heard))
