@@ -66,6 +66,12 @@ function createBilling({ storage, env, appUrl }) {
         return ok ? null : "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
     }
 
+    async function refundMessage(user) {
+        const { plan } = await resolvePlan(user);
+        if (plan.id === "free") await storage.refundUsage("__global__", "messages");
+        await storage.refundUsage(String(user.email || "").toLowerCase(), "messages");
+    }
+
     // true si todavía puede hacer una búsqueda web.
     async function consumeSearch(user) {
         const email = String(user.email || "").toLowerCase();
@@ -325,7 +331,7 @@ function createBilling({ storage, env, appUrl }) {
         });
     }
 
-    return { registerRoutes, resolvePlan, consumeMessage, consumeSearch, checkoutEnabled };
+    return { registerRoutes, resolvePlan, refundMessage, consumeMessage, consumeSearch, checkoutEnabled };
 }
 
 module.exports = { createBilling };

@@ -216,3 +216,8 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
     .sbBackdrop,.sbClose,#menuBtn{display:none!important}
     body{margin-left:max(290px,calc(290px + (100vw - 290px - 560px)/2));margin-right:0}
 }
+
+.msgTitle{font-weight:700;font-size:1.08em;margin:8px 0 4px}
+.tableWrap{overflow-x:auto;margin:8px 0}
+.tableWrap table{border-collapse:collapse;white-space:normal}
+.tableWrap th,.tableWrap td{border:1px solid var(--line);padding:5px 9px;text-align:left}

@@ -474,7 +474,35 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         return r.rowCount > 0;
     }
 
+    // Devuelve un uso (cuando la IA falló).
+    async function refundUsage(email, kind) {
+        const day = dayKey();
+        if (!usePg()) {
+            const key = email + "|" + day + "|" + kind;
+            if (mem.usage.get(key) > 0) mem.usage.set(key, mem.usage.get(key) - 1);
+            return;
+        }
+        await pool.query(
+            "UPDATE usage SET count = count - 1 WHERE user_email = $1 AND day = $2 AND kind = $3 AND count > 0",
+            [email, day, kind]);
+    }
+
+    // Borra la cuenta; los pagos y contadores de uso se conservan.
+    async function deleteAccount(email) {
+        await deleteAllChats(email);
+        if (!usePg()) {
+            mem.users.delete(email);
+            mem.subs.delete(email);
+            return;
+        }
+        await pool.query("DELETE FROM users WHERE email = $1", [email]);
+        await pool.query("DELETE FROM subscriptions WHERE user_email = $1", [email]);
+        await pool.query("DELETE FROM sessions WHERE lower(sess->'passport'->'user'->>'email') = $1", [email]);
+    }
+
     return {
+        refundUsage,
+        deleteAccount,
         state,
         get persistent() { return usePg(); },
         init,

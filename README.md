@@ -25,6 +25,12 @@ Asistente virtual con voz e IA (web, PWA y app Android).
   principal; vienen activadas y solo funcionan con la app abierta).
 - **Voz neuronal** opcional y de pago (`TTS_API_KEY`).
 
+- **Resumen del día** ("buenos días"; cambia la ciudad con "mi ciudad es ...").
+- **Recordatorios** ("recuérdame estudiar en 10 minutos", "mis recordatorios"). Suenan
+  a tiempo solo con la app abierta.
+- **Modo estudio** ("hazme un cuestionario de ...").
+- **Borrar cuenta** y política de privacidad (`/privacidad.html`) desde Ajustes.
+
 ## Puesta en marcha
 
 ```

@@ -668,6 +668,77 @@ function cleanInline(text){
    todo entra como textContent, así que no hay riesgo de XSS.
 */
 
+function node(tag,cls,text){
+    const el = document.createElement(tag);
+    if(cls) el.className = cls;
+    if(text !== undefined) el.textContent = text;
+    return el;
+}
+
+// Texto con **negritas**.
+function addInline(parent,text){
+    text.split(/\*\*([^\n]+?)\*\*/).forEach(function(piece,i){
+        if(piece)
+            parent.appendChild(node(i % 2 ? "strong" : "span","",cleanInline(piece)));
+    });
+}
+
+function renderRich(body,part){
+
+    const lines = part.replace(/^\n+|\s+$/g,"").split(/\r?\n/);
+    let block = null;
+
+    for(let i=0;i<lines.length;i++){
+
+        const line = lines[i];
+        const heading = line.match(/^#{1,6}\s+(.*)$/);
+
+        if(/^\s*\|.*\|\s*$/.test(line)){
+
+            const wrap = node("div","tableWrap");
+            const table = node("table");
+
+            for(;i<lines.length && /^\s*\|.*\|\s*$/.test(lines[i]);i++){
+                if(/^[\s|:-]+$/.test(lines[i]))
+                    continue;
+                const row = node("tr");
+                lines[i].trim().slice(1,-1).split("|").forEach(function(cell){
+                    const td = node(table.rows.length ? "td" : "th");
+                    addInline(td,cell.trim());
+                    row.appendChild(td);
+                });
+                table.appendChild(row);
+            }
+
+            i--;
+            wrap.appendChild(table);
+            body.appendChild(wrap);
+            block = null;
+
+        }else if(heading){
+
+            const title = node("div","msgTitle");
+            addInline(title,heading[1]);
+            body.appendChild(title);
+            block = null;
+
+        }else{
+
+            if(!block){
+                block = node("span");
+                body.appendChild(block);
+            }else{
+                block.appendChild(document.createTextNode("\n"));
+            }
+
+            addInline(block,line);
+
+        }
+
+    }
+
+}
+
 function renderMessageBody(body,text){
 
     body.textContent = "";
@@ -732,20 +803,7 @@ function renderMessageBody(body,text){
 
             }else{
 
-                const clean =
-                    cleanInline(part)
-                    .replace(/^\n+|\s+$/g,"");
-
-                if(clean){
-
-                    const span =
-                        document.createElement("span");
-
-                    span.textContent = clean;
-
-                    body.appendChild(span);
-
-                }
+                renderRich(body,part);
 
             }
 

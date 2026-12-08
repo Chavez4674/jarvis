@@ -760,8 +760,8 @@ function buildSystemPrompt(profile, ctx = {}) {
             "detalles.",
             "- Para pasos o listas, una línea por elemento, con números (1., " +
             "2.) o con guion (-).",
-            "- No uses tablas, encabezados con # ni negritas con asteriscos: " +
-            "la pantalla no los muestra. Sin emojis, salvo que el usuario los use.",
+            "- Puedes usar **negritas**, encabezados con ## y tablas con | " +
+            "cuando de verdad ayuden. Sin emojis, salvo que el usuario los use.",
             "- El código va SIEMPRE en un bloque con su lenguaje (por ejemplo " +
             "```python), nunca suelto dentro del texto.",
             "- No dictes enlaces largos."
@@ -1284,6 +1284,11 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         }
     }
 
+    let delivered = false;   // ¿llegó algún texto al usuario?
+
+    const refund = () => billing.refundMessage(req.user)
+        .catch(e => console.error("Devolver cuota:", e.message));
+
     try {
 
         if (!wantsStream) {
@@ -1321,7 +1326,6 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         });
         res.flushHeaders();
 
-        let sent = false;
         sse(res, { model });
 
         if (publicSources.length) {
@@ -1330,7 +1334,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
         function emit(delta) {
             if (delta) {
-                sent = true;
+                delivered = true;
                 sse(res, { t: delta });
             }
         }
@@ -1377,7 +1381,8 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             stream = await complete(true, round + 1);
         }
 
-        if (!sent) {
+        if (!delivered) {
+            await refund();
             sse(res, { error: "Respuesta vacía del modelo." });
         } else {
             sse(res, { done: true });
@@ -1394,6 +1399,10 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
         if (aborted && res.destroyed) {
             return; // el cliente se fue; no hay a quién responder
+        }
+
+        if (!delivered) {
+            await refund();
         }
 
         const message = aborted
@@ -1478,6 +1487,28 @@ app.post("/api/tts", ensureAuth, blockDuringMaintenance, async (req, res) => {
         console.error("Voz:", error.message || error);
         res.status(502).json({ ok: false, error: "No se pudo generar la voz." });
     }
+
+});
+
+
+app.delete("/api/account", ensureAuth, async (req, res) => {
+
+    const email = chatOwner(req);
+    const sub = await storage.getSubscription(email);
+
+    // Borrar la cuenta no cancela el cobro: primero hay que cancelarlo.
+    if (sub && sub.provider === "lemonsqueezy" &&
+        (sub.status === "active" || sub.status === "on_trial")) {
+        return res.status(409).json({ ok: false,
+            error: "Primero cancela tu suscripción en \"Administrar suscripción\"." });
+    }
+
+    await storage.deleteAccount(email);
+
+    req.session.destroy(() => {
+        res.clearCookie("connect.sid");
+        res.json({ ok: true });
+    });
 
 });
 
