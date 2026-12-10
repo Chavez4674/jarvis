@@ -30,13 +30,15 @@ function copyText(text,button){
         if(!button)
             return;
 
-        const original = button.dataset.label || button.textContent;
+        const target = button.querySelector(".lbl") || button;
+
+        const original = button.dataset.label || target.textContent;
 
         button.dataset.label = original;
 
-        button.textContent = ok ? "¡Copiado!" : "No se pudo";
+        target.textContent = ok ? "¡Copiado!" : "No se pudo";
 
-        setTimeout(() => button.textContent = original,1500);
+        setTimeout(() => target.textContent = original,1500);
 
     }
 
@@ -379,7 +381,7 @@ function continueWithoutLogin(){
 function showModelInfo(){
 
     $("modelInfo").textContent =
-        "⚡ "+(settings.model || "COMMAND ENGINE");
+        (settings.model || "COMMAND ENGINE");
 
 }
 
@@ -634,9 +636,10 @@ function recall(key){
 
 function updateMemory(){
 
+    const n = Object.keys(memory).length;
+
     $("memoryInfo").textContent =
-        "🧠 MEMORIA "+
-        Object.keys(memory).length;
+        n + (n === 1 ? " recuerdo guardado" : " recuerdos guardados");
 
 }
 
@@ -2780,7 +2783,7 @@ function updateBatteryBadge(level){
     const badge = $("battery");
 
     badge.textContent =
-        "🔋 "+level+"%";
+        level+"%";
 
     badge.classList.remove("warn","critical");
 

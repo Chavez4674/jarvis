@@ -662,14 +662,14 @@ JX.decorate = function(body,full,sources,userText){
     const copy = document.createElement("button");
 
     copy.type = "button";
-    copy.textContent = "Copiar";
+    copy.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span class="lbl">Copiar</span>';
     copy.addEventListener("click",() => copyText(full,copy));
 
     const regen = document.createElement("button");
 
     regen.type = "button";
     regen.className = "regenBtn";
-    regen.textContent = "↻ Regenerar";
+    regen.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></svg><span class="lbl">Regenerar</span>';
     regen.addEventListener("click",regenerate);
 
     bar.append(copy,regen);
@@ -937,7 +937,7 @@ JX.decorateUser = function(body){
         const tag = document.createElement("div");
 
         tag.className = "msgDoc";
-        tag.textContent = "📄 " + pending.doc.name;
+        tag.textContent = pending.doc.name;
 
         body.parentNode.appendChild(tag);
 

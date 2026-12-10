@@ -149,7 +149,7 @@ function printPdf(text) {
         if (fileActive() && body.isConnected && (!fileBody || fileBody === body)) {
             fileBody = body;
             const words = String(text).trim().split(/\s+/).filter(Boolean).length;
-            body.textContent = (fileKind === "page" ? "🌐 Creando tu página… " : "📄 Preparando tu documento… ") +
+            body.textContent = (fileKind === "page" ? "Creando tu página… " : "Preparando tu documento… ") +
                 words + " palabras";
             return;
         }
@@ -163,7 +163,11 @@ function printPdf(text) {
     function cardBox(icon, title, subtitle) {
         const box = node("div", "fileCard");
         const head = node("div", "fileCardHead");
-        head.append(node("span", "fileCardIcon", icon));
+        const iconBox = node("span", "fileCardIcon");
+        const DOC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
+        const WEB = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+        iconBox.innerHTML = icon === "🌐" ? WEB : DOC;   // constantes fijas
+        head.append(iconBox);
         const info = node("div", "fileCardInfo");
         info.append(node("strong", "", title), node("small", "", subtitle));
         head.append(info);

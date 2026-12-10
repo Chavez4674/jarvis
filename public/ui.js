@@ -81,14 +81,15 @@ function renderMemory(){
     Object.keys(memory).forEach(function(key){
 
         const row = document.createElement("div");
-        row.className = "card row";
+        row.className = "card row memItem";
 
         const text = document.createElement("span");
         text.textContent =
             (key === "userName" ? "Tu nombre: " : "") + memory[key];
 
         const del = document.createElement("button");
-        del.textContent = "✕";
+        del.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+        del.className = "memDel";
         del.setAttribute("aria-label","Borrar");
         del.onclick = function(){
             delete memory[key];
@@ -196,3 +197,10 @@ new MutationObserver(function(){
 
 updateGreeting();
 setInterval(updateGreeting, 5000);
+
+
+// Ajustes: se cierra con Escape.
+document.addEventListener("keydown",function(e){
+    if(e.key === "Escape" && $("settings").classList.contains("show"))
+        toggleSettings();
+});

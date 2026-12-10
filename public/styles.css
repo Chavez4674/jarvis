@@ -334,3 +334,54 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
     header{padding:10px 10px}
     .hero{gap:10px}
 }
+
+/* ===== Pantalla Hoy ===== */
+.statGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.stat{display:flex;align-items:center;gap:12px;margin-top:0;padding:14px}
+.stat .ic{width:24px;height:24px;color:var(--accent)}
+.stat small{display:block;color:var(--text-dim);font-size:13px;letter-spacing:.8px;text-transform:uppercase}
+.stat b{font-weight:600;font-size:18px;overflow-wrap:anywhere}
+.stat b.warn{color:#ffc857}.stat b.critical{color:#ff6b81}
+.card.clock{text-align:center;padding:26px 16px}
+#clockTime{font:700 30px Orbitron,sans-serif;letter-spacing:1px;white-space:nowrap}
+
+/* ===== Pantalla Memoria ===== */
+.memInfo{display:flex;align-items:center;gap:8px;color:var(--text-dim);margin-bottom:6px}
+.memInfo .ic{width:20px;height:20px;color:var(--accent)}
+.memItem{align-items:center;margin-top:8px}
+.memDel{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--text-dim);flex:none}
+.memDel .ic{width:16px;height:16px}
+.memDel:hover{color:#ff7a8e;background:rgba(255,90,120,.1)}
+
+/* ===== Carga y login: logos pequenos y quietos ===== */
+.splashLogos .jxLogo,.brandLogos .jxLogo{height:40px;max-width:30vw;animation:jxPop .6s cubic-bezier(.2,.8,.2,1) both;filter:none;opacity:.85;border-radius:5px}
+.splashLogos{gap:14px;margin-top:4px}
+.splashTitle{font-size:26px;letter-spacing:8px}
+.splashOrb{width:84px;height:84px}
+.brandLogos{margin-bottom:18px}
+.loginLogo{display:block;font-size:30px;letter-spacing:8px}
+
+/* ===== Ajustes: panel que sube desde abajo en el celular ===== */
+.setBackdrop{display:none;position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.55)}
+body:has(#settings.show) .setBackdrop{display:block}
+.setClose{position:absolute;top:10px;right:10px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--text-dim)}
+.setClose:hover{background:rgba(255,255,255,.06);color:var(--text)}
+.settings h3{font:700 15px Orbitron,sans-serif;letter-spacing:3px;margin:0 0 2px}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@media (max-width:560px){
+    .settings{top:auto;left:0;right:0;bottom:0;width:auto;max-height:86dvh;border-radius:24px 24px 0 0;border-bottom:0;padding:22px 18px max(18px,env(safe-area-inset-bottom))}
+    .settings.show{animation:sheetUp .25s ease-out both}
+    .settings::before{content:"";display:block;width:40px;height:4px;border-radius:4px;background:var(--line);margin:-10px auto 14px}
+}
+@media (min-width:561px){.setBackdrop{background:transparent}}
+
+/* ===== Chat: respuestas sin caja, mensajes tuyos en burbuja ===== */
+.message:not(.user){background:transparent;border:0;border-radius:0;padding:4px 2px;max-width:100%}
+.message.user{background:rgba(110,225,245,.1);border:0;border-radius:20px 20px 6px 20px;padding:10px 16px}
+.who{margin-bottom:2px;letter-spacing:.5px}
+.msgActions{gap:2px;margin-top:6px}
+.msgActions button{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:10px;padding:5px 10px;font-size:14px;color:var(--text-dim)}
+.msgActions button:hover{background:rgba(255,255,255,.06);color:var(--accent)}
+.msgActions .ic{width:16px;height:16px}
+.fileCardIcon{color:var(--accent);display:grid;place-items:center}
+.fileCardIcon .ic{width:28px;height:28px}
