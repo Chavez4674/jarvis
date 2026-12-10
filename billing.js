@@ -1,11 +1,18 @@
 // =====================================================
 // PLANES DE PAGO, CUOTAS POR PLAN Y COBROS
 //
-// Proveedor de cobro: Lemon Squeezy (actúa como intermediario de venta,
-// útil si Stripe no está disponible en tu país). Todo el estado
-// (suscripciones, pagos, uso diario) se guarda en la base de datos.
+// Proveedores de cobro (ambos actúan como intermediario de venta, útil si
+// Stripe no está disponible en tu país):
+//   - Paddle (PADDLE_*): acepta PayPal y tarjetas en el checkout.
+//   - PayPal directo (PAYPAL_*): suscripciones de PayPal con tu propia cuenta
+//     Business. Tú te encargas de los impuestos (PayPal no es intermediario).
+//   - Lemon Squeezy (LEMONSQUEEZY_*): cierra el 31 de marzo de 2027. Se
+//     mantiene para que las suscripciones que ya tienes sigan funcionando
+//     hasta entonces. Los pagos NUEVOS van a Paddle si está configurado; si no,
+//     a PayPal directo; y si tampoco, a Lemon Squeezy.
+// Todo el estado (suscripciones, pagos, uso diario) se guarda en la base de datos.
 //
-// Sin LEMONSQUEEZY_* configurado, los planes funcionan igual pero solo se
+// Sin PADDLE_* ni LEMONSQUEEZY_* configurado, los planes funcionan igual pero solo se
 // pueden activar manualmente desde el panel de admin (POST
 // /api/billing/admin/grant), por ejemplo tras una transferencia.
 // =====================================================
@@ -27,12 +34,56 @@ function createBilling({ storage, env, appUrl }) {
     const GLOBAL_LIMIT = parseInt(env.DAILY_LIMIT_GLOBAL, 10) > 0
         ? parseInt(env.DAILY_LIMIT_GLOBAL, 10) : 2000;
 
-    const checkoutEnabled = Boolean(API_KEY && STORE_ID && VARIANTS.pro && VARIANTS.premium);
+    const lsCheckoutEnabled = Boolean(API_KEY && STORE_ID && VARIANTS.pro && VARIANTS.premium);
     const webhookEnabled = Boolean(WEBHOOK_SECRET);
 
+    // Paddle
+    const PADDLE_KEY = (env.PADDLE_API_KEY || "").trim();
+    const PADDLE_SECRET = (env.PADDLE_WEBHOOK_SECRET || "").trim();
+    const PADDLE_API = String(env.PADDLE_ENV || "").trim().toLowerCase() === "sandbox"
+        ? "https://sandbox-api.paddle.com" : "https://api.paddle.com";
+    const PRICES = {
+        pro: (env.PADDLE_PRICE_PRO || "").trim(),
+        premium: (env.PADDLE_PRICE_PREMIUM || "").trim()
+    };
+    const paddleCheckoutEnabled = Boolean(PADDLE_KEY && PRICES.pro && PRICES.premium);
+    const paddleWebhookEnabled = Boolean(PADDLE_SECRET);
+    const PADDLE_TOLERANCE_SECONDS = 300;
+
+    // PayPal directo (API de Suscripciones)
+    const PP_ID = (env.PAYPAL_CLIENT_ID || "").trim();
+    const PP_SECRET = (env.PAYPAL_CLIENT_SECRET || "").trim();
+    const PP_WEBHOOK_ID = (env.PAYPAL_WEBHOOK_ID || "").trim();
+    const PP_API = String(env.PAYPAL_ENV || "").trim().toLowerCase() === "sandbox"
+        ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
+    const PP_MANAGE_URL = (env.PAYPAL_MANAGE_URL || "https://www.paypal.com/myaccount/autopay/").trim();
+    const PP_PLANS = {
+        pro: (env.PAYPAL_PLAN_PRO || "").trim(),
+        premium: (env.PAYPAL_PLAN_PREMIUM || "").trim()
+    };
+    const paypalCheckoutEnabled = Boolean(PP_ID && PP_SECRET && PP_PLANS.pro && PP_PLANS.premium);
+    const paypalWebhookEnabled = Boolean(PP_ID && PP_SECRET && PP_WEBHOOK_ID);
+
+    // PAYMENTS_PAUSED=true apaga solo los cobros NUEVOS (la app muestra "próxima
+    // actualización"). Los avisos de pago y la gestión de las suscripciones que
+    // ya existen siguen funcionando.
+    const paymentsPaused = /^(1|true|yes|si|sí)$/i.test(String(env.PAYMENTS_PAUSED || "").trim());
+    const COMING_SOON = "Los pagos llegarán en la próxima actualización.";
+
+    // Orden de prioridad para los cobros nuevos: Paddle, PayPal directo, Lemon Squeezy.
+    const checkoutEnabled = !paymentsPaused &&
+        (paddleCheckoutEnabled || paypalCheckoutEnabled || lsCheckoutEnabled);
+
+    // ¿Se pueden administrar suscripciones ya existentes? (independiente de la pausa)
+    const manageEnabled = Boolean(PADDLE_KEY || (PP_ID && PP_SECRET) || lsCheckoutEnabled);
+
     const planByVariant = {};
+    const planByPrice = {};
+    const planByPaypalPlan = {};
     for (const id of PAID_PLAN_IDS) {
         if (VARIANTS[id]) planByVariant[VARIANTS[id]] = id;
+        if (PRICES[id]) planByPrice[PRICES[id]] = id;
+        if (PP_PLANS[id]) planByPaypalPlan[PP_PLANS[id]] = id;
     }
 
     // ---------- Plan y cuotas ----------
@@ -182,6 +233,272 @@ function createBilling({ storage, env, appUrl }) {
         }
     }
 
+    // ---------- Paddle ----------
+
+    async function paddle(path, options = {}) {
+        const res = await fetch(PADDLE_API + path, {
+            ...options,
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + PADDLE_KEY,
+                ...(options.headers || {})
+            }
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const detail = json && json.error && json.error.detail;
+            throw new Error("Paddle " + res.status + (detail ? ": " + detail : ""));
+        }
+        return json;
+    }
+
+    // Cabecera: "ts=1671552777;h1=<hex>". Se firma "{ts}:{cuerpo crudo}" con HMAC-SHA256.
+    function verifyPaddleSignature(rawBody, header) {
+        if (!paddleWebhookEnabled || !header) return false;
+
+        let ts = "";
+        const signatures = [];
+        for (const part of String(header).split(";")) {
+            const i = part.indexOf("=");
+            if (i < 0) continue;
+            const key = part.slice(0, i).trim();
+            const value = part.slice(i + 1).trim();
+            if (key === "ts") ts = value;
+            if (key === "h1") signatures.push(value);
+        }
+        if (!/^\d+$/.test(ts) || signatures.length === 0) return false;
+
+        // Evita que alguien reenvíe un webhook viejo capturado.
+        if (Math.abs(Date.now() / 1000 - Number(ts)) > PADDLE_TOLERANCE_SECONDS) return false;
+
+        const expected = Buffer.from(
+            crypto.createHmac("sha256", PADDLE_SECRET)
+                .update(ts + ":" + rawBody.toString("utf8"))
+                .digest("hex"), "utf8");
+
+        // Durante una rotación de clave Paddle puede mandar más de un h1.
+        return signatures.some(sig => {
+            const b = Buffer.from(sig, "utf8");
+            return b.length === expected.length && crypto.timingSafeEqual(expected, b);
+        });
+    }
+
+    // Estado de Paddle -> el nuestro. Una cancelación programada sigue activa
+    // hasta que termina el periodo ya pagado.
+    function mapPaddleStatus(data) {
+        const s = data.status;
+        const change = data.scheduled_change;
+        if (s === "active" && change && change.action === "cancel") return "cancelled";
+        if (s === "active") return "active";
+        if (s === "trialing") return "on_trial";
+        return "inactive";   // canceled, past_due, paused
+    }
+
+    // El correo viaja en custom_data; si faltara, se pide al cliente en Paddle.
+    async function paddleEmail(data) {
+        const custom = (data && data.custom_data) || {};
+        const direct = String(custom.user_email || "").toLowerCase();
+        if (direct) return direct;
+        if (!data || !data.customer_id || !PADDLE_KEY) return "";
+        const out = await paddle("/customers/" + encodeURIComponent(data.customer_id));
+        return String((out.data && out.data.email) || "").toLowerCase();
+    }
+
+    async function handlePaddleWebhook(payload) {
+
+        const event = payload && payload.event_type;
+        const data = payload && payload.data;
+        if (!event || !data) return;
+
+        if (event === "transaction.completed" || event === "transaction.payment_failed") {
+            const email = await paddleEmail(data);
+            if (!email) return;
+            const sub = await storage.getSubscription(email);
+            const total = data.details && data.details.totals && data.details.totals.grand_total;
+            await storage.recordPayment({
+                email,
+                plan: sub ? sub.plan : null,
+                amountCents: total !== undefined ? parseInt(total, 10) : undefined,
+                currency: data.currency_code,
+                provider: "paddle",
+                providerRef: String(data.id),
+                event
+            });
+            return;
+        }
+
+        if (event.startsWith("subscription.")) {
+
+            const email = await paddleEmail(data);
+            if (!email) return;
+
+            const item = data.items && data.items[0];
+            const priceId = item && item.price && item.price.id;
+            const plan = planByPrice[String(priceId)];
+            if (!plan) {
+                console.error("Webhook Paddle: precio desconocido", priceId);
+                return;
+            }
+
+            const status = mapPaddleStatus(data);
+            const change = data.scheduled_change;
+            const end = (change && change.action === "cancel" && change.effective_at) ||
+                (data.current_billing_period && data.current_billing_period.ends_at) ||
+                data.next_billed_at || null;
+
+            // El aviso de una suscripción vieja no debe quitar la nueva.
+            const current = await storage.getSubscription(email);
+            const stale = current && current.active && current.providerSubId &&
+                current.providerSubId !== String(data.id) &&
+                status !== "active" && status !== "on_trial";
+
+            if (!stale) {
+                await storage.setSubscription(email, {
+                    plan,
+                    status,
+                    provider: "paddle",
+                    providerSubId: String(data.id),
+                    currentPeriodEnd: end
+                });
+            }
+
+            await storage.recordPayment({
+                email, plan, provider: "paddle",
+                providerRef: String(data.id) + ":" + (payload.occurred_at || payload.event_id || Date.now()),
+                event
+            });
+        }
+    }
+
+    // ---------- PayPal directo ----------
+
+    let ppToken = null;
+    let ppTokenExp = 0;
+
+    async function paypalToken() {
+        if (ppToken && Date.now() < ppTokenExp - 60000) return ppToken;
+        const res = await fetch(PP_API + "/v1/oauth2/token", {
+            method: "POST",
+            headers: {
+                Authorization: "Basic " + Buffer.from(PP_ID + ":" + PP_SECRET).toString("base64"),
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: "grant_type=client_credentials"
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.access_token) throw new Error("PayPal auth " + res.status);
+        ppToken = json.access_token;
+        ppTokenExp = Date.now() + (Number(json.expires_in) || 300) * 1000;
+        return ppToken;
+    }
+
+    async function paypal(path, options = {}) {
+        const token = await paypalToken();
+        const res = await fetch(PP_API + path, {
+            ...options,
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: "Bearer " + token,
+                ...(options.headers || {})
+            }
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error("PayPal " + res.status + (json && json.message ? ": " + json.message : ""));
+        }
+        return json;
+    }
+
+    // PayPal no usa un secreto compartido: se le pregunta a PayPal si la firma es
+    // válida. El evento se manda tal cual llegó (no re-serializado) para no
+    // alterar los bytes firmados.
+    async function verifyPaypalWebhook(rawBody, req) {
+        if (!paypalWebhookEnabled) return false;
+        const hdr = n => req.get(n) || "";
+        const body = '{"auth_algo":' + JSON.stringify(hdr("PAYPAL-AUTH-ALGO")) +
+            ',"cert_url":' + JSON.stringify(hdr("PAYPAL-CERT-URL")) +
+            ',"transmission_id":' + JSON.stringify(hdr("PAYPAL-TRANSMISSION-ID")) +
+            ',"transmission_sig":' + JSON.stringify(hdr("PAYPAL-TRANSMISSION-SIG")) +
+            ',"transmission_time":' + JSON.stringify(hdr("PAYPAL-TRANSMISSION-TIME")) +
+            ',"webhook_id":' + JSON.stringify(PP_WEBHOOK_ID) +
+            ',"webhook_event":' + rawBody.toString("utf8") + "}";
+        const out = await paypal("/v1/notifications/verify-webhook-signature", { method: "POST", body });
+        return out.verification_status === "SUCCESS";
+    }
+
+    // Como en los otros proveedores, el estado real se lee de PayPal y no del
+    // cuerpo del aviso: el webhook solo dice "algo cambió en esta suscripción".
+    async function handlePaypalWebhook(payload) {
+
+        const event = payload && payload.event_type;
+        const r = (payload && payload.resource) || {};
+        if (!event) return;
+
+        let subId = null;
+        if (event.startsWith("BILLING.SUBSCRIPTION.")) subId = r.id;
+        else if (event.startsWith("PAYMENT.SALE.")) subId = r.billing_agreement_id;
+        if (!subId) return;
+
+        const sub = await paypal("/v1/billing/subscriptions/" + encodeURIComponent(subId));
+        const email = String(sub.custom_id || "").toLowerCase();
+        if (!email) return;
+
+        const plan = planByPaypalPlan[String(sub.plan_id)];
+        if (!plan) {
+            console.error("Webhook PayPal: plan desconocido", sub.plan_id);
+            return;
+        }
+
+        const providerSubId = String(sub.id || subId);
+        const next = sub.billing_info && sub.billing_info.next_billing_time;
+        const current = await storage.getSubscription(email);
+
+        let status = null, end = null;
+
+        if (sub.status === "ACTIVE") {
+            status = "active"; end = next || null;
+        } else if (sub.status === "CANCELLED") {
+            // PayPal corta el cobro al cancelar; el periodo ya pagado se respeta.
+            const kept = current && current.providerSubId === providerSubId ? current.currentPeriodEnd : null;
+            const until = kept || (next ? new Date(next).getTime() : null);
+            if (until && until > Date.now()) { status = "cancelled"; end = until; }
+            else { status = "inactive"; }
+        } else if (sub.status === "SUSPENDED" || sub.status === "EXPIRED") {
+            status = "inactive";
+        }
+        // APPROVAL_PENDING / APPROVED: todavía no pagó, no se cambia nada.
+
+        if (status) {
+            // El aviso de una suscripción vieja no debe quitar la nueva.
+            const stale = current && current.active && current.providerSubId &&
+                current.providerSubId !== providerSubId &&
+                status !== "active" && status !== "on_trial";
+
+            if (!stale) {
+                await storage.setSubscription(email, {
+                    plan, status, provider: "paypal", providerSubId, currentPeriodEnd: end
+                });
+            }
+        }
+
+        if (event.startsWith("PAYMENT.SALE.")) {
+            const total = r.amount && r.amount.total;
+            await storage.recordPayment({
+                email, plan, provider: "paypal",
+                amountCents: total !== undefined ? Math.round(parseFloat(total) * 100) : undefined,
+                currency: r.amount && r.amount.currency,
+                providerRef: String(r.id),
+                event
+            });
+        } else {
+            await storage.recordPayment({
+                email, plan, provider: "paypal",
+                providerRef: providerSubId + ":" + (payload.id || payload.create_time || Date.now()),
+                event
+            });
+        }
+    }
+
     // ---------- Rutas ----------
 
     function registerRoutes(app, { ensureAuth, express, adminOnly }) {
@@ -218,7 +535,8 @@ function createBilling({ storage, env, appUrl }) {
                         searches, searchesMax: plan.dailySearches
                     },
                     payments,
-                    checkout: checkoutEnabled
+                    checkout: checkoutEnabled,
+                    manage: manageEnabled
                 });
             } catch (e) {
                 console.error("billing/me:", e.message);
@@ -234,7 +552,7 @@ function createBilling({ storage, env, appUrl }) {
                 return res.status(400).json({ ok: false, error: "Plan inválido." });
             }
             if (!checkoutEnabled) {
-                return res.status(503).json({ ok: false, error: "Los pagos aún no están configurados." });
+                return res.status(503).json({ ok: false, error: COMING_SOON });
             }
 
             try {
@@ -242,10 +560,45 @@ function createBilling({ storage, env, appUrl }) {
 
                 // Con una suscripción que se renueva, un segundo pago cobraría doble.
                 const current = await storage.getSubscription(email);
-                if (current && current.provider === "lemonsqueezy" &&
+                if (current && ["lemonsqueezy", "paddle", "paypal"].includes(current.provider) &&
                     (current.status === "active" || current.status === "on_trial")) {
                     return res.status(409).json({ ok: false,
                         error: "Ya tienes una suscripción. Cambia de plan en \"Administrar suscripción\"." });
+                }
+
+                // Paddle tiene prioridad: Lemon Squeezy ya no acepta cobros nuevos tras su cierre.
+                if (paddleCheckoutEnabled) {
+                    const out = await paddle("/transactions", {
+                        method: "POST",
+                        body: JSON.stringify({
+                            items: [{ price_id: PRICES[planId], quantity: 1 }],
+                            custom_data: { user_email: email }
+                        })
+                    });
+                    const url = out.data && out.data.checkout && out.data.checkout.url;
+                    if (!url) throw new Error("Paddle no devolvió la URL del checkout (¿falta el 'default payment link'?)");
+                    return res.json({ ok: true, url });
+                }
+
+                if (paypalCheckoutEnabled) {
+                    const out = await paypal("/v1/billing/subscriptions", {
+                        method: "POST",
+                        headers: { Prefer: "return=representation" },
+                        body: JSON.stringify({
+                            plan_id: PP_PLANS[planId],
+                            custom_id: email,
+                            application_context: {
+                                brand_name: "JARVIS",
+                                user_action: "SUBSCRIBE_NOW",
+                                shipping_preference: "NO_SHIPPING",
+                                return_url: appUrl + "/?billing=ok",
+                                cancel_url: appUrl + "/?billing=cancel"
+                            }
+                        })
+                    });
+                    const approve = (out.links || []).find(l => l.rel === "approve");
+                    if (!approve || !approve.href) throw new Error("PayPal no devolvió el enlace de aprobación");
+                    return res.json({ ok: true, url: approve.href });
                 }
 
                 const out = await ls("/checkouts", {
@@ -275,30 +628,61 @@ function createBilling({ storage, env, appUrl }) {
         app.post("/api/billing/portal", ensureAuth, json, async (req, res) => {
             try {
                 const sub = await storage.getSubscription(req.user.email.toLowerCase());
-                if (!checkoutEnabled || !sub || !sub.providerSubId || sub.provider !== "lemonsqueezy") {
+                if (!sub || !sub.providerSubId) {
                     return res.status(404).json({ ok: false, error: "No tienes una suscripción para administrar." });
                 }
-                const out = await ls("/subscriptions/" + encodeURIComponent(sub.providerSubId));
-                res.json({ ok: true, url: out.data.attributes.urls.customer_portal });
+
+                if (sub.provider === "paddle" && PADDLE_KEY) {
+                    const s = await paddle("/subscriptions/" + encodeURIComponent(sub.providerSubId));
+                    const portal = await paddle(
+                        "/customers/" + encodeURIComponent(s.data.customer_id) + "/portal-sessions", {
+                            method: "POST",
+                            body: JSON.stringify({ subscription_ids: [sub.providerSubId] })
+                        });
+                    return res.json({ ok: true, url: portal.data.urls.general.overview });
+                }
+
+                // PayPal no tiene portal propio: el cliente administra o cancela
+                // desde "Pagos automáticos" en su cuenta de PayPal.
+                if (sub.provider === "paypal") {
+                    return res.json({ ok: true, url: PP_MANAGE_URL });
+                }
+
+                if (sub.provider === "lemonsqueezy" && lsCheckoutEnabled) {
+                    const out = await ls("/subscriptions/" + encodeURIComponent(sub.providerSubId));
+                    return res.json({ ok: true, url: out.data.attributes.urls.customer_portal });
+                }
+
+                res.status(404).json({ ok: false, error: "No tienes una suscripción para administrar." });
             } catch (e) {
                 console.error("portal:", e.message);
                 res.status(502).json({ ok: false, error: "No se pudo abrir el portal." });
             }
         });
 
-        // Webhook: cuerpo CRUDO para poder verificar la firma.
+        // Webhook (misma URL para los tres proveedores): cuerpo CRUDO para
+        // poder verificar la firma. Paddle manda "Paddle-Signature", PayPal
+        // manda "PAYPAL-TRANSMISSION-SIG" y Lemon Squeezy manda "X-Signature".
         app.post("/api/billing/webhook",
             express.raw({ type: "*/*", limit: "200kb" }),
             async (req, res) => {
 
                 const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
-
-                if (!verifySignature(raw, req.get("X-Signature"))) {
-                    return res.status(401).json({ ok: false });
-                }
+                const isPaddle = Boolean(req.get("Paddle-Signature"));
+                const isPaypal = !isPaddle && Boolean(req.get("PAYPAL-TRANSMISSION-SIG"));
 
                 try {
-                    await handleWebhook(JSON.parse(raw.toString("utf8")));
+                    let valid;
+                    if (isPaddle) valid = verifyPaddleSignature(raw, req.get("Paddle-Signature"));
+                    else if (isPaypal) valid = await verifyPaypalWebhook(raw, req);
+                    else valid = verifySignature(raw, req.get("X-Signature"));
+
+                    if (!valid) return res.status(401).json({ ok: false });
+
+                    const payload = JSON.parse(raw.toString("utf8"));
+                    if (isPaddle) await handlePaddleWebhook(payload);
+                    else if (isPaypal) await handlePaypalWebhook(payload);
+                    else await handleWebhook(payload);
                     res.json({ ok: true });
                 } catch (e) {
                     console.error("webhook:", e.message);

@@ -100,11 +100,11 @@
             if (p.id === me.plan.id) {
                 card.appendChild(el("div", "bl-tag", "Plan actual"));
             } else if (p.priceUsd > 0 && me.plan.id !== "admin" &&
-                !(sub && sub.provider === "lemonsqueezy" &&
+                !(sub && ["lemonsqueezy", "paddle", "paypal"].includes(sub.provider) &&
                   (sub.status === "active" || sub.status === "on_trial"))) {
                 const b = el("button", "save", "Elegir " + p.name);
                 b.type = "button";
-                if (!plans.checkout) { b.disabled = true; b.textContent = "Pagos no disponibles aún"; }
+                if (!plans.checkout) { b.disabled = true; b.textContent = "Próxima actualización"; }
                 b.onclick = () => startCheckout(p.id, b);
                 card.appendChild(b);
             }
@@ -113,7 +113,13 @@
 
         box.appendChild(list);
 
-        if (sub && sub.provider !== "manual" && me.checkout && sub.active) {
+        if (!plans.checkout) {
+            box.appendChild(el("p", "bl-dim", "Los pagos estarán disponibles en la próxima actualización."));
+        }
+
+        // "manage" no depende de la pausa de cobros nuevos (si el servidor es viejo, cae a "checkout").
+        const canManage = me.manage !== undefined ? me.manage : me.checkout;
+        if (sub && sub.provider !== "manual" && canManage && sub.active) {
             const m = el("button", "save", "Administrar suscripción");
             m.type = "button";
             m.onclick = () => openPortal(m);
