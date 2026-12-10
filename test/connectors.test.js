@@ -408,3 +408,18 @@ test("Slack: ids de canal inválidos no llegan a Slack y un token revocado pausa
     const list = await ctx.call("get", "/api/connectors");
     assert.strictEqual(list.body.providers.find(p => p.id === "slack").enabled, false);
 });
+
+// ---------- Avisos al usuario ----------
+
+test("el toolbox dice qué conector es cada herramienta, con un resumen corto y sin token", async () => {
+    const ctx = setup(u => json({ object: "user", name: "x", bot: { workspace_name: "Mi espacio" } }));
+    await connectTo(ctx, "notion", NOTION_TOKEN);
+    const box = await ctx.connectors.toolboxFor(EMAIL, "mira mi notion");
+    const info = box.info("notion_search");
+    assert.deepStrictEqual(info, { id: "notion", name: "Notion", label: "Mi espacio" });
+    assert.strictEqual(box.info("herramienta_inventada"), null);
+    assert.strictEqual(box.summaryOf("notion_search", JSON.stringify({ query: "plan de ventas" })), "plan de ventas");
+    assert.strictEqual(box.summaryOf("notion_search", "{no es json"), "");
+    assert.strictEqual(box.summaryOf("notion_search", JSON.stringify({ query: "x".repeat(500) })).length, 81);
+    assert.ok(!JSON.stringify(info).includes(NOTION_TOKEN));
+});

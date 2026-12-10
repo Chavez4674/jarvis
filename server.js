@@ -1136,6 +1136,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     // Conectores (GitHub, etc.): solo los que el usuario conectó y dejó activos,
     // y solo si la conversación reciente trata del tema.
     let connectorNote = "";
+    let connectorBox = null;           // conectores activos de esta conversación
+    const usedConnectors = [];         // conectores que de verdad dieron datos
+    let toolSeq = 0;
 
     if (toolsAllowed) {
 
@@ -1148,6 +1151,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         if (box) {
 
             connectorNote = box.note;
+            connectorBox = box;
 
             const base = toolbox || null;
 
@@ -1262,14 +1266,34 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         return createCompletion(client, base, extra, { signal: controller.signal });
     }
 
-    async function runTools(content, calls) {
+    // En streaming se avisa al usuario cuándo se consulta un conector
+    // (inicio y fin) y de cuáles salieron datos. Nunca viajan tokens.
+    async function runTools(content, calls, live) {
         messages.push({ role: "assistant", content: content || null, tool_calls: calls });
         for (const call of calls) {
             resetTimeout();
+            const name = call.function.name;
+            const meta = connectorBox && connectorBox.info(name);
+            const id = "t" + (++toolSeq);
+            if (meta && live) {
+                sse(res, { tool: {
+                    id, provider: meta.id, name: meta.name, state: "start",
+                    detail: connectorBox.summaryOf(name, call.function.arguments)
+                } });
+            }
+            const output = await toolbox.run(name, call.function.arguments);
+            if (meta) {
+                let ok = true;
+                try { ok = !JSON.parse(output).error; } catch (e) { ok = false; }
+                if (ok && !usedConnectors.some(u => u.id === meta.id)) {
+                    usedConnectors.push({ id: meta.id, name: meta.name, label: meta.label });
+                }
+                if (live) sse(res, { tool: { id, provider: meta.id, name: meta.name, state: ok ? "done" : "error" } });
+            }
             messages.push({
                 role: "tool",
                 tool_call_id: call.id,
-                content: await toolbox.run(call.function.name, call.function.arguments)
+                content: output
             });
         }
     }
@@ -1289,7 +1313,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                 const response = await complete(false, round);
                 const message = response.choices?.[0]?.message || {};
                 if (toolbox && message.tool_calls?.length && round < MAX_TOOL_ROUNDS) {
-                    await runTools(message.content, message.tool_calls);
+                    await runTools(message.content, message.tool_calls, false);
                     continue;
                 }
                 text = stripThinking(message.content || "");
@@ -1303,7 +1327,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                 throw new Error("Respuesta vacía del modelo.");
             }
 
-            return res.json({ ok: true, text, model, sources: publicSources });
+            return res.json({ ok: true, text, model, sources: publicSources, connectors: usedConnectors });
         }
 
         // --- Modo streaming (Server-Sent Events sobre POST) ---
@@ -1378,7 +1402,12 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             if (!toolbox || !pending.length || round >= MAX_TOOL_ROUNDS) break;
 
             const before = publicSources.length;
-            await runTools(content, pending);
+            const usedBefore = usedConnectors.length;
+            await runTools(content, pending, true);
+
+            if (usedConnectors.length > usedBefore) {
+                sse(res, { used: usedConnectors });
+            }
 
             if (publicSources.length > before) {
                 sse(res, { sources: publicSources });
