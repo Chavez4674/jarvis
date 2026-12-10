@@ -247,14 +247,20 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .jxIn{animation:jxPop .55s cubic-bezier(.2,.8,.2,1) both}
 
 /* ===== Logos animados (pantalla de carga, login y menú) ===== */
-.splashLogos,.brandLogos{display:flex;align-items:center;justify-content:center;gap:18px}
-.jxLogo{display:block;height:84px;width:auto;max-width:42vw;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45));
-    animation:jxPop .7s cubic-bezier(.2,.8,.2,1) both,jxFloat 3.6s ease-in-out .8s infinite}
-.jxLogo.l2{animation-delay:.18s,1.1s}
-.brandLogos{margin-bottom:12px}
-.brandLogos .jxLogo{height:70px}
-.sbLogos{display:flex;align-items:center;gap:8px}
-.sbLogos .jxLogo{height:30px;filter:none;animation:jxPop .6s cubic-bezier(.2,.8,.2,1) both,jxFloat 4s ease-in-out .8s infinite}
+@keyframes jxGlow{0%,100%{box-shadow:0 8px 26px rgba(0,0,0,.45),0 0 0 1px rgba(110,225,245,.18),0 0 14px rgba(110,225,245,.10)}
+    50%{box-shadow:0 8px 26px rgba(0,0,0,.45),0 0 0 1px rgba(110,225,245,.38),0 0 28px rgba(110,225,245,.30)}}
+.splashLogos,.brandLogos{display:flex;align-items:center;justify-content:center;gap:14px}
+.jxLogo{display:block;box-sizing:border-box;height:92px;width:auto;max-width:44vw;object-fit:contain;padding:10px 12px;
+    border-radius:22px;border:1px solid rgba(255,255,255,.12);
+    background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    animation:jxPop .7s cubic-bezier(.2,.8,.2,1) both,jxFloat 4s ease-in-out .8s infinite,jxGlow 3.2s ease-in-out .8s infinite}
+.jxLogo.l2{animation-delay:.18s,1.1s,1.1s}
+.brandLogos{margin-bottom:14px}
+.brandLogos .jxLogo{height:92px}
+.sbLogos{display:flex;align-items:center;gap:8px;margin-top:6px}
+.sbLogos .jxLogo{height:38px;padding:4px 6px;border-radius:12px;backdrop-filter:none;-webkit-backdrop-filter:none;
+    animation:jxPop .6s cubic-bezier(.2,.8,.2,1) both,jxGlow 4s ease-in-out .8s infinite}
 .sbLogos .jxLogo.l2{animation-delay:.15s,1s}
 
 /* ===== Pantalla de carga ===== */
