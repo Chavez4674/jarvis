@@ -450,7 +450,7 @@ body:has(#settings.show) .setBackdrop{display:block}
 .quotaBanner[hidden]{display:none}
 .quotaBanner.out{border-color:rgba(255,90,120,.5);background:rgba(255,59,92,.1);color:#ff7a8e}
 .quotaText{flex:1 1 220px;min-width:0}
-.quotaBtn{padding:6px 14px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font-size:14px;cursor:pointer}
-.quotaBtn:hover{background:rgba(255,255,255,.08)}
+.quotaBtn{padding:2px 4px;border:0;background:transparent;color:var(--accent);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.quotaBtn:hover{opacity:.8}
 .quotaClose{width:28px;height:28px;border-radius:8px;color:inherit;font-size:20px;line-height:1;opacity:.8;background:transparent;border:0;cursor:pointer}
 .quotaClose:hover{opacity:1}

@@ -75,13 +75,19 @@
 
     function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
 
-    // "mañana a las 12:00 a. m. (en 5 h 20 min)"; "" si no hay hora válida.
-    function resetText(resetAt) {
-        if (!Number.isFinite(resetAt) || resetAt <= 0) return "";
+    // Hora en el estilo "8:00 p.m." (los navegadores de 24 horas quedan como están).
+    function clock(d) {
+        return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+            .replace(/\s*([ap])\.?\s*m\.?/i, function (m, x) { return " " + x.toLowerCase() + ".m."; });
+    }
+
+    // { when: "a las 8:00 p.m.", left: "en 5 h 20 min" }; null si no hay hora válida.
+    function resetParts(resetAt) {
+        if (!Number.isFinite(resetAt) || resetAt <= 0) return null;
         const d = new Date(resetAt);
         const now = new Date();
         const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-        const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+        const time = clock(d);
         const when = sameDay(d, now) ? "a las " + time
             : sameDay(d, tomorrow) ? "mañana a las " + time
             : d.toLocaleDateString("es", { weekday: "long" }) + " a las " + time;
@@ -89,7 +95,13 @@
         let left = "en unos segundos";
         if (mins >= 60) left = "en " + Math.floor(mins / 60) + " h" + (mins % 60 ? " " + (mins % 60) + " min" : "");
         else if (mins > 0) left = "en " + mins + " min";
-        return when + " (" + left + ")";
+        return { when: when, left: left };
+    }
+
+    // "a las 8:00 p.m. (en 5 h)"; "" si no hay hora válida.
+    function resetText(resetAt) {
+        const r = resetParts(resetAt);
+        return r ? r.when + " (" + r.left + ")" : "";
     }
 
     function dismissedKey(resetAt) { return "jx.quotaWarn"; }
@@ -134,15 +146,14 @@
             return;
         }
 
-        const text = out
-            ? "Llegaste al límite de mensajes de hoy." + (when ? " Se restablece " + when + "." : "")
-            : "Usaste el " + pct + "% de tus mensajes de hoy. Te quedan " + left + "." +
-              (when ? " Se restablece " + when + "." : "");
+        const parts = resetParts(resetAt);
+        const text = (out ? "Llegaste a tu límite diario" : "Usaste más del 90% de tu límite diario") +
+            (parts ? " · Se restablece " + parts.when : "");
         banner.appendChild(el("span", "quotaText", text));
 
         const canUpgrade = (plan === "free" || plan === "pro") && typeof window.openPlans === "function";
         if (canUpgrade) {
-            const up = el("button", "quotaBtn", plan === "free" ? "Mejorar plan" : "Ver planes");
+            const up = el("button", "quotaBtn", "Mejorar plan");
             up.type = "button";
             up.addEventListener("click", function () { window.openPlans(); });
             banner.appendChild(up);
