@@ -49,7 +49,9 @@
 
         <span class="logo loginLogo">JARVIS</span>
 
-        <p>Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
+        <p id="loginIntro">Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
+
+        <div id="loginMain">
 
         <a class="googleBtn" href="/auth/google">
 
@@ -63,6 +65,38 @@
             Continuar con Google
 
         </a>
+
+        <!-- Inicio con código por correo (account.js) -->
+        <form id="emailLogin" class="emailLogin" novalidate>
+            <div class="loginOr"><span>o</span></div>
+            <input id="loginEmail" type="email" inputmode="email" autocomplete="email"
+                   placeholder="tucorreo@gmail.com" aria-label="Correo electrónico" maxlength="254" required>
+            <button type="submit" class="emailBtn">Continuar con correo</button>
+        </form>
+
+        </div>
+
+        <form id="codeStep" class="codeStep" hidden novalidate>
+            <div class="codeMail" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></svg>
+            </div>
+            <h2 class="codeTitle">Revisa tu correo</h2>
+            <p class="codeText">Te enviamos un código de 6 dígitos a <strong id="codeEmail"></strong></p>
+            <div class="codeBoxes" id="codeBoxes" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <input id="codeInput" class="codeInput" type="text" inputmode="numeric" autocomplete="one-time-code"
+                   pattern="[0-9]*" maxlength="6" aria-label="Código de 6 dígitos">
+            <button type="submit" class="emailBtn" id="codeVerify">Verificar</button>
+            <div class="codeLinks">
+                <button type="button" id="codeResend" class="linkBtn">Reenviar código</button>
+                <span aria-hidden="true">·</span>
+                <button type="button" id="codeBack" class="linkBtn">Usar otro correo</button>
+            </div>
+            <small class="codeHint">¿No llega? Revisa la carpeta de spam o promociones.</small>
+        </form>
+
+        <div id="loginMsg" class="loginMsg" role="alert"></div>
 
         <button
             type="button"
@@ -359,6 +393,7 @@
 <script src="pdf.js"></script>
 <script src="files.js"></script>
 <script src="claude2.js"></script>
+<script src="account.js"></script>
 
 </body>
 </html>

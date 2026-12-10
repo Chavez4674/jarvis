@@ -44,7 +44,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         memory: new Map(),    // email -> Map(clave -> valor)
         push: new Map(),      // endpoint -> suscripción push
         reminders: new Map(), // email -> Map(id -> recordatorio)
-        projects: new Map()   // email -> Map(id -> proyecto)
+        projects: new Map(),  // email -> Map(id -> proyecto)
+        codes: new Map()      // email -> código de acceso por correo
     };
 
     const memorySessions = new session.MemoryStore();
@@ -184,6 +185,22 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     files        JSONB NOT NULL DEFAULT '[]',
                     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
                     PRIMARY KEY (user_email, id)
+                );
+
+                -- Perfil que el usuario llena al entrar por primera vez.
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date   DATE;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS occupation   TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS about        TEXT;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS onboarded    BOOLEAN NOT NULL DEFAULT false;
+
+                -- Códigos de acceso enviados por correo (solo se guarda su hash).
+                CREATE TABLE IF NOT EXISTS email_codes (
+                    email      TEXT PRIMARY KEY,
+                    code_hash  TEXT NOT NULL,
+                    expires_at TIMESTAMPTZ NOT NULL,
+                    attempts   INTEGER NOT NULL DEFAULT 0,
+                    sent_at    TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
 
                 -- Chats: proyecto al que pertenecen y versiones de mensajes editados.
@@ -500,16 +517,124 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         if (!email) return;
         if (!usePg()) {
             const prev = mem.users.get(email) || { createdAt: Date.now() };
-            mem.users.set(email, { ...prev, email, name: u.name, photo: u.photo, googleId: u.id, lastLogin: Date.now() });
+            mem.users.set(email, {
+                ...prev, email,
+                name: u.name || prev.name, photo: u.photo || prev.photo,
+                googleId: u.googleId || prev.googleId, lastLogin: Date.now()
+            });
             return;
         }
+        // Entrar con código por correo no trae nombre ni foto: se conservan
+        // los que dejó Google (COALESCE).
         await pool.query(
             `INSERT INTO users (email, google_id, name, photo) VALUES ($1, $2, $3, $4)
              ON CONFLICT (email) DO UPDATE
-             SET google_id = EXCLUDED.google_id, name = EXCLUDED.name,
-                 photo = EXCLUDED.photo, last_login = now()`,
-            [email, u.id || null, u.name || null, u.photo || null]
+             SET google_id = COALESCE(EXCLUDED.google_id, users.google_id),
+                 name = COALESCE(EXCLUDED.name, users.name),
+                 photo = COALESCE(EXCLUDED.photo, users.photo),
+                 last_login = now()`,
+            [email, u.googleId || null, u.name || null, u.photo || null]
         );
+    }
+
+    // ---------- Perfil ----------
+
+    function isoDate(d) {
+        if (!d) return null;
+        if (typeof d === "string") return d.slice(0, 10);
+        // pg devuelve DATE como Date a medianoche local: se arma a mano.
+        const pad = n => String(n).padStart(2, "0");
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    }
+
+    async function getProfile(email) {
+        email = String(email || "").toLowerCase();
+        if (!usePg()) {
+            const u = mem.users.get(email);
+            if (!u) return null;
+            return {
+                name: u.displayName || null, googleName: u.name || null, photo: u.photo || null,
+                birthDate: u.birthDate || null, occupation: u.occupation || null,
+                about: u.about || null, onboarded: Boolean(u.onboarded)
+            };
+        }
+        const r = await pool.query(
+            `SELECT display_name, name, photo, birth_date, occupation, about, onboarded
+             FROM users WHERE email = $1`, [email]);
+        const row = r.rows[0];
+        if (!row) return null;
+        return {
+            name: row.display_name || null, googleName: row.name || null, photo: row.photo || null,
+            birthDate: isoDate(row.birth_date), occupation: row.occupation || null,
+            about: row.about || null, onboarded: row.onboarded === true
+        };
+    }
+
+    async function saveProfile(email, p) {
+        email = String(email || "").toLowerCase();
+        if (!usePg()) {
+            const prev = mem.users.get(email) || { email, createdAt: Date.now() };
+            mem.users.set(email, {
+                ...prev, displayName: p.name, birthDate: p.birthDate,
+                occupation: p.occupation, about: p.about, onboarded: true
+            });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO users (email, display_name, birth_date, occupation, about, onboarded)
+             VALUES ($1, $2, $3, $4, $5, true)
+             ON CONFLICT (email) DO UPDATE
+             SET display_name = EXCLUDED.display_name, birth_date = EXCLUDED.birth_date,
+                 occupation = EXCLUDED.occupation, about = EXCLUDED.about, onboarded = true`,
+            [email, p.name, p.birthDate, p.occupation, p.about]
+        );
+    }
+
+    // ---------- Códigos de acceso por correo ----------
+
+    async function saveEmailCode(email, codeHash, expiresAt) {
+        if (!usePg()) {
+            mem.codes.set(email, { codeHash, expiresAt, attempts: 0, sentAt: Date.now() });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO email_codes (email, code_hash, expires_at, attempts, sent_at)
+             VALUES ($1, $2, to_timestamp($3 / 1000.0), 0, now())
+             ON CONFLICT (email) DO UPDATE
+             SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at,
+                 attempts = 0, sent_at = now()`,
+            [email, codeHash, expiresAt]
+        );
+    }
+
+    async function getEmailCode(email) {
+        if (!usePg()) {
+            const c = mem.codes.get(email);
+            return c ? { ...c } : null;
+        }
+        const r = await pool.query(
+            "SELECT code_hash, expires_at, attempts, sent_at FROM email_codes WHERE email = $1", [email]);
+        const row = r.rows[0];
+        return row ? {
+            codeHash: row.code_hash,
+            expiresAt: new Date(row.expires_at).getTime(),
+            attempts: row.attempts,
+            sentAt: new Date(row.sent_at).getTime()
+        } : null;
+    }
+
+    async function countEmailCodeAttempt(email) {
+        if (!usePg()) {
+            const c = mem.codes.get(email);
+            if (c) c.attempts++;
+            return;
+        }
+        await pool.query("UPDATE email_codes SET attempts = attempts + 1 WHERE email = $1", [email]);
+    }
+
+    async function deleteEmailCode(email) {
+        if (!usePg()) { mem.codes.delete(email); return; }
+        await pool.query("DELETE FROM email_codes WHERE email = $1", [email]);
     }
 
     // ---------- Suscripciones ----------
@@ -885,6 +1010,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         deleteChat,
         deleteAllChats,
         listProjects, getProject, saveProject, deleteProject,
+        getProfile, saveProfile,
+        saveEmailCode, getEmailCode, countEmailCodeAttempt, deleteEmailCode,
         upsertUser,
         getSubscription,
         setSubscription,

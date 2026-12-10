@@ -288,3 +288,81 @@ body:not(.chat) .projChip{display:none}
     .message,.suggestCard,.projCard,.c2Caret,.typingIndicator .spark,.thinkWord,.thinkBox.live .thinkSpark,.artCard.live .artCardIcon{animation:none!important}
     .artPanel{transition:none}
 }
+
+/* =====================================================
+   CUENTA: login con código por correo y bienvenida (account.js)
+===================================================== */
+
+.loginOr{display:flex;align-items:center;gap:12px;margin:16px 0 12px;color:var(--text-dim);font-size:14px}
+.loginOr::before,.loginOr::after{content:"";flex:1;height:1px;background:var(--line)}
+.emailLogin{display:flex;flex-direction:column;gap:10px}
+.emailLogin[hidden]{display:none}
+.emailLogin input{text-align:left;font:400 16px Inter,system-ui,sans-serif;padding:13px 14px;border-radius:14px}
+.emailBtn{width:100%;padding:13px;border-radius:14px;background:var(--accent);color:var(--bg);font:600 16px Inter,system-ui,sans-serif;transition:background .15s,opacity .15s}
+.emailBtn:hover:not(:disabled){background:#8be8f8}
+.emailBtn:disabled{opacity:.6;cursor:default}
+.loginMsg{min-height:20px;margin-top:12px;font:500 14px Inter,system-ui,sans-serif;opacity:0;transition:opacity .2s}
+.loginMsg.show{opacity:1}
+.loginMsg.error{color:#ff7a8e}
+.loginMsg.ok{color:#7be8a8}
+
+.codeStep{display:flex;flex-direction:column;align-items:center;gap:6px;animation:c2In .35s both}
+.codeStep[hidden]{display:none}
+.codeMail{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent);margin:18px 0 6px}
+.codeMail svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.codeTitle{font:600 22px Inter,system-ui,sans-serif;margin:4px 0 0}
+.codeText{margin:4px 0 14px!important;font:400 15px/1.5 Inter,system-ui,sans-serif}
+.codeText strong{color:var(--text);overflow-wrap:anywhere}
+.codeBoxes{display:flex;gap:8px;justify-content:center;cursor:text}
+.codeBoxes span{width:44px;height:54px;border-radius:12px;border:1px solid var(--line);background:var(--surface);
+    display:grid;place-items:center;font:600 24px 'Share Tech Mono',ui-monospace,monospace;color:var(--text);transition:border-color .15s,box-shadow .15s}
+.codeBoxes span.filled{border-color:rgba(110,225,245,.5)}
+.codeBoxes span.cursor{border-color:var(--accent);box-shadow:0 0 0 3px rgba(110,225,245,.15)}
+.codeBoxes span.cursor:empty::after{content:"";width:2px;height:24px;background:var(--accent);animation:c2Caret 1s infinite}
+.codeInput{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.codeStep .emailBtn{margin-top:16px}
+.codeLinks{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--text-dim);font-size:14px}
+.linkBtn{color:var(--accent);font:500 14px Inter,system-ui,sans-serif;padding:4px}
+.linkBtn:disabled{color:var(--text-dim);cursor:default}
+.codeHint{color:var(--text-dim);font-size:12.5px;margin-top:6px}
+@keyframes c2Shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.shake{animation:c2Shake .35s ease both}
+@media (max-width:380px){.codeBoxes{gap:6px}.codeBoxes span{width:40px;height:50px}}
+
+/* Bienvenida */
+.onboard{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px 16px;overflow-y:auto;
+    background:radial-gradient(1200px 600px at 50% -10%,rgba(110,225,245,.12),transparent 60%),var(--bg);
+    opacity:0;transition:opacity .25s}
+.onboard.in{opacity:1}
+.obCard{width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px}
+.obTop{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px}
+.obBack,.obClose{color:var(--text-dim);font:500 15px Inter,system-ui,sans-serif;padding:6px 2px}
+.obBack:hover,.obClose:hover{color:var(--text)}
+.obClose[hidden]{display:inline-block;visibility:hidden}
+.obDots{display:flex;gap:6px}
+.obDots i{width:26px;height:4px;border-radius:4px;background:var(--line);transition:background .3s}
+.obDots i.on{background:var(--accent)}
+.obStage{min-height:260px}
+.obStep{display:flex;flex-direction:column;gap:12px;animation:c2In .35s cubic-bezier(.2,.8,.2,1) both}
+.obTitle{font:600 clamp(24px,5vw,30px)/1.25 Inter,system-ui,sans-serif;letter-spacing:-.02em;margin:10px 0 0}
+.obSub{color:var(--text-dim);font:400 15.5px/1.5 Inter,system-ui,sans-serif;margin:0 0 6px}
+.obInput{width:100%;padding:14px 16px;border-radius:14px;font:400 17px Inter,system-ui,sans-serif;color:var(--text)}
+.obDate{color-scheme:dark}
+.obArea{resize:vertical;min-height:110px;line-height:1.5}
+.obDetail[hidden]{display:none}
+.obGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.obChoice{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:14px 8px;min-height:88px;border-radius:14px;
+    border:1px solid var(--line);background:rgba(255,255,255,.025);color:var(--text);font:500 13.5px/1.25 Inter,system-ui,sans-serif;text-align:center;
+    transition:border-color .15s,background .15s,transform .15s}
+.obChoice svg{width:24px;height:24px;fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.obChoice:hover{border-color:rgba(110,225,245,.4)}
+.obChoice{position:relative}
+.obChoice.on{border-color:var(--accent);background:rgba(110,225,245,.12);box-shadow:inset 0 0 0 1px var(--accent),0 0 18px rgba(110,225,245,.18);transform:translateY(-1px)}
+.obChoice.on::after{content:"✓";position:absolute;top:7px;right:9px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--bg);font:700 11px/18px Inter,system-ui,sans-serif;text-align:center}
+.obError{min-height:20px;color:#ff7a8e;font:500 14px Inter,system-ui,sans-serif}
+.obNext{width:100%;padding:15px;border-radius:14px;background:var(--accent);color:var(--bg);font:600 16px Inter,system-ui,sans-serif;transition:background .15s,opacity .15s}
+.obNext:hover:not(:disabled){background:#8be8f8}
+.obNext:disabled{opacity:.6}
+@media (max-width:420px){.obGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.profileBtn{margin-bottom:8px}
+@media (prefers-reduced-motion:reduce){.onboard,.obStep,.codeStep,.shake{animation:none!important;transition:none}}

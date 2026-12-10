@@ -18,6 +18,8 @@ const { requiredPlanForModel, canUseModel } = require("./plans");
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
 const { createProjects } = require("./projects-api");
+const { createMailer } = require("./mailer");
+const { createEmailAuth } = require("./auth-email");
 const {
     createModelCatalog,
     modelParams,
@@ -204,6 +206,34 @@ function roleForEmail(email) {
     return ADMIN_EMAILS.includes(normalized) ? "admin" : "user";
 }
 
+function isAllowedEmail(email) {
+    return !ALLOWED_EMAILS.length || ALLOWED_EMAILS.includes(String(email || "").toLowerCase());
+}
+
+
+// =====================================================
+// LOGIN CON CÓDIGO POR CORREO + PERFIL (auth-email.js)
+// =====================================================
+
+const mailer = createMailer(process.env);
+
+if (mailer.provider === "none") {
+    console.warn(
+        "\n⚠️  Sin RESEND_API_KEY ni SMTP_*: el inicio con código por correo " +
+        (IS_PROD ? "está desactivado.\n" : "escribe el código en esta consola (modo desarrollo).\n")
+    );
+}
+
+const emailAuth = createEmailAuth({
+    storage,
+    env: process.env,
+    mailer,
+    roleForEmail,
+    isAllowed: isAllowedEmail
+});
+
+emailAuth.registerRoutes(app, { ensureAuth });
+
 
 // =====================================================
 // GOOGLE OAUTH
@@ -236,7 +266,7 @@ if (hasGoogleCreds) {
             clientSecret: process.env.GOOGLE_CLIENT_SECRET,
             callbackURL: APP_URL + "/auth/google/callback"
         },
-        function (accessToken, refreshToken, profile, done) {
+        async function (accessToken, refreshToken, profile, done) {
 
             const email =
                 profile.emails && profile.emails[0]
@@ -264,18 +294,23 @@ if (hasGoogleCreds) {
                 return done(null, false, { message: "Correo no autorizado." });
             }
 
-            const user = {
+            const google = {
                 id: profile.id,
+                googleId: profile.id,
                 name: profile.displayName,
                 email,
-                photo: profile.photos && profile.photos[0] ? profile.photos[0].value : null,
-                role: roleForEmail(email)
+                photo: profile.photos && profile.photos[0] ? profile.photos[0].value : null
             };
 
             // Guarda/actualiza al usuario en la base de datos.
-            storage.upsertUser(user).catch(e =>
-                console.error("No se pudo guardar el usuario:", e.message)
-            );
+            try {
+                await storage.upsertUser(google);
+            } catch (e) {
+                console.error("No se pudo guardar el usuario:", e.message);
+            }
+
+            // Si ya llenó su perfil, se usa el nombre que eligió.
+            const user = await emailAuth.sessionUser(email.toLowerCase(), google);
 
             return done(null, user);
 
@@ -350,15 +385,23 @@ app.post("/auth/logout", (req, res) => {
 
 });
 
-app.get("/api/me", (req, res) => {
+app.get("/api/me", async (req, res) => {
 
     res.set("Cache-Control", "no-store");
 
     if (req.isAuthenticated && req.isAuthenticated()) {
 
+        // ¿Falta la pantalla de bienvenida (perfil)?
+        let needsProfile = false;
+        try {
+            const profile = await storage.getProfile(req.user.email);
+            needsProfile = !profile || !profile.onboarded;
+        } catch (e) {}
+
         return res.json({
             ok: true,
             authenticated: true,
+            needsProfile,
             user: {
                 name: req.user.name,
                 email: req.user.email,
@@ -371,7 +414,8 @@ app.get("/api/me", (req, res) => {
 
     res.json({
         ok: true,
-        authenticated: false
+        authenticated: false,
+        emailLogin: mailer.available
     });
 
 });
@@ -1317,7 +1361,10 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     // Proyecto (opcional): sus instrucciones y archivos van en todos sus chats.
     const projectText = await projects.promptFor(userEmail, body.projectId);
 
-    const systemPrompt = basePrompt + memoryText + projectText + buildContextBlocks({
+    // Perfil (nombre, edad, ocupación) que llenó en la pantalla de bienvenida.
+    const profileText = await emailAuth.profilePrompt(userEmail);
+
+    const systemPrompt = basePrompt + profileText + memoryText + projectText + buildContextBlocks({
         sources,
         webNote,
         doc: attachments.doc,
