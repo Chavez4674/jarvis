@@ -150,9 +150,15 @@ async function checkAuth(){
 
             showApp();
 
+            // Primera vez: pantalla de bienvenida para llenar el perfil (account.js).
+            if(data.needsProfile)
+                hook("needsProfile");
+
         }else{
 
             showLogin();
+
+            hook("loginOptions",data);
 
         }
 

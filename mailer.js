@@ -1,0 +1,119 @@
+// =====================================================
+// ENVÍO DE CORREOS (códigos de inicio de sesión)
+//
+// Elige el proveedor según las variables de entorno:
+//   1. RESEND_API_KEY  -> API de Resend (https://resend.com), sin dependencias.
+//   2. SMTP_HOST / SMTP_USER / SMTP_PASS -> cualquier SMTP, incluido Gmail
+//      con una "contraseña de aplicación" (usa el paquete nodemailer).
+//   3. Nada configurado -> fuera de producción el código se escribe en la
+//      consola (para probar); en producción no se puede enviar.
+// =====================================================
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[c]);
+}
+
+function codeEmail(code, minutes) {
+    const subject = "Tu código de JARVIS: " + code;
+    const text =
+        "Tu código para entrar a JARVIS es: " + code + "\n\n" +
+        "Vence en " + minutes + " minutos. Si no lo pediste, ignora este correo.";
+    const html = `<!DOCTYPE html>
+<html lang="es"><body style="margin:0;padding:0;background:#090c10;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#090c10;padding:32px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#0f1419;border:1px solid #1f2a33;border-radius:18px">
+<tr><td style="padding:32px 28px 8px;text-align:center">
+<div style="font-size:24px;letter-spacing:8px;font-weight:bold;color:#6ee1f5">JARVIS</div>
+</td></tr>
+<tr><td style="padding:8px 28px 0;text-align:center;color:#cfd8de;font-size:16px;line-height:1.5">
+Usa este código para entrar:
+</td></tr>
+<tr><td style="padding:18px 28px;text-align:center">
+<div style="display:inline-block;padding:14px 22px;border-radius:12px;background:#06101a;border:1px solid #1d3a4a;
+font-size:34px;letter-spacing:10px;font-weight:bold;color:#ffffff;font-family:'Courier New',monospace">${escapeHtml(code)}</div>
+</td></tr>
+<tr><td style="padding:0 28px 30px;text-align:center;color:#8a96a0;font-size:13px;line-height:1.5">
+Vence en ${minutes} minutos. Si no fuiste tú, ignora este correo:<br>nadie puede entrar sin el código.
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
+    return { subject, text, html };
+}
+
+function createMailer(env) {
+
+    const from = env.EMAIL_FROM || (env.SMTP_USER ? "JARVIS <" + env.SMTP_USER + ">" : "");
+    const production = env.NODE_ENV === "production";
+
+    let provider = "none";
+    if (env.RESEND_API_KEY) provider = "resend";
+    else if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) provider = "smtp";
+
+    let transport = null;
+
+    function smtpTransport() {
+        if (transport) return transport;
+        let nodemailer;
+        try {
+            nodemailer = require("nodemailer");
+        } catch (e) {
+            throw new Error("Falta instalar nodemailer (npm install).");
+        }
+        const port = parseInt(env.SMTP_PORT, 10) || 465;
+        transport = nodemailer.createTransport({
+            host: env.SMTP_HOST,
+            port,
+            secure: port === 465,
+            auth: { user: env.SMTP_USER, pass: env.SMTP_PASS }
+        });
+        return transport;
+    }
+
+    async function send(to, message) {
+
+        if (provider === "resend") {
+            const res = await fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: {
+                    "Authorization": "Bearer " + env.RESEND_API_KEY,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ from, to: [to], ...message }),
+                signal: AbortSignal.timeout(15000)
+            });
+            if (!res.ok) {
+                const detail = await res.text().catch(() => "");
+                throw new Error("Resend " + res.status + " " + detail.slice(0, 200));
+            }
+            return;
+        }
+
+        if (provider === "smtp") {
+            await smtpTransport().sendMail({ from, to, ...message });
+            return;
+        }
+
+        throw new Error("No hay proveedor de correo configurado.");
+    }
+
+    return {
+        provider,
+        // Sin proveedor solo se puede "enviar" fuera de producción (a la consola).
+        available: provider !== "none" || !production,
+
+        async sendLoginCode(to, code, minutes) {
+            if (provider === "none") {
+                if (production) throw new Error("No hay proveedor de correo configurado.");
+                console.log("📧 [modo desarrollo] Código para " + to + ": " + code);
+                return;
+            }
+            await send(to, codeEmail(code, minutes));
+        }
+    };
+}
+
+module.exports = { createMailer, codeEmail };
