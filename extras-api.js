@@ -16,7 +16,13 @@ const MAX_REMINDERS = 50;
 const KEY_LABELS = {
     nombre: "Nombre",
     ciudad: "Ciudad",
-    gustos: "Gustos"
+    gustos: "Gustos",
+    proyecto: "Proyecto",
+    app: "App",
+    negocio: "Negocio",
+    tesis: "Tesis",
+    trabajo: "Trabajo",
+    estudios: "Estudios"
 };
 
 function cleanText(value, max) {
@@ -43,6 +49,11 @@ function cleanKey(value) {
 const NAME_RE = /\b(?:[Mm]e llamo|[Mm]i nombre es|[Ll]l[aá]mame|[Pp]uedes llamarme)\s+([\p{L}][\p{L}'-]{1,24}(?:\s\p{Lu}[\p{L}'-]{1,24})?)/u;
 const CITY_RE = /\b(?:[Vv]ivo en|[Mm]i ciudad es|[Ss]oy de)\s+([\p{L}][\p{L}'-]*(?:\s(?:(?:de|del|la|las|los|el)\s)?\p{Lu}[\p{L}'-]*){0,3})/u;
 const LIKE_RE = /\bme\s+(?:gusta|gustan|encanta|encantan)\s+(.{3,60}?)(?=[.,;!?\n]|$)/giu;
+
+const PROJECT_RE = /\bmi\s+(proyecto|app|aplicaci[oó]n|negocio|empresa|tesis)\s+(usa|utiliza|se llama|est[aá] hech[oa] con|est[aá] en|es)\s+(.{2,60}?)(?=[.,;!?\n]|$)/iu;
+const WORK_RE = /\b[Tt]rabajo\s+(en|como|de)\s+(.{2,50}?)(?=[.,;!?\n]|$)/u;
+const STUDY_RE = /(?<!\b(?:el|un|este|ese|aquel|mi|tu|su|del|al)\s)\b(?:[Yy]o\s+)?[Ee]studio\s+(.{3,50}?)(?=[.,;!?\n]|$)/u;
+const NOTE_RE = /\b(?:recuerda|ten en cuenta|no olvides|an[oó]ta)\s+que\s+(.{4,160}?)(?=[.;!?\n]|$)/giu;
 
 function titleCase(s) {
     return s.replace(/\p{L}[\p{L}'-]*/gu, w =>
@@ -76,6 +87,33 @@ function extractFacts(text) {
         if (v.length >= 3) likes.push(v);
     }
     if (likes.length) out.gustos = likes;
+
+    // "Mi proyecto usa Postgres", "mi app se llama Luma", "mi negocio es una tienda".
+    m = t.match(PROJECT_RE);
+    if (m) {
+        const kind = m[1].toLowerCase().replace("aplicación", "app").replace("aplicacion", "app")
+            .replace("empresa", "negocio");
+        const value = cleanText(m[2] + " " + m[3], 80);
+        if (m[3].trim().length >= 2) out[kind] = value;
+    }
+
+    // "Trabajo como diseñador", "trabajo en un banco".
+    m = t.match(WORK_RE);
+    if (m) out.trabajo = cleanText(m[1] + " " + m[2], 60);
+
+    // "Estudio ingeniería en sistemas" (no "el estudio de mercado").
+    m = t.match(STUDY_RE);
+    if (m && !/^(?:de|del)\b/i.test(m[1])) out.estudios = cleanText(m[1], 60);
+
+    // Pedidos explícitos: "recuerda que mi perro se llama Max".
+    const notes = [];
+    let nm;
+    NOTE_RE.lastIndex = 0;
+    while ((nm = NOTE_RE.exec(t)) && notes.length < 2) {
+        const v = cleanText(nm[1], 160);
+        if (v.length >= 4) notes.push(v);
+    }
+    if (notes.length) out.notas = notes;
 
     return out;
 }
@@ -204,7 +242,17 @@ function createExtras({ storage, env = process.env, log = console }) {
             const count = items.filter(i => !i.key.startsWith("__")).length;
 
             for (const key of keys) {
-                if (key === "gustos") {
+                if (key === "notas") {
+                    for (const note of facts.notas) {
+                        const have = items.filter(i => /^nota \d+$/.test(i.key));
+                        if (have.some(i => i.value.toLowerCase() === note.toLowerCase())) continue;
+                        if (items.filter(i => !i.key.startsWith("__")).length >= MAX_MEMORY_ITEMS) break;
+                        let n = 1;
+                        while (items.some(i => i.key === "nota " + n)) n++;
+                        await storage.setMemory(email, "nota " + n, note);
+                        items.push({ key: "nota " + n, value: note });
+                    }
+                } else if (key === "gustos") {
                     const prev = (byKey.get("gustos") || "").split(",").map(s => s.trim()).filter(Boolean);
                     const merged = prev.slice();
                     for (const g of facts.gustos) {
@@ -227,6 +275,49 @@ function createExtras({ storage, env = process.env, log = console }) {
     function registerRoutes(app, { ensureAuth, express, adminOnly }) {
 
         const json = express.json({ limit: "20kb" });
+
+        // --- Exportar todos mis datos (JSON) ---
+        const lastExport = new Map();
+
+        app.get("/api/export", ensureAuth, async (req, res) => {
+            const email = req.user.email.toLowerCase();
+            const now = Date.now();
+            if (now - (lastExport.get(email) || 0) < 10 * 1000) {
+                return res.status(429).json({ ok: false, error: "Espera unos segundos para volver a descargar tus datos." });
+            }
+            lastExport.set(email, now);
+            try {
+                const chatList = await storage.listChats(email);
+                const chats = [];
+                for (const c of chatList) {
+                    const full = await storage.getChat(email, c.id);
+                    if (full) chats.push(full);
+                }
+                const projects = [];
+                for (const p of await storage.listProjects(email)) {
+                    const full = await storage.getProject(email, p.id);
+                    if (full) projects.push(full);
+                }
+                const sub = await storage.getSubscription(email).catch(() => null);
+                const data = {
+                    exportedAt: new Date(now).toISOString(),
+                    account: { email, name: req.user.name || null },
+                    profile: await storage.getProfile(email).catch(() => null),
+                    memory: (await visibleMemory(email)).map(i => ({ key: i.key, value: i.value })),
+                    chats,
+                    projects,
+                    reminders: await storage.listReminders(email).catch(() => []),
+                    subscription: sub ? { plan: sub.plan, status: sub.status, provider: sub.provider } : null
+                };
+                const day = new Date(now).toISOString().slice(0, 10);
+                res.set("Cache-Control", "no-store");
+                res.set("Content-Disposition", 'attachment; filename="jarvis-mis-datos-' + day + '.json"');
+                res.type("application/json").send(JSON.stringify(data, null, 2));
+            } catch (e) {
+                log.error("Exportar:", e.message || e);
+                res.status(500).json({ ok: false, error: "No pude preparar tus datos. Intenta de nuevo en un momento." });
+            }
+        });
 
         // --- Memoria ---
 

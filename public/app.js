@@ -3524,7 +3524,9 @@ async function askAI(text){
         }
 
         answer(
-            "No pude comunicarme con el módulo de inteligencia artificial. Mis comandos locales siguen funcionando."
+            navigator.onLine === false
+                ? "Parece que no tienes conexión a internet. Mis comandos locales siguen funcionando; vuelve a intentarlo cuando regrese la señal."
+                : "No pude comunicarme con el módulo de inteligencia artificial. Mis comandos locales siguen funcionando."
         );
 
     }finally{
