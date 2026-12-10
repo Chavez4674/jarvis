@@ -295,8 +295,8 @@
             catch (e) { /* sin estado */ }
 
             note.textContent = on
-                ? "🔔 Recordatorios con aviso push activados: sonarán aunque cierres la app."
-                : "🔕 Activa los avisos push para que tus recordatorios suenen con la app cerrada.";
+                ? "Recordatorios con aviso push activados: sonarán aunque cierres la app."
+                : "Activa los avisos push para que tus recordatorios suenen con la app cerrada.";
             btn.textContent = on ? "Desactivar avisos push" : "Activar avisos push";
             btn.onclick = async function () {
                 btn.disabled = true;

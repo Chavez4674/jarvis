@@ -1467,7 +1467,9 @@ function setupHandsFree(){
     const button = $("wakeToggle");
 
     function paint(){
-        button.textContent = "👂 Manos libres"+(wakeOn ? " activado" : " apagado");
+        const label = "Manos libres " + (wakeOn ? "activado" : "apagado");
+        button.setAttribute("aria-label",label);
+        button.title = label;
         button.setAttribute("aria-pressed",String(wakeOn));
         button.classList.toggle("on",wakeOn);
     }
@@ -1478,6 +1480,8 @@ function setupHandsFree(){
         micBlocked = false;
         try{ localStorage.setItem("jarvis_handsfree",String(wakeOn)); }catch(e){}
         paint();
+        if(window.JX && JX.toast)
+            JX.toast(wakeOn ? "Manos libres activado" : "Manos libres apagado");
 
         if(keepListening()){
             startListening();
@@ -3501,16 +3505,7 @@ function initialize(){
             .catch(() => {});
     }
 
-    setTimeout(
-        function(){
-
-            speak(
-                "JARVIS cuatro punto dos iniciado. Todos los sistemas están listos."
-            );
-
-        },
-        900
-    );
+    // Sin saludo hablado al entrar: la app arranca en silencio.
 
 }
 

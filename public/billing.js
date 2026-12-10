@@ -150,7 +150,7 @@
     // Botón dentro de Ajustes.
     const anchor = document.getElementById("clearHistoryBtn");
     if (anchor && anchor.parentNode) {
-        const btn = el("button", "save", "⭐ Mi plan y suscripción");
+        const btn = el("button", "save", "Mi plan y suscripción");
         btn.type = "button";
         btn.style.marginTop = "9px";
         btn.onclick = open;

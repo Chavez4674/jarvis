@@ -1196,8 +1196,11 @@ function renderWeb(){
 
     button.classList.toggle("on",Boolean(settings.web));
 
-    button.textContent =
-        "🌐 Web " + (settings.web ? "activada" : "apagada");
+    const label = "Búsqueda web " + (settings.web ? "activada" : "apagada");
+
+    button.setAttribute("aria-label",label);
+    button.setAttribute("aria-pressed",String(Boolean(settings.web)));
+    button.title = label;
 
 }
 
@@ -1212,6 +1215,8 @@ $("webToggle").addEventListener("click",function(){
     safeSet("jarvis_settings",settings);
 
     renderWeb();
+
+    toast(settings.web ? "Búsqueda web activada" : "Búsqueda web apagada");
 
 });
 
