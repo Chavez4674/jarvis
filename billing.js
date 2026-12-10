@@ -122,7 +122,10 @@ function createBilling({ storage, env, appUrl }) {
         const email = String(user.email || "").toLowerCase();
         const { plan } = await resolvePlan(user);
         const used = await storage.getUsage(email, "messages");
-        return { used, max: plan.dailyMessages, left: Math.max(0, plan.dailyMessages - used), plan: plan.id };
+        return {
+            used, max: plan.dailyMessages, left: Math.max(0, plan.dailyMessages - used),
+            plan: plan.id, resetAt: storage.nextResetAt()
+        };
     }
 
     async function refundMessage(user) {
@@ -532,7 +535,8 @@ function createBilling({ storage, env, appUrl }) {
                     },
                     usage: {
                         messages, messagesMax: plan.dailyMessages,
-                        searches, searchesMax: plan.dailySearches
+                        searches, searchesMax: plan.dailySearches,
+                        resetAt: storage.nextResetAt()
                     },
                     payments,
                     checkout: checkoutEnabled,

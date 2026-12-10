@@ -58,43 +58,166 @@
     };
 
     /* ---------- Aviso de mensajes restantes ---------- */
+    // - Chip siempre visible bajo el chat ("Te quedan X mensajes hoy").
+    // - Al llegar al 90%: aviso con lo que te queda y la hora de reinicio.
+    // - Al 100%: mensaje de límite con la hora exacta en que se restablece.
 
     const chip = $("quotaChip");
+    const banner = el("div", "quotaBanner");
+    banner.hidden = true;
+    banner.setAttribute("role", "status");
+    banner.setAttribute("aria-live", "polite");
+    if (chip && chip.parentNode) chip.parentNode.insertBefore(banner, chip);
 
-    function showQuota(left, max) {
-        if (!chip || !Number.isFinite(left) || !Number.isFinite(max) || max <= 0) return;
+    let last = null;          // últimos datos de cuota (para repintar la cuenta atrás)
+    let resetTimer = 0;
+    let tickTimer = 0;
 
-        chip.hidden = false;
-        chip.classList.toggle("out", left <= 0);
-        chip.classList.toggle("low", left > 0 && (left <= 5 || left <= max * 0.1));
+    function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
 
-        if (left <= 0) chip.textContent = "Llegaste al límite de mensajes de hoy";
-        else if (left === 1) chip.textContent = "Te queda 1 mensaje hoy";
-        else chip.textContent = "Te quedan " + left + " mensajes hoy";
-
-        chip.title = "Límite diario: " + max + " mensajes";
+    // "mañana a las 12:00 a. m. (en 5 h 20 min)"; "" si no hay hora válida.
+    function resetText(resetAt) {
+        if (!Number.isFinite(resetAt) || resetAt <= 0) return "";
+        const d = new Date(resetAt);
+        const now = new Date();
+        const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+        const when = sameDay(d, now) ? "a las " + time
+            : sameDay(d, tomorrow) ? "mañana a las " + time
+            : d.toLocaleDateString("es", { weekday: "long" }) + " a las " + time;
+        const mins = Math.ceil((resetAt - now.getTime()) / 60000);
+        let left = "en unos segundos";
+        if (mins >= 60) left = "en " + Math.floor(mins / 60) + " h" + (mins % 60 ? " " + (mins % 60) + " min" : "");
+        else if (mins > 0) left = "en " + mins + " min";
+        return when + " (" + left + ")";
     }
+
+    function dismissedKey(resetAt) { return "jx.quotaWarn"; }
+
+    function wasDismissed(resetAt) {
+        try { return localStorage.getItem(dismissedKey()) === String(resetAt); } catch (e) { return false; }
+    }
+
+    function dismiss(resetAt) {
+        try { localStorage.setItem(dismissedKey(), String(resetAt)); } catch (e) { /* opcional */ }
+    }
+
+    function render() {
+
+        if (!last) return;
+        const { left, max, resetAt, plan } = last;
+
+        const used = Math.max(0, max - left);
+        const pct = Math.min(100, Math.floor(used * 100 / max));
+        const out = left <= 0;
+        const warn = !out && pct >= 90;
+        const when = resetText(resetAt);
+
+        if (chip) {
+            chip.hidden = false;
+            chip.classList.toggle("out", out);
+            chip.classList.toggle("low", !out && (warn || left <= 5 || left <= max * 0.1));
+
+            if (out) chip.textContent = "Llegaste al límite de mensajes de hoy";
+            else if (warn) chip.textContent = "Usaste el " + pct + "% de tus mensajes de hoy";
+            else if (left === 1) chip.textContent = "Te queda 1 mensaje hoy";
+            else chip.textContent = "Te quedan " + left + " mensajes hoy";
+
+            chip.title = "Límite diario: " + max + " mensajes" + (when ? ". Se restablece " + when : "");
+        }
+
+        banner.textContent = "";
+        banner.classList.toggle("out", out);
+
+        if (!out && !(warn && !wasDismissed(resetAt))) {
+            banner.hidden = true;
+            return;
+        }
+
+        const text = out
+            ? "Llegaste al límite de mensajes de hoy." + (when ? " Se restablece " + when + "." : "")
+            : "Usaste el " + pct + "% de tus mensajes de hoy. Te quedan " + left + "." +
+              (when ? " Se restablece " + when + "." : "");
+        banner.appendChild(el("span", "quotaText", text));
+
+        const canUpgrade = (plan === "free" || plan === "pro") && typeof window.openPlans === "function";
+        if (canUpgrade) {
+            const up = el("button", "quotaBtn", plan === "free" ? "Mejorar plan" : "Ver planes");
+            up.type = "button";
+            up.addEventListener("click", function () { window.openPlans(); });
+            banner.appendChild(up);
+        }
+
+        if (!out) {
+            const close = el("button", "quotaClose", "×");
+            close.type = "button";
+            close.setAttribute("aria-label", "Cerrar aviso");
+            close.addEventListener("click", function () {
+                dismiss(resetAt);
+                banner.hidden = true;
+            });
+            banner.appendChild(close);
+        }
+
+        banner.hidden = false;
+    }
+
+    function showQuota(left, max, resetAt, plan) {
+        if (!Number.isFinite(left) || !Number.isFinite(max) || max <= 0) return;
+
+        last = { left, max, resetAt: Number.isFinite(resetAt) ? resetAt : 0, plan: plan || "" };
+        render();
+
+        // Al llegar la hora de reinicio se vuelve a consultar; mientras, la cuenta atrás se repinta.
+        clearTimeout(resetTimer);
+        clearInterval(tickTimer);
+        if (last.resetAt > Date.now()) {
+            resetTimer = setTimeout(function () { window.JXQuota.refresh(); },
+                Math.min(last.resetAt - Date.now() + 1500, 2147000000));
+            tickTimer = setInterval(render, 60000);
+        }
+    }
+
+    const toInt = v => parseInt(v, 10);
 
     window.JXQuota = {
         // Lee los encabezados que manda /api/chat.
         fromResponse: function (res) {
             try {
-                const left = parseInt(res.headers.get("X-Messages-Left"), 10);
-                const max = parseInt(res.headers.get("X-Messages-Max"), 10);
-                if (Number.isFinite(left) && Number.isFinite(max)) showQuota(left, max);
+                const left = toInt(res.headers.get("X-Messages-Left"));
+                const max = toInt(res.headers.get("X-Messages-Max"));
+                if (Number.isFinite(left) && Number.isFinite(max)) {
+                    showQuota(left, max, toInt(res.headers.get("X-Messages-Reset")), res.headers.get("X-Messages-Plan"));
+                }
             } catch (e) { /* aviso opcional */ }
         },
         // Lee el cuerpo de un error 429 por cuota.
         fromError: function (data) {
-            if (data && data.quota) showQuota(Number(data.quota.left), Number(data.quota.max));
+            const q = data && data.quota;
+            if (q) showQuota(Number(q.left), Number(q.max) || last && last.max || 0, Number(q.resetAt), q.plan);
+        },
+        // Texto para el chat cuando el servidor rechaza por límite: el motivo + la hora de reinicio.
+        message: function (data) {
+            const base = String((data && data.error) || "");
+            const q = data && data.quota;
+            const when = q ? resetText(Number(q.resetAt)) : "";
+            if (!when) return base;
+            let head = base.replace(/\s*(?:o\s+)?vuelve mañana(?:\s+o\s+mejora tu plan)?\.?\s*$/i, "").trim();
+            if (head && !/[.!?]$/.test(head)) head += ".";
+            return (head ? head + " " : "") + "Se restablece " + when + ".";
         },
         refresh: async function () {
             try {
                 const me = await api("/api/billing/me");
-                showQuota(me.usage.messagesMax - me.usage.messages, me.usage.messagesMax);
+                showQuota(me.usage.messagesMax - me.usage.messages, me.usage.messagesMax,
+                    Number(me.usage.resetAt), me.plan && me.plan.id);
             } catch (e) { /* sin sesión: no se muestra */ }
         }
     };
+
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" && last) render();
+    });
 
     whenLoggedIn(function () { window.JXQuota.refresh(); });
 
