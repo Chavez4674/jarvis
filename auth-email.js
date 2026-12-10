@@ -94,7 +94,10 @@ function createEmailAuth({ storage, env, mailer, roleForEmail, isAllowed }) {
             name: (profile && profile.name) || base.name || (profile && profile.googleName) || email.split("@")[0],
             email,
             photo: base.photo || (profile && profile.photo) || null,
-            role: roleForEmail(email)
+            role: roleForEmail(email),
+            // Marca de "verificó su correo con código". Las sesiones que no la
+            // tengan (las de antes de este cambio) se cierran en deserializeUser.
+            ev: base.ev === true
         };
     }
 
@@ -197,7 +200,8 @@ function createEmailAuth({ storage, env, mailer, roleForEmail, isAllowed }) {
             }
 
             await storage.upsertUser({ email }).catch(e => console.error("Usuario:", e.message));
-            const user = await sessionUser(email, {});
+            await storage.markEmailVerified(email).catch(e => console.error("Verificación:", e.message));
+            const user = await sessionUser(email, { ev: true });
 
             // passport 0.7 regenera la sesión al iniciar (evita fijación de sesión).
             req.login(user, function (err) {

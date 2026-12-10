@@ -206,6 +206,10 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 -- Chats: proyecto al que pertenecen y versiones de mensajes editados.
                 ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_id TEXT;
                 ALTER TABLE chats ADD COLUMN IF NOT EXISTS versions JSONB;
+
+                -- Cuándo confirmó el usuario su correo con el código. Las cuentas
+                -- anteriores a este cambio quedan en NULL y deben verificarse.
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
             `);
 
             state.ok = true;
@@ -535,6 +539,33 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                  last_login = now()`,
             [email, u.googleId || null, u.name || null, u.photo || null]
         );
+    }
+
+    // ---------- Verificación de correo ----------
+
+    async function markEmailVerified(email) {
+        email = String(email || "").toLowerCase();
+        if (!email) return;
+        if (!usePg()) {
+            const prev = mem.users.get(email) || { email, createdAt: Date.now() };
+            mem.users.set(email, { ...prev, emailVerifiedAt: Date.now() });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO users (email, email_verified_at) VALUES ($1, now())
+             ON CONFLICT (email) DO UPDATE SET email_verified_at = now()`,
+            [email]
+        );
+    }
+
+    async function isEmailVerified(email) {
+        email = String(email || "").toLowerCase();
+        if (!usePg()) {
+            const u = mem.users.get(email);
+            return Boolean(u && u.emailVerifiedAt);
+        }
+        const r = await pool.query("SELECT email_verified_at FROM users WHERE email = $1", [email]);
+        return Boolean(r.rows[0] && r.rows[0].email_verified_at);
     }
 
     // ---------- Perfil ----------
@@ -1011,6 +1042,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         deleteAllChats,
         listProjects, getProject, saveProject, deleteProject,
         getProfile, saveProfile,
+        markEmailVerified, isEmailVerified,
         saveEmailCode, getEmailCode, countEmailCodeAttempt, deleteEmailCode,
         upsertUser,
         getSubscription,

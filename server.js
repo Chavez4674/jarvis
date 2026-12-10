@@ -304,6 +304,18 @@ if (hasGoogleCreds) {
                 photo: profile.photos && profile.photos[0] ? profile.photos[0].value : null
             };
 
+            // Cuentas que aún no verificaron su correo con código: no entran
+            // con Google; se les pide el código por correo (solo si el envío
+            // de correos está disponible, para no dejar a nadie sin acceso).
+            if (mailer.available) {
+                let verified = false;
+                try { verified = await storage.isEmailVerified(email); } catch (e) {}
+                if (!verified) {
+                    return done(null, false, { message: "verifica_correo" });
+                }
+            }
+            google.ev = true;
+
             // Guarda/actualiza al usuario en la base de datos.
             try {
                 await storage.upsertUser(google);
@@ -329,6 +341,11 @@ passport.deserializeUser((user, done) => {
     // El rol se recalcula en cada petición: si cambias ADMIN_EMAILS,
     // aplica de inmediato sin esperar a que la sesión expire.
     if (user && user.email) {
+        // Sesiones creadas antes de exigir la verificación por correo: se
+        // cierran y la persona debe entrar con el código (si hay correo).
+        if (mailer.available && user.ev !== true) {
+            return done(null, false);
+        }
         if (ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(user.email.toLowerCase())) {
             return done(null, false);
         }
@@ -359,8 +376,17 @@ app.get("/auth/google/callback",
             return res.redirect("/?error=oauth_no_configurado");
         }
 
-        passport.authenticate("google", {
-            failureRedirect: "/?error=acceso_denegado"
+        passport.authenticate("google", (err, user, info) => {
+            if (err) return next(err);
+            if (!user) {
+                const code = info && info.message === "verifica_correo"
+                    ? "verifica_correo" : "acceso_denegado";
+                return res.redirect("/?error=" + code);
+            }
+            req.logIn(user, loginErr => {
+                if (loginErr) return next(loginErr);
+                next();
+            });
         })(req, res, next);
 
     },

@@ -362,6 +362,14 @@ function showLogin(){
 
     if(params.get("error")){
 
+        if(params.get("error") === "verifica_correo"){
+
+            $("loginError").textContent =
+                "Para proteger tu cuenta, ahora debes verificar tu correo: " +
+                "escribe tu correo abajo y te enviamos un código de 6 dígitos.";
+
+        }
+
         $("loginError").classList.add(
             "show"
         );
