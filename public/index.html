@@ -159,7 +159,7 @@
         <div id="voiceBars" hidden></div>
     </div>
 
-    <div id="messages" class="messages">
+    <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversación con JARVIS">
         <div id="typingIndicator" class="typingIndicator" role="status" aria-label="JARVIS está pensando"><i class="spark" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2.5l1.9 6.2 6.1 1.8-6.1 1.9L12 18.6l-1.9-6.2L4 10.5l6.1-1.8z"/></svg></i><em class="thinkWord">Pensando</em></div>
     </div>
 
@@ -356,6 +356,13 @@
     </button>
 
     <div id="extrasSettings" class="extrasSettings"></div>
+
+    <button
+        class="save ghost"
+        id="exportDataBtn"
+        type="button">
+        Descargar mis datos
+    </button>
 
     <button
         class="save ghost"

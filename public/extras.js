@@ -1631,6 +1631,66 @@ $("clearHistoryBtn").addEventListener("click",async function(){
 
 
 /* =========================
+   DESCARGAR MIS DATOS (JSON)
+========================= */
+
+(function exportData(){
+
+    const button = $("exportDataBtn");
+
+    if(!button) return;
+
+    button.addEventListener("click", async function(){
+
+        if(!currentUser){
+            toast("Inicia sesión para descargar tus datos.");
+            return;
+        }
+
+        button.disabled = true;
+
+        try{
+
+            const res = await fetch("/api/export");
+
+            if(!res.ok){
+                const data = await res.json().catch(function(){ return {}; });
+                toast(data.error || "No pude descargar tus datos.");
+                return;
+            }
+
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+
+            link.href = url;
+            link.download = "jarvis-mis-datos-" +
+                new Date().toISOString().slice(0,10) + ".json";
+
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            setTimeout(function(){ URL.revokeObjectURL(url); },2000);
+
+            toast("Tus datos se descargaron.");
+
+        }catch(e){
+
+            toast("Sin conexión: no pude descargar tus datos.");
+
+        }finally{
+
+            button.disabled = false;
+
+        }
+
+    });
+
+})();
+
+
+/* =========================
    ATAJOS Y COMPARTIR HACIA JARVIS
    (manifest: shortcuts y share_target)
 ========================= */
