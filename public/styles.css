@@ -305,3 +305,19 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
     .jxLogo,.sbLogos .jxLogo,.loadBar i,.skel i,.quotaChip,.memBox,.memRow,.extrasSettings,.loginScreen .loginCard{animation:none}
 }
 
+
+/* ===== Inicio más limpio (menos botones apilados) ===== */
+#orb{width:min(62vw,250px,30vh)}
+.hero{gap:10px}
+.chips{gap:5px;padding:4px 0;flex-wrap:wrap;justify-content:center}
+.chips button{font-size:13px;padding:3px 9px;border-color:rgba(110,225,245,.18);color:rgba(110,225,245,.85);white-space:nowrap}
+.controls{gap:6px;padding:2px 0 12px}
+.toggles{gap:6px;flex-wrap:nowrap}
+.toggles .webToggle{font-size:13.5px;padding:3px 11px;white-space:nowrap;border-color:rgba(255,255,255,.08);background:transparent}
+.toggles .webToggle.on{border-color:rgba(110,225,245,.45)}
+.write{font-size:14px;padding:2px 8px}
+
+/* El aviso de mensajes es solo un texto discreto; se destaca cuando quedan pocos */
+.quotaChip{margin:0;padding:0;border:0;background:none;font-size:12.5px;letter-spacing:.02em;opacity:.7}
+.quotaChip.low{opacity:1;padding:2px 10px;border:1px solid rgba(255,207,110,.45);background:rgba(255,207,110,.08);border-radius:999px}
+.quotaChip.out{opacity:1;padding:2px 10px;border:1px solid rgba(255,90,120,.5);background:rgba(255,59,92,.1);border-radius:999px}
