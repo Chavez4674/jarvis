@@ -17,6 +17,7 @@ const { createBilling } = require("./billing");
 const { requiredPlanForModel, canUseModel } = require("./plans");
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
+const { createConnectors } = require("./connectors");
 const { createProjects } = require("./projects-api");
 const { createMailer } = require("./mailer");
 const { createEmailAuth } = require("./auth-email");
@@ -810,6 +811,10 @@ billing.registerRoutes(app, { ensureAuth, express, adminOnly });
 const extras = createExtras({ storage, env: process.env });
 extras.registerRoutes(app, { ensureAuth, express, adminOnly });
 
+// Conectores (GitHub, solo lectura): tokens cifrados con CONNECTORS_KEY.
+const connectors = createConnectors({ storage, env: process.env });
+connectors.registerRoutes(app, { ensureAuth, express });
+
 const projects = createProjects({ storage, env: process.env });
 projects.registerRoutes(app, { ensureAuth, express });
 
@@ -1101,18 +1106,19 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     // Herramientas que la IA decide usar sola (no con fotos ni en "original").
     // Solo se ofrecen si el mensaje parece necesitarlas: ahorra tokens.
-    const useTools =
+    const toolsAllowed =
         process.env.AI_TOOLS !== "false" &&
         !image &&
-        profile.personality !== "original" &&
-        intent.wantsTools;
+        profile.personality !== "original";
+
+    const useTools = toolsAllowed && intent.wantsTools;
 
     // Búsqueda automática, salvo que ya se haya buscado con el botón Web.
     const canSearch =
         useTools && search.enabled && body.webSearch !== true &&
         process.env.AUTO_SEARCH !== "false";
 
-    const toolbox = useTools && createToolbox({
+    let toolbox = useTools && createToolbox({
         webSearch: canSearch && (async query => {
             if (!(await billing.consumeSearch(req.user))) {
                 return { error: "Se agotó el límite diario de búsquedas." };
@@ -1126,6 +1132,34 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             return { results: found.map(r => ({ title: r.title, site: r.site, text: r.snippet })) };
         })
     });
+
+    // Conectores (GitHub, etc.): solo los que el usuario conectó y dejó activos,
+    // y solo si la conversación reciente trata del tema.
+    let connectorNote = "";
+
+    if (toolsAllowed) {
+
+        const recent = conversation.slice(-4)
+            .map(m => String(m.content || "").slice(0, 2000)).join("\n");
+
+        const box = await connectors.toolboxFor(
+            String(req.user.email || "").toLowerCase(), recent);
+
+        if (box) {
+
+            connectorNote = box.note;
+
+            const base = toolbox || null;
+
+            toolbox = {
+                definitions: (base ? base.definitions : []).concat(box.definitions),
+                run: (name, rawArgs) =>
+                    box.definitions.some(d => d.function.name === name)
+                        ? box.run(name, rawArgs)
+                        : base.run(name, rawArgs)
+            };
+        }
+    }
 
     const ctx = {
         hasTools: useTools,
@@ -1152,7 +1186,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     // Perfil (nombre, edad, ocupación) que llenó en la pantalla de bienvenida.
     const profileText = await emailAuth.profilePrompt(userEmail);
 
-    const systemPrompt = basePrompt + profileText + memoryText + projectText + buildContextBlocks({
+    const systemPrompt = basePrompt + profileText + memoryText + projectText + connectorNote + buildContextBlocks({
         sources,
         webNote,
         doc: attachments.doc,
