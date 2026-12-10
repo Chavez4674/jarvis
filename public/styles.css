@@ -407,3 +407,20 @@ body:has(#settings.show) .setBackdrop{display:block}
 .connSoon{opacity:.7}
 .connSoon p{margin:0}
 .connSoonTitle{margin-top:14px;font-weight:600;letter-spacing:1px}
+
+/* ===== Menu lateral: Conectores desplegable ===== */
+.sbConn{display:flex;flex-direction:column}
+.sbConnBtn{cursor:pointer}
+.sbChev{margin-left:auto;width:18px;height:18px;display:grid;place-items:center;color:var(--text-dim);transition:transform .2s}
+.sbChev .ic{width:16px;height:16px}
+.sbConn.open .sbChev{transform:rotate(180deg)}
+.sbConnList{display:flex;flex-direction:column;gap:2px;padding:2px 0 6px 18px;max-height:46vh;overflow-y:auto;overscroll-behavior:contain}
+.sbConnList[hidden]{display:none}
+.sbConnItem{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:10px;text-align:left;color:var(--text);font-size:15px}
+.sbConnItem:hover{background:rgba(255,255,255,.06)}
+.sbConnItem.soon{opacity:.6;cursor:default}
+.sbConnItem.soon:hover{background:none}
+.sbConnItem img{width:20px;height:20px;flex:none;border-radius:5px}
+.sbConnName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbConnBadge{flex:none;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px;color:var(--text-dim)}
+.sbConnTitle{padding:8px 10px 2px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-dim);opacity:.8}
