@@ -94,7 +94,7 @@ Planes: **Gratis**, **Pro** y **Premium** (más **Admin** para los correos de `A
 
 Todo se guarda en la base de datos (tablas `users`, `subscriptions`, `payments` y `usage`), por lo que sobrevive a reinicios. **En producción `DATABASE_URL` es obligatoria** (`ALLOW_MEMORY=true` solo para pruebas).
 
-- Cobro: Lemon Squeezy (ver `.env.example`). Webhook: `POST /api/billing/webhook` (firma HMAC verificada).
+- Cobro: Paddle (acepta PayPal), PayPal directo, o Lemon Squeezy (cierra el 31/03/2027); ver `.env.example`. Los cobros nuevos van a Paddle si está configurado; si no, a PayPal directo; y si no, a Lemon Squeezy. Las suscripciones existentes siguen funcionando con su proveedor original. Webhook (el mismo para los tres): `POST /api/billing/webhook` (firma verificada: `Paddle-Signature`, `PAYPAL-TRANSMISSION-SIG` o `X-Signature`).
 - Activación manual (transferencias, cortesías), solo admin: `POST /api/billing/admin/grant` con `{ "email": "...", "plan": "pro", "days": 30 }`. Con `"plan": "free"` se desactiva.
 - En la app: Ajustes > *Mi plan y suscripción*.
 - ⚠️ Si publicas la app en Google Play, Google exige Play Billing para cobrar contenido digital dentro de la app.
