@@ -289,4 +289,7 @@ JX.onAuth = function () {
 
 JX.renderConnectors = render;
 
+// Para el menú lateral (sidebar.js): íconos y lista de "Próximamente".
+JX.connectorsCatalog = { icon: icon, SOON: SOON, ago: ago };
+
 })();
