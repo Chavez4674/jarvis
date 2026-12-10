@@ -366,7 +366,7 @@ function showLogin(){
 
             $("loginError").textContent =
                 "Para proteger tu cuenta, ahora debes verificar tu correo: " +
-                "escribe tu correo abajo y te enviamos un código de 6 dígitos.";
+                "te enviamos un código de 6 dígitos a tu correo.";
 
         }
 

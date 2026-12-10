@@ -146,7 +146,11 @@ function createEmailAuth({ storage, env, mailer, roleForEmail, isAllowed }) {
 
                 const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
                 await storage.saveEmailCode(email, hashCode(email, code), Date.now() + CODE_MINUTES * 60 * 1000);
-                await mailer.sendLoginCode(email, code, CODE_MINUTES);
+                const base = String(env.APP_URL || "").replace(/\/+$/, "");
+                const link = base
+                    ? base + "/?e=" + encodeURIComponent(email) + "&c=" + code
+                    : "";
+                await mailer.sendLoginCode(email, code, CODE_MINUTES, link);
 
                 res.json({ ok: true, wait: RESEND_SECONDS, minutes: CODE_MINUTES });
 
@@ -204,6 +208,7 @@ function createEmailAuth({ storage, env, mailer, roleForEmail, isAllowed }) {
             const user = await sessionUser(email, { ev: true });
 
             // passport 0.7 regenera la sesión al iniciar (evita fijación de sesión).
+            if (req.session) delete req.session.pendingVerify;
             req.login(user, function (err) {
                 if (err) {
                     console.error("Login por correo:", err);
