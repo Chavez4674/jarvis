@@ -194,10 +194,66 @@ async function verify() {
     if (r.data.expired) startCountdown(0);
 }
 
+// --- Autorrelleno del código ---
+// Lee 6 dígitos del portapapeles (si el navegador lo permite) y verifica solo.
+function fillFromText(text) {
+    const m = String(text || "").match(/(?:^|\D)(\d{6})(?:\D|$)/);
+    if (!m || codeForm.hidden || verifying) return false;
+    codeInput.value = m[1];
+    paintBoxes();
+    verify();
+    return true;
+}
+
+async function tryClipboard() {
+    if (codeForm.hidden || !navigator.clipboard || !navigator.clipboard.readText) return false;
+    try { return fillFromText(await navigator.clipboard.readText()); } catch (e) { return false; }
+}
+
+if (codeForm) {
+    // Al volver de la app de correo, intenta rellenar con lo copiado.
+    document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) tryClipboard();
+    });
+    codeInput.addEventListener("paste", function (e) {
+        const text = (e.clipboardData && e.clipboardData.getData("text")) || "";
+        if (fillFromText(text)) e.preventDefault();
+    });
+    const pasteBtn = $id("codePaste");
+    if (pasteBtn) pasteBtn.addEventListener("click", async function () {
+        if (!(await tryClipboard())) say("Copia el código del correo y vuelve a tocar “Pegar código”.", "error");
+    });
+}
+
+// Enlace del correo (/?e=correo&c=123456): inicia sesión con un toque.
+async function magicLink() {
+    const params = new URLSearchParams(location.search);
+    const e = (params.get("e") || "").trim().toLowerCase();
+    const c = (params.get("c") || "").replace(/\D/g, "");
+    if (!e || c.length !== 6) return false;
+    history.replaceState({}, document.title, location.pathname);   // el código no queda en la URL
+    email = e;
+    showCodeStep();
+    codeInput.value = c;
+    paintBoxes();
+    say("Verificando…", "ok");
+    await verify();
+    return true;
+}
+
 // Si el servidor no puede enviar correos, se oculta la opción.
 JX.loginOptions = function (data) {
     if (emailForm && data && data.emailLogin === false) emailForm.hidden = true;
+    // Entró con Google pero su cuenta aún no verificó el correo:
+    // abrimos directo el paso del código y lo enviamos sin que escriba nada.
+    if (emailForm && data && data.pendingEmail && data.emailLogin !== false && codeForm.hidden) {
+        email = data.pendingEmail;
+        emailInput.value = email;
+        requestCode(null);
+    }
 };
+
+if (emailForm) magicLink();
 
 
 /* =========================

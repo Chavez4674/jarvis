@@ -17,10 +17,11 @@ function escapeHtml(s) {
     })[c]);
 }
 
-function codeEmail(code, minutes) {
+function codeEmail(code, minutes, link) {
     const subject = "Tu código de JARVIS: " + code;
     const text =
         "Tu código para entrar a JARVIS es: " + code + "\n\n" +
+        (link ? "O entra con un toque (abre el enlace en el mismo dispositivo):\n" + link + "\n\n" : "") +
         "Vence en " + minutes + " minutos. Si no lo pediste, ignora este correo.";
     const html = `<!DOCTYPE html>
 <html lang="es"><body style="margin:0;padding:0;background:#090c10;font-family:Arial,Helvetica,sans-serif">
@@ -37,6 +38,7 @@ Usa este código para entrar:
 <div style="display:inline-block;padding:14px 22px;border-radius:12px;background:#06101a;border:1px solid #1d3a4a;
 font-size:34px;letter-spacing:10px;font-weight:bold;color:#ffffff;font-family:'Courier New',monospace">${escapeHtml(code)}</div>
 </td></tr>
+${link ? `<tr><td style="padding:0 28px 18px;text-align:center"><a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 26px;border-radius:12px;background:#6ee1f5;color:#06101a;font-weight:bold;font-size:16px;text-decoration:none">Entrar a JARVIS</a></td></tr>` : ""}
 <tr><td style="padding:0 28px 30px;text-align:center;color:#8a96a0;font-size:13px;line-height:1.5">
 Vence en ${minutes} minutos. Si no fuiste tú, ignora este correo:<br>nadie puede entrar sin el código.
 </td></tr>
@@ -134,13 +136,13 @@ function createMailer(env) {
         // Sin proveedor solo se puede "enviar" fuera de producción (a la consola).
         available: provider !== "none" || !production,
 
-        async sendLoginCode(to, code, minutes) {
+        async sendLoginCode(to, code, minutes, link) {
             if (provider === "none") {
                 if (production) throw new Error("No hay proveedor de correo configurado.");
                 console.log("📧 [modo desarrollo] Código para " + to + ": " + code);
                 return;
             }
-            await send(to, codeEmail(code, minutes));
+            await send(to, codeEmail(code, minutes, link));
         }
     };
 }

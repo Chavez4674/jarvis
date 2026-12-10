@@ -312,7 +312,7 @@ if (hasGoogleCreds) {
                 let verified = false;
                 try { verified = await storage.isEmailVerified(email); } catch (e) {}
                 if (!verified) {
-                    return done(null, false, { message: "verifica_correo" });
+                    return done(null, false, { message: "verifica_correo", email: email.toLowerCase() });
                 }
             }
             google.ev = true;
@@ -382,6 +382,12 @@ app.get("/auth/google/callback",
             if (!user) {
                 const code = info && info.message === "verifica_correo"
                     ? "verifica_correo" : "acceso_denegado";
+                // Google ya confirmó de quién es el correo: lo recordamos para
+                // abrir directo la pantalla del código (sin volver a escribirlo).
+                if (code === "verifica_correo" && info.email && req.session) {
+                    req.session.pendingVerify = info.email;
+                    return req.session.save(() => res.redirect("/?error=" + code));
+                }
                 return res.redirect("/?error=" + code);
             }
             req.logIn(user, loginErr => {
@@ -444,7 +450,8 @@ app.get("/api/me", async (req, res) => {
     res.json({
         ok: true,
         authenticated: false,
-        emailLogin: mailer.available
+        emailLogin: mailer.available,
+        pendingEmail: (req.session && req.session.pendingVerify) || null
     });
 
 });
