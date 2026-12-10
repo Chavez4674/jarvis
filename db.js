@@ -777,6 +777,18 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         return new Intl.DateTimeFormat("en-CA", { timeZone: "America/El_Salvador" }).format(new Date());
     }
 
+    // Momento (ms desde 1970) en que cambia el día de cuota: la próxima
+    // medianoche de El Salvador (la misma zona que usa dayKey).
+    function nextResetAt(now = Date.now()) {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "America/El_Salvador", hourCycle: "h23",
+            hour: "2-digit", minute: "2-digit", second: "2-digit"
+        }).formatToParts(new Date(now));
+        const get = t => parseInt(parts.find(p => p.type === t).value, 10);
+        const sinceMidnight = ((get("hour") * 60 + get("minute")) * 60 + get("second")) * 1000 + (now % 1000);
+        return now - sinceMidnight + 24 * 60 * 60 * 1000;
+    }
+
     async function getUsage(email, kind) {
         const day = dayKey();
         if (!usePg()) return mem.usage.get(email + "|" + day + "|" + kind) || 0;
@@ -1202,6 +1214,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         recordPayment,
         listPayments,
         getUsage,
+        nextResetAt,
         consumeUsage,
         listMemory, setMemory, deleteMemory, clearMemory,
         getConnector, listConnectors, saveConnector, setConnectorEnabled, touchConnector,

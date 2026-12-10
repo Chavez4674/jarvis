@@ -1039,7 +1039,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         return res.status(429).json({
             ok: false,
             error: quotaError,
-            quota: q ? { left: 0, max: q.max } : undefined
+            quota: q
+                ? { left: 0, max: q.max, plan: q.plan, resetAt: q.resetAt }
+                : { left: 0, max: 0, resetAt: storage.nextResetAt() }
         });
     }
 
@@ -1048,7 +1050,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         const q = await billing.messageQuota(req.user);
         res.set({
             "X-Messages-Left": String(q.left),
-            "X-Messages-Max": String(q.max)
+            "X-Messages-Max": String(q.max),
+            "X-Messages-Plan": String(q.plan),
+            "X-Messages-Reset": String(q.resetAt)
         });
     } catch (e) { /* el aviso es opcional */ }
 

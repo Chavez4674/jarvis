@@ -3331,7 +3331,11 @@ async function askAI(text){
                 if(window.JXQuota)
                     JXQuota.fromError(data);
 
-                answer(data.error);
+                answer(
+                    window.JXQuota && JXQuota.message
+                        ? JXQuota.message(data)
+                        : data.error
+                );
 
             }else{
 
