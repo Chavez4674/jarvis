@@ -431,3 +431,16 @@ body:has(#settings.show) .setBackdrop{display:block}
 .connectorsView .connForm{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .connectorsView .connForm input{width:100%}
 .connectorsView a.memBtn{display:inline-block;text-decoration:none}
+
+/* ===== Avisos de conectores en el chat ===== */
+.connNotes{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.connChip{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;max-width:100%;padding:5px 12px;border:1px solid var(--line);border-radius:99px;font-size:13px;color:var(--text-dim)}
+.connChip .connIcon{width:16px;height:16px;border-radius:4px;flex:none}
+.connChipText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.connChip.working{color:var(--accent);border-color:var(--accent);animation:connPulse 1.2s ease-in-out infinite}
+.connChip.ok::before{content:"✓";color:var(--accent)}
+.connChip.fail{color:#ff8a8a;border-color:#ff8a8a}
+.connSrc{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--text)}
+.connSrc .connIcon{width:14px;height:14px;border-radius:3px}
+@keyframes connPulse{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.connChip.working{animation:none}}

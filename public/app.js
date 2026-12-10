@@ -2972,6 +2972,7 @@ async function askAI(text){
     let inCode = false;       // dentro de un bloque ``` (no se lee)
     let usedModel = "";       // modelo que contestó
     let sources = [];         // fuentes de la búsqueda web (si hubo)
+    let usedConnectors = [];  // conectores (Notion, GitHub…) de los que salieron datos
     let think = null;         // desplegable "Pensando..." (si el modelo razona)
     let shown = 0;            // caracteres ya dibujados (escritura suave)
     let revealFrame = 0;
@@ -3054,6 +3055,27 @@ async function askAI(text){
                 .textContent += " · "+usedModel;
 
         }
+
+    }
+
+
+    // Aviso mientras JARVIS consulta un conector ("Consultando Notion…").
+    function onTool(tool){
+
+        if(!tool || typeof tool.name !== "string")
+            return;
+
+        ensureBody();
+
+        hook("connectorChip",body,tool);
+
+        if(tool.state === "start")
+            setState(
+                "CONSULTANDO",
+                "Consultando "+tool.name+"..."
+            );
+
+        scrollMessages();
 
     }
 
@@ -3401,6 +3423,14 @@ async function askAI(text){
 
                     sources = payload.sources;
 
+                }else if(payload.tool && typeof payload.tool === "object"){
+
+                    onTool(payload.tool);
+
+                }else if(Array.isArray(payload.used)){
+
+                    usedConnectors = payload.used;
+
                 }else if(typeof payload.t === "string"){
 
                     onDelta(payload.t);
@@ -3451,6 +3481,8 @@ async function askAI(text){
 
             rememberExchange(text,full);
 
+            hook("connectorSources",body,usedConnectors);
+
             hook("decorate",body,full,sources,text);
 
         }else{
@@ -3490,7 +3522,9 @@ async function askAI(text){
 
                 rememberExchange(text,full+" …");
 
-                hook("decorate",body,full,sources,text);
+                hook("connectorSources",body,usedConnectors);
+
+            hook("decorate",body,full,sources,text);
 
             }
 

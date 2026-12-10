@@ -393,4 +393,71 @@ JX.onAuth = function () {
 
 JX.renderConnectors = renderScreen;
 
+// ---------- Avisos dentro del chat ----------
+
+// Muestra "Consultando Notion…" dentro de la burbuja de JARVIS y lo
+// cambia a "Consultó Notion" (o "No pude consultar Notion") al terminar.
+JX.connectorChip = function (body, tool) {
+
+    const message = body && body.parentNode;
+    if (!message || !tool || typeof tool.name !== "string") return;
+
+    let box = message.querySelector(".connNotes");
+    if (!box) {
+        box = el("div", "connNotes");
+        message.insertBefore(box, body);
+    }
+
+    let chip = null;
+    box.querySelectorAll(".connChip").forEach(function (c) {
+        if (c.dataset.tid === String(tool.id)) chip = c;
+    });
+    if (!chip) {
+        chip = el("div", "connChip");
+        chip.dataset.tid = String(tool.id);
+        chip.appendChild(icon(tool.provider, 16));
+        chip.appendChild(el("span", "connChipText"));
+        box.appendChild(chip);
+    }
+
+    if (tool.state === "start") {
+        chip.dataset.detail = tool.detail ? String(tool.detail).slice(0, 80) : "";
+    }
+    const detail = chip.dataset.detail ? " · " + chip.dataset.detail : "";
+
+    const text = chip.querySelector(".connChipText");
+    chip.classList.remove("working", "ok", "fail");
+
+    if (tool.state === "done") {
+        chip.classList.add("ok");
+        text.textContent = "Consultó " + tool.name + detail;
+    } else if (tool.state === "error") {
+        chip.classList.add("fail");
+        text.textContent = "No pude consultar " + tool.name;
+    } else {
+        chip.classList.add("working");
+        text.textContent = "Consultando " + tool.name + "…" + detail;
+    }
+};
+
+// Al final de la respuesta: de qué conector salieron los datos.
+JX.connectorSources = function (body, used) {
+
+    const message = body && body.parentNode;
+    if (!message || !Array.isArray(used) || !used.length) return;
+
+    const box = el("div", "sources connSources");
+    box.appendChild(el("span", null, "Fuente:"));
+
+    used.forEach(function (u) {
+        if (!u || typeof u.name !== "string") return;
+        const chip = el("span", "connSrc");
+        chip.appendChild(icon(u.id, 14));
+        chip.appendChild(el("span", null, u.name + (u.label ? " · " + u.label : "")));
+        box.appendChild(chip);
+    });
+
+    message.appendChild(box);
+};
+
 })();
