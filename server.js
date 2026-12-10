@@ -14,6 +14,7 @@ const { createStorage } = require("./db");
 const { createSearch } = require("./search");
 const { extractPdfText } = require("./docs");
 const { createBilling } = require("./billing");
+const { requiredPlanForModel, canUseModel } = require("./plans");
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
 const {
@@ -626,9 +627,46 @@ app.get("/api/models", ensureAuth, async (req, res) => {
 
     const { models, fromApi } = await catalog.list();
 
-    res.json({ ok: true, models, default: catalog.pickDefault(models), fromApi });
+    const def = catalog.pickDefault(models);
+
+    // Plan del usuario y plan mínimo de cada modelo (los mejores van bloqueados).
+    let planId = "free";
+    try {
+        planId = (await billing.resolvePlan(req.user)).plan.id;
+    } catch (e) {
+        console.error("Plan (modelos):", e.message || e);
+    }
+
+    const tiers = {};
+    const allowed = [];
+
+    models.forEach(id => {
+        tiers[id] = requiredPlanForModel(id, def);
+        if (canUseModel(planId, id, def)) allowed.push(id);
+    });
+
+    res.json({ ok: true, models, default: def, fromApi, plan: planId, tiers, allowed });
 
 });
+
+// Modelo que de verdad se usa: el pedido solo si el plan del usuario lo permite;
+// si no, el modelo gratis por defecto (el servidor es quien decide, no la app).
+async function modelForUser(user, requested) {
+
+    const { models } = await catalog.list();
+    const def = catalog.pickDefault(models);
+    const wanted = models.includes(requested) ? requested : def;
+
+    let planId = "free";
+    try {
+        planId = (await billing.resolvePlan(user)).plan.id;
+    } catch (e) {
+        console.error("Plan (modelo):", e.message || e);
+    }
+
+    return canUseModel(planId, wanted, def) ? wanted : def;
+
+}
 
 // Modo "original": el modelo se comporta como es, con lo mínimo.
 function buildOriginalPrompt(profile, model, ctx = {}) {
@@ -1176,7 +1214,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     const wantsStream = body.stream === true;
 
     // Con foto se usa el modelo de visión; si no, el que eligió el usuario.
-    const model = image ? VISION_MODEL : await catalog.resolve(body.model);
+    const model = image ? VISION_MODEL : await modelForUser(req.user, body.model);
 
     // Búsqueda web opcional (el usuario la activa en la app).
     let sources = [];

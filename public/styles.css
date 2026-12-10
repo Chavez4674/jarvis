@@ -385,3 +385,8 @@ body:has(#settings.show) .setBackdrop{display:block}
 .msgActions .ic{width:16px;height:16px}
 .fileCardIcon{color:var(--accent);display:grid;place-items:center}
 .fileCardIcon .ic{width:28px;height:28px}
+
+/* ===== Modelos bloqueados por plan ===== */
+.modelHint{margin-top:8px;font-size:14px;color:var(--text-dim)}
+.linkBtn{color:var(--accent);text-decoration:underline;text-underline-offset:3px;padding:0 2px}
+#model option:disabled{color:#6b7886}

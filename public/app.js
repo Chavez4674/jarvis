@@ -405,16 +405,44 @@ async function loadModels(){
 
         select.textContent = "";
 
-        data.models.forEach(function(id){
+        // El servidor dice cuáles permite el plan del usuario.
+        const allowed = Array.isArray(data.allowed) ? data.allowed : data.models;
+        const tiers = data.tiers || {};
+        const PLAN_NAME = { pro:"Pro", premium:"Premium" };
 
-            select.appendChild(
-                new Option(id,id)
-            );
+        // Primero los disponibles; después los bloqueados, con candado.
+        data.models
+            .filter(id => allowed.includes(id))
+            .forEach(function(id){
+                select.appendChild(new Option(id,id));
+            });
 
-        });
+        let locked = 0;
+
+        data.models
+            .filter(id => !allowed.includes(id))
+            .forEach(function(id){
+
+                const label = "🔒 " + id + " · " +
+                    (PLAN_NAME[tiers[id]] || "Pro");
+
+                const option = new Option(label,id);
+
+                option.disabled = true;
+
+                select.appendChild(option);
+
+                locked++;
+
+            });
+
+        const hint = $("modelHint");
+
+        if(hint)
+            hint.hidden = locked === 0;
 
         select.value =
-            data.models.includes(settings.model)
+            allowed.includes(settings.model)
             ? settings.model
             : data.default;
 
