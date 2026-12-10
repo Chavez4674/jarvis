@@ -29,7 +29,7 @@ const PLANS = {
         dailySearches: intEnv("PRO_DAILY_SEARCHES", 120),
         images: true,
         documents: true,
-        features: ["4x más mensajes al día", "Más búsquedas web", "Prioridad en cuota global"]
+        features: ["4x más mensajes al día", "Modelos de IA más potentes", "Más búsquedas web", "Prioridad en cuota global"]
     },
     premium: {
         id: "premium",
@@ -39,7 +39,7 @@ const PLANS = {
         dailySearches: intEnv("PREMIUM_DAILY_SEARCHES", 400),
         images: true,
         documents: true,
-        features: ["Uso casi ilimitado", "Máximas búsquedas web", "Prioridad en cuota global"]
+        features: ["Uso casi ilimitado", "Todos los modelos de IA, los más avanzados", "Máximas búsquedas web", "Prioridad en cuota global"]
     },
     admin: {
         id: "admin",
@@ -82,4 +82,42 @@ function publicPlans() {
     }).sort((a, b) => a.priceUsd - b.priceUsd);
 }
 
-module.exports = { PLANS, PAID_PLAN_IDS, getPlan, effectivePlanId, publicPlans };
+// ---------- Modelos de IA por plan ----------
+//
+// Cada modelo exige un plan mínimo:
+//   - AI_MODELS_FREE    -> libres para todos (además del modelo por defecto)
+//   - AI_MODELS_PRO     -> desde Pro
+//   - AI_MODELS_PREMIUM -> solo Premium
+// Un modelo que no esté en ninguna lista se considera "Pro": así los mejores
+// quedan bloqueados por defecto y solo el modelo por defecto es gratis.
+// El plan admin puede usar todos.
+
+const PLAN_RANK = { free: 0, pro: 1, premium: 2, admin: 3 };
+
+function planRank(id) {
+    return PLAN_RANK[id] !== undefined ? PLAN_RANK[id] : 0;
+}
+
+function listEnv(name) {
+    return String(process.env[name] || "")
+        .split(",")
+        .map(m => m.trim())
+        .filter(Boolean);
+}
+
+// Plan mínimo que necesita un modelo: "free", "pro" o "premium".
+function requiredPlanForModel(modelId, defaultModel) {
+    if (modelId === defaultModel || listEnv("AI_MODELS_FREE").includes(modelId)) return "free";
+    if (listEnv("AI_MODELS_PRO").includes(modelId)) return "pro";
+    if (listEnv("AI_MODELS_PREMIUM").includes(modelId)) return "premium";
+    return "pro";
+}
+
+function canUseModel(planId, modelId, defaultModel) {
+    return planRank(planId) >= planRank(requiredPlanForModel(modelId, defaultModel));
+}
+
+module.exports = {
+    PLANS, PAID_PLAN_IDS, getPlan, effectivePlanId, publicPlans,
+    planRank, requiredPlanForModel, canUseModel
+};
