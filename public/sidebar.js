@@ -16,11 +16,36 @@
         return n;
     }
 
-    function item(icon, label, onClick, id) {
+    const ICONS = {
+        edit:   '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+        home:   '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+        today:  '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 3v3M16 3v3"/>',
+        memory: '<path d="M9.5 3a3.5 3.5 0 0 0-3.4 4.3A3.6 3.6 0 0 0 4 10.6a3.4 3.4 0 0 0 1.3 2.7A3.6 3.6 0 0 0 7 19.5a3 3 0 0 0 5-1.7V5.2A2.4 2.4 0 0 0 9.5 3z"/><path d="M14.5 3a3.5 3.5 0 0 1 3.4 4.3 3.6 3.6 0 0 1 2.1 3.3 3.4 3.4 0 0 1-1.3 2.7 3.6 3.6 0 0 1-1.7 6.2 3 3 0 0 1-5-1.7"/>',
+        plan:   '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+        user:   '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        gear:   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+        close:  '<path d="M6 6l12 12M18 6L6 18"/>',
+        search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'
+    };
+
+    function icon(name, cls) {
+        const NS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("class", "ic" + (cls ? " " + cls : ""));
+        svg.innerHTML = ICONS[name] || "";   // constantes de arriba, sin datos de usuario
+        return svg;
+    }
+
+    function item(iconName, label, onClick, id, view) {
         const b = el("button", "sbItem");
         b.type = "button";
         if (id) b.id = id;
-        b.append(el("span", "sbIcon", icon), el("span", "sbLabel", label));
+        if (view) b.dataset.view = view;
+        const ic = el("span", "sbIcon");
+        ic.appendChild(icon(iconName));
+        b.append(ic, el("span", "sbLabel", label));
         b.addEventListener("click", function () { onClick(); closeIfMobile(); });
         return b;
     }
@@ -34,23 +59,14 @@
 
     const top = el("div", "sbTop");
     const brand = el("div", "sbBrand", "JARVIS");
-    const logos = el("div", "sbLogos");
-    ["logo-inu.png", "logo-2027.png"].forEach(function (src, i) {
-        const img = el("img", "jxLogo l" + (i + 1));
-        img.src = src;
-        img.alt = "";
-        img.setAttribute("aria-hidden", "true");
-        logos.appendChild(img);
-    });
-    const brandBox = el("div");
-    brandBox.append(brand, logos);
-    top.appendChild(brandBox);
-    const closeBtn = el("button", "sbClose", "✕");
+    top.appendChild(brand);
+    const closeBtn = el("button", "sbClose");
+    closeBtn.appendChild(icon("close"));
     closeBtn.type = "button";
     closeBtn.setAttribute("aria-label", "Cerrar menú");
     top.appendChild(closeBtn);
 
-    const newBtn = item("✎", "Nuevo chat", function () { newChat(); });
+    const newBtn = item("edit", "Nuevo chat", function () { newChat(); });
     newBtn.classList.add("sbNew");
 
     const search = el("input", "sbSearch");
@@ -58,15 +74,17 @@
     search.placeholder = "Buscar chats";
     search.setAttribute("aria-label", "Buscar chats");
     search.autocomplete = "off";
+    const searchBox = el("div", "sbSearchBox");
+    searchBox.append(icon("search", "sbSearchIc"), search);
 
     const nav = el("div", "sbNav");
     nav.append(
-        item("◉", "Inicio", function () { showView("home"); }),
-        item("☰", "Hoy", function () { showView("today"); }),
-        item("◈", "Memoria", function () { showView("memory"); })
+        item("home", "Inicio", function () { showView("home"); }, null, "home"),
+        item("today", "Hoy", function () { showView("today"); }, null, "today"),
+        item("memory", "Memoria", function () { showView("memory"); }, null, "memory")
     );
     if (typeof window.openPlans === "function" || document.querySelector('script[src="billing.js"]')) {
-        nav.append(item("⭐", "Mi plan", function () {
+        nav.append(item("plan", "Mi plan", function () {
             if (typeof window.openPlans === "function") window.openPlans();
         }));
     }
@@ -76,7 +94,17 @@
 
     const foot = el("div", "sbFoot");
 
-    side.append(top, newBtn, search, nav, recentsTitle, list, foot);
+    const logos = el("div", "sbLogos");
+    ["logo-inu.png", "logo-2027.png"].forEach(function (src) {
+        const img = el("img", "sbLogoImg");
+        img.src = src;
+        img.alt = "";
+        img.setAttribute("aria-hidden", "true");
+        img.loading = "lazy";
+        logos.appendChild(img);
+    });
+
+    side.append(top, newBtn, searchBox, nav, recentsTitle, list, foot, logos);
     document.body.append(backdrop, side);
 
     // ---------- Abrir / cerrar ----------
@@ -85,8 +113,27 @@
 
     function isOpen() { return document.body.classList.contains("sbOpen"); }
 
+    function markActive(name) {
+        if (!name) {
+            const v = document.querySelector(".view.active");
+            name = v ? v.id.replace("view-", "") : "home";
+        }
+        nav.querySelectorAll(".sbItem[data-view]").forEach(function (b) {
+            b.classList.toggle("active", b.dataset.view === name);
+        });
+    }
+
+    const origShowView = window.showView;
+    if (typeof origShowView === "function") {
+        window.showView = function (name) {
+            origShowView.apply(this, arguments);
+            markActive(name);
+        };
+    }
+
     function open() {
         document.body.classList.add("sbOpen");
+        markActive();
         if (menuBtn) menuBtn.setAttribute("aria-expanded", "true");
         refresh();
     }
@@ -151,7 +198,8 @@
                 closeIfMobile();
             });
 
-            const del = el("button", "sbChatDel", "✕");
+            const del = el("button", "sbChatDel");
+            del.appendChild(icon("close"));
             del.type = "button";
             del.setAttribute("aria-label", "Borrar chat");
             del.addEventListener("click", async function () {
@@ -160,7 +208,7 @@
                     del.textContent = "¿Borrar?";
                     del.classList.add("armed");
                     setTimeout(function () {
-                        if (armed === chat.id) { armed = null; del.textContent = "✕"; del.classList.remove("armed"); }
+                        if (armed === chat.id) { armed = null; del.textContent = ""; del.appendChild(icon("close")); del.classList.remove("armed"); }
                     }, 3000);
                     return;
                 }
@@ -192,7 +240,9 @@
         if (!user) {
             const a = el("a", "sbItem sbLogin");
             a.href = "/auth/google";
-            a.append(el("span", "sbIcon", "👤"), el("span", "sbLabel", "Iniciar sesión con Google"));
+            const uic = el("span", "sbIcon");
+            uic.appendChild(icon("user"));
+            a.append(uic, el("span", "sbLabel", "Iniciar sesión con Google"));
             foot.appendChild(a);
             return;
         }
@@ -217,7 +267,9 @@
             el("span", "sbUserRole", user.role === "admin" ? "ADMIN" : "Cuenta")
         );
         row.appendChild(info);
-        row.appendChild(el("span", "sbGear", "⚙"));
+        const gear = el("span", "sbGear");
+        gear.appendChild(icon("gear"));
+        row.appendChild(gear);
 
         row.addEventListener("click", function () { closeIfMobile(); toggleSettings(); });
         foot.appendChild(row);

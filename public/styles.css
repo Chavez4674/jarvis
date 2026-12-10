@@ -17,7 +17,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px}
 .logo{font:700 18px Orbitron,sans-serif;letter-spacing:4px}
-.icon{width:40px;height:40px;border-radius:50%;font-size:22px;color:var(--text-dim)}
+.icon{width:42px;height:42px;border-radius:50%;color:var(--text-dim);display:grid;place-items:center;transition:background .2s,color .2s}
+.icon:hover,.icon:active{background:rgba(255,255,255,.06);color:var(--text)}
 
 main{flex:1;min-height:0}
 .view{display:none;height:100%;flex-direction:column;padding:0 18px;overflow-y:auto}
@@ -51,15 +52,15 @@ body.chat .messages{display:flex;flex-direction:column;gap:12px;flex:1;min-heigh
 @keyframes blink{to{opacity:.2}}
 
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 0}
-.chips button{border:1px solid var(--line);border-radius:99px;padding:6px 14px;color:var(--accent)}
+.chips button{border-radius:99px;padding:6px 14px;font-size:15px;color:var(--text-dim);background:rgba(255,255,255,.045);transition:background .2s,color .2s}
+.chips button:hover,.chips button:active{color:var(--accent);background:rgba(110,225,245,.09)}
 
-.controls{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0 14px}
+.controls{display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 0 max(12px,env(safe-area-inset-bottom))}
 .writeRow{display:none;gap:8px;width:100%}
 .writeRow.show{display:flex}
 input,select,textarea{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
 textarea{resize:vertical;min-height:72px}
-.send{flex:none;width:48px;border-radius:14px;background:var(--accent);color:var(--bg)}
-.write{color:var(--text-dim)}
+.send{flex:none;width:48px;border-radius:14px;background:var(--accent);color:var(--bg);display:grid;place-items:center}
 .mic{width:68px;height:68px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 0 32px rgba(110,225,245,.28)}
 .mic svg{width:28px;height:28px;fill:none;stroke:var(--bg);stroke-width:2;stroke-linecap:round}
 .mic.active{animation:pulse 1.2s infinite}
@@ -80,12 +81,15 @@ nav button b{font-size:20px;line-height:1.2}
 nav button.active{color:var(--accent)}
 
 /* Ajustes */
-.settings{display:none;position:fixed;z-index:20;top:64px;right:max(14px,calc(50vw - 266px));width:min(330px,calc(100vw - 28px));max-height:calc(100dvh - 84px);overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:20px;box-shadow:0 20px 60px #000c}
+.settings{display:none;position:fixed;z-index:20;top:64px;right:max(14px,calc(50vw - 266px));width:min(330px,calc(100vw - 28px));max-height:calc(100dvh - 84px);overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 20px 60px #000c;overscroll-behavior:contain}
 .settings.show{display:block}
 .setting{margin-top:12px}
-.setting label{display:block;color:var(--text-dim);margin-bottom:5px}
+.setting label{display:block;color:var(--text-dim);margin-bottom:5px;font-size:13px;letter-spacing:.8px;text-transform:uppercase}
 .setting input,.setting select,.setting textarea{background:var(--bg)}
 .save{display:block;width:100%;margin-top:14px;padding:11px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.save.primary{background:var(--accent);color:var(--bg);border-color:transparent;font-weight:700}
+.save.ghost{background:transparent;color:var(--text-dim);margin-top:8px}
+.save.ghost.danger{color:#ff7a8e;border-color:rgba(255,90,120,.3)}
 .userBadge{align-items:center;gap:10px;margin-top:10px}
 .userBadge img{width:34px;height:34px;border-radius:50%}
 .roleTag{font-size:12px;color:var(--accent)}
@@ -132,14 +136,14 @@ nav button.active{color:var(--accent)}
 .attachChip{display:flex;align-items:center;gap:8px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 10px}
 .attachChip img{width:36px;height:36px;object-fit:cover;border-radius:8px}
 .attachChip #attachName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.attachChip button{color:var(--text-dim);padding:2px 8px}
+.attachChip button{color:var(--text-dim);padding:2px 6px;display:grid;place-items:center}
+.attachChip #attachIcon{color:var(--text-dim);display:grid;place-items:center}
+.attachChip .ic{width:20px;height:20px}
 .attach{flex:none;width:44px;border-radius:14px;border:1px solid var(--line);font-size:20px}
 
 .toggles{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .stopBtn{display:none;border:1px solid #ff6b81;color:#ff6b81;border-radius:99px;padding:6px 18px}
 body.busy .stopBtn,body.speaking .stopBtn{display:inline-block}
-.webToggle{border:1px solid var(--line);border-radius:99px;padding:6px 14px;color:var(--text-dim)}
-.webToggle.on{border-color:var(--accent);color:var(--accent)}
 
 /* Historial */
 .chatRow{align-items:center;padding:10px 14px}
@@ -184,13 +188,13 @@ body.sbOpen .sidebar{transform:none;box-shadow:0 0 50px #000a}
 body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .sbTop{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 8px}
 .sbBrand{font:700 18px Orbitron,sans-serif;letter-spacing:4px}
-.sbClose{width:36px;height:36px;border-radius:10px;color:var(--text-dim)}
+.sbClose{width:36px;height:36px;border-radius:10px;color:var(--text-dim);display:grid;place-items:center}
 .sbItem{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:12px;text-align:left;color:var(--text);text-decoration:none}
 .sbItem:hover,.sbChat:hover,.sbUser:hover{background:rgba(255,255,255,.06)}
-.sbIcon{width:22px;text-align:center;font-size:19px;color:var(--text-dim)}
+.sbIcon{width:22px;height:22px;display:grid;place-items:center;color:var(--text-dim)}
 .sbNew{background:rgba(255,255,255,.07)}
 .sbNew .sbIcon{color:var(--accent)}
-.sbSearch{margin:6px 0 4px;padding:9px 12px;border-radius:12px;font-size:16px}
+.sbSearch{margin:0;padding:9px 12px 9px 36px;border-radius:12px;font-size:16px;background:var(--bg);border-color:transparent}
 .sbNav{display:flex;flex-direction:column;gap:2px;padding-bottom:6px}
 .sbSection{padding:12px 12px 4px;font-size:14px;color:var(--text-dim)}
 .sbList{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1px;overscroll-behavior:contain}
@@ -198,7 +202,7 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .sbChat{display:flex;align-items:center;border-radius:12px}
 .sbChat.active{background:rgba(110,225,245,.12)}
 .sbChatOpen{flex:1;min-width:0;text-align:left;padding:10px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sbChatDel{flex:none;color:var(--text-dim);padding:6px 10px;border-radius:10px;opacity:.55;font-size:14px}
+.sbChatDel{flex:none;color:var(--text-dim);padding:6px 8px;border-radius:10px;opacity:.5;font-size:14px;display:grid;place-items:center}
 .sbChat:hover .sbChatDel,.sbChatDel.armed{opacity:1}
 .sbChatDel.armed{color:#ff6b81}
 .sbFoot{border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
@@ -208,7 +212,7 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .sbUserInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
 .sbUserName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .sbUserRole{font-size:13px;color:var(--text-dim)}
-.sbGear{color:var(--text-dim);font-size:18px}
+.sbGear{color:var(--text-dim);display:grid;place-items:center}
 
 /* Escritorio: el panel queda fijo y el contenido se centra en el resto */
 @media (min-width:900px){
@@ -253,9 +257,6 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .jxLogo.l2{animation-delay:.18s,1.1s}
 .brandLogos{margin-bottom:12px}
 .brandLogos .jxLogo{height:70px}
-.sbLogos{display:flex;align-items:center;gap:8px}
-.sbLogos .jxLogo{height:30px;filter:none;animation:jxPop .6s cubic-bezier(.2,.8,.2,1) both,jxFloat 4s ease-in-out .8s infinite}
-.sbLogos .jxLogo.l2{animation-delay:.15s,1s}
 
 /* ===== Pantalla de carga ===== */
 .splash .splashTitle{animation:jxPop .6s .05s both}
@@ -270,11 +271,11 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .skel i:nth-child(2){opacity:.8}.skel i:nth-child(3){opacity:.6}.skel i:nth-child(4){opacity:.4}
 
 /* ===== Aviso de mensajes restantes ===== */
-.quotaChip{align-self:center;margin:0 0 6px;padding:4px 12px;border-radius:999px;font-size:14px;color:var(--text-dim);
-    background:var(--surface);border:1px solid var(--line);animation:jxPop .5s cubic-bezier(.2,.8,.2,1) both;transition:color .3s,border-color .3s,background .3s}
+.quotaChip{align-self:center;margin:0;padding:2px 12px;border-radius:999px;font-size:13px;color:var(--text-dim);opacity:.65;
+    background:transparent;border:1px solid transparent;animation:jxPop .5s cubic-bezier(.2,.8,.2,1) both;transition:color .3s,border-color .3s,background .3s,opacity .3s}
 .quotaChip[hidden]{display:none}
-.quotaChip.low{color:#ffcf6e;border-color:rgba(255,207,110,.45);background:rgba(255,207,110,.08)}
-.quotaChip.out{color:#ff7a8e;border-color:rgba(255,90,120,.5);background:rgba(255,59,92,.1)}
+.quotaChip.low{opacity:1;color:#ffcf6e;border-color:rgba(255,207,110,.45);background:rgba(255,207,110,.08);padding:4px 12px;font-size:14px}
+.quotaChip.out{opacity:1;color:#ff7a8e;border-color:rgba(255,90,120,.5);background:rgba(255,59,92,.1);padding:4px 12px;font-size:14px}
 
 /* ===== Memoria entre chats y ajustes nuevos ===== */
 .memBox{margin:14px 0 22px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--surface);animation:jxPop .5s both}
@@ -299,3 +300,37 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
     .jxLogo,.sbLogos .jxLogo,.loadBar i,.skel i,.quotaChip,.memBox,.memRow,.extrasSettings,.loginScreen .loginCard{animation:none}
 }
 
+/* ===== Iconos de linea (reemplazan a los emojis) ===== */
+.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sbIcon .ic{width:20px;height:20px}
+.sbChatDel .ic{width:16px;height:16px}
+.sbGear .ic{width:18px;height:18px}
+.send .ic{width:22px;height:22px;stroke-width:2.2}
+
+/* ===== Barra inferior: adjuntar y web a la izquierda, microfono al centro ===== */
+.dock{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
+.dockSide{flex:1;display:flex;align-items:center;gap:4px;min-width:0}
+.dockSide.left{justify-content:flex-end}
+.dockSide.right{justify-content:flex-start}
+.dockBtn{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:var(--text-dim);border:1px solid transparent;transition:background .2s,color .2s,border-color .2s}
+.dockBtn:hover,.dockBtn:active{background:rgba(255,255,255,.06);color:var(--text)}
+.dockBtn.on{color:var(--accent);background:rgba(110,225,245,.1);border-color:rgba(110,225,245,.35)}
+.stopBtn{font-size:15px;padding:5px 16px}
+
+/* ===== Menu lateral: mas limpio ===== */
+.sbBrand{font-size:17px}
+.sbTop{padding:6px 6px 10px}
+.sbItem{font-size:17px}
+.sbItem.active{background:rgba(110,225,245,.1);color:var(--accent)}
+.sbItem.active .sbIcon{color:var(--accent)}
+.sbNew{background:rgba(255,255,255,.06);margin-bottom:6px}
+.sbSearchBox{position:relative;margin:2px 0 8px}
+.sbSearchIc{position:absolute;left:11px;top:50%;width:17px;height:17px;transform:translateY(-50%);color:var(--text-dim);pointer-events:none}
+.sbSection{font-size:12px;letter-spacing:1px;text-transform:uppercase;opacity:.8}
+.sbLogos{display:flex;align-items:center;justify-content:center;gap:14px;padding:10px 0 2px;opacity:.7}
+.sbLogoImg{border-radius:5px;height:28px;width:auto;max-width:44%;object-fit:contain}
+
+@media (max-width:420px){
+    header{padding:10px 10px}
+    .hero{gap:10px}
+}
