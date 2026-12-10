@@ -49,6 +49,16 @@ Asistente virtual con voz e IA (web, PWA y app Android).
   código, acentos y número de página), sin abrir el diálogo de impresión y sin gastar tokens.
 - **Imágenes** ("genera una imagen de ..."), con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`.
 
+## Pruebas y evaluaciones
+
+- `npm test`: pruebas automáticas (login con código, prompt de la IA, versiones del panel). No gastan tokens.
+- `npm run evals`: manda ~23 preguntas típicas a tu modelo (formato, exactitud, honestidad, no adular,
+  temas sensibles, seguridad, idioma, código) y revisa las respuestas. Úsalo antes y después de cambiar
+  el modelo o el prompt (`prompt.js`) para ver si mejoró o empeoró. `npm run evals:dry` valida los casos sin gastar.
+  Agrega tus propios casos en `evals/cases.json`.
+- Panel de artefactos: si JARVIS edita una página o documento en varios mensajes, el panel muestra
+  `‹ v2 de 3 ›` para volver a versiones anteriores.
+
 ## Ahorro de tokens
 
 Para cuidar el plan gratis de la API, JARVIS reenvía solo 6 mensajes de historial, limita la

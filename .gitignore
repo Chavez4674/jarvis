@@ -8,3 +8,4 @@ data/
 *.keystore
 *.jks
 signing-key-info.txt
+evals/resultados/

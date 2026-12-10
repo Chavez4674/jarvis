@@ -366,3 +366,9 @@ body:not(.chat) .projChip{display:none}
 @media (max-width:420px){.obGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .profileBtn{margin-bottom:8px}
 @media (prefers-reduced-motion:reduce){.onboard,.obStep,.codeStep,.shake{animation:none!important;transition:none}}
+
+/* Versiones del artefacto (‹ v2 de 3 ›) */
+.artVer{flex:none;display:flex;align-items:center;gap:2px;font:500 12.5px Inter,system-ui,sans-serif;color:var(--text-dim)}
+.artVer[hidden]{display:none}
+.artVerBtn{width:26px;height:26px;font-size:18px;line-height:1}
+.artVerLabel{min-width:52px;text-align:center;white-space:nowrap}

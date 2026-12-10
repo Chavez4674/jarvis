@@ -3,7 +3,10 @@
   "version": "4.2.0",
   "type": "commonjs",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test",
+    "evals": "node evals/run.js",
+    "evals:dry": "node evals/run.js --dry"
   },
   "dependencies": {
     "compression": "^1.8.2",

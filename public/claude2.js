@@ -285,7 +285,18 @@ const btnWide = iconButton("expand", "Pantalla completa", "c2Btn artWideBtn");
 const btnClose = iconButton("close", "Cerrar", "c2Btn");
 artTools.append(btnCopy, btnDown, btnWide, btnClose);
 
-artHead.append(artTitleBox, artTabs, artTools);
+const artVer = el("div", "artVer");
+artVer.hidden = true;
+const verPrev = el("button", "c2Btn artVerBtn", "‹");
+const verNext = el("button", "c2Btn artVerBtn", "›");
+const verLabel = el("span", "artVerLabel");
+[verPrev, verNext].forEach(b => (b.type = "button"));
+verPrev.setAttribute("aria-label", "Versión anterior");
+verNext.setAttribute("aria-label", "Versión siguiente");
+artVer.append(verPrev, verLabel, verNext);
+let versionState = { list: [], index: -1 };
+
+artHead.append(artTitleBox, artVer, artTabs, artTools);
 
 const artBody = el("div", "artBody");
 const artExtra = el("div", "artExtra");
@@ -295,6 +306,24 @@ document.body.appendChild(panel);
 const artBackdrop = el("div", "artBackdrop");
 artBackdrop.addEventListener("click", () => closeArtifact(true));
 document.body.appendChild(artBackdrop);
+
+// <versions>
+// Versiones de un artefacto: los de la misma clase y el mismo título, en
+// el orden de la conversación. Si dos son idénticos se cuenta una sola vez.
+function artifactVersions(entries, cur) {
+    const norm = t => String(t || "").trim().toLowerCase();
+    const list = entries
+        .filter(e => e.order >= 0 && e.a.kind === cur.kind && norm(e.a.title) === norm(cur.title))
+        .sort((x, y) => x.order - y.order || x.sub - y.sub);
+    const out = [];
+    list.forEach(function (e) {
+        const last = out[out.length - 1];
+        if (last && last.a.content === e.a.content) return;
+        out.push(e);
+    });
+    return out;
+}
+// </versions>
 
 let current = null;      // artefacto abierto
 let currentKey = null;   // de qué mensaje/bloque salió (para actualizarlo en vivo)
@@ -350,6 +379,23 @@ function paint() {
     artTitle.textContent = a.title;
     artSub.textContent = artifactSubtitle(a) + (a.live ? " · escribiendo…" : "");
 
+    // Versiones (‹ v2 de 3 ›): mismo artefacto editado en varios mensajes.
+    const order = new Map();
+    document.querySelectorAll("#messages .message").forEach((m, i) => order.set(m.dataset.mid, i));
+    const entries = [];
+    artifactsByKey.forEach(function (art, key) {
+        const parts = key.split(":");
+        entries.push({ key, a: art, order: order.has(parts[0]) ? order.get(parts[0]) : -1, sub: parseInt(parts[1], 10) || 99 });
+    });
+    const list = artifactVersions(entries, a);
+    let at = list.findIndex(e => e.key === currentKey);
+    if (at < 0) at = list.findIndex(e => e.a.content === a.content);
+    versionState = { list, index: at };
+    artVer.hidden = list.length < 2 || at < 0 || Boolean(a.live);
+    verLabel.textContent = "v" + (at + 1) + " de " + list.length;
+    verPrev.disabled = at <= 0;
+    verNext.disabled = at < 0 || at >= list.length - 1;
+
     artTabs.hidden = !canPreview;
     tabCode.textContent = a.kind === "doc" ? "Markdown" : "Código";
     tabPreview.classList.toggle("on", currentTab === "preview");
@@ -401,6 +447,13 @@ function closeArtifact(evt) {
 
 JX.openArtifact = openArtifact;
 JX.closeArtifact = closeArtifact;
+
+function goVersion(step) {
+    const e = versionState.list[versionState.index + step];
+    if (e) openArtifact(e.a, e.key, { preview: true });
+}
+verPrev.addEventListener("click", () => goVersion(-1));
+verNext.addEventListener("click", () => goVersion(1));
 
 tabPreview.addEventListener("click", () => { currentTab = "preview"; paint(); });
 tabCode.addEventListener("click", () => { currentTab = "code"; paint(); });
