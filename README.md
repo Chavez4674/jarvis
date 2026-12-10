@@ -25,9 +25,20 @@ Asistente virtual con voz e IA (web, PWA y app Android).
   principal; vienen activadas y solo funcionan con la app abierta).
 - **Voz neuronal** opcional y de pago (`TTS_API_KEY`).
 
+- **Aviso de límite diario**: sobre el cuadro de texto se muestra "Te quedan X mensajes hoy"
+  (se pone ámbar cuando quedan pocos y rojo al llegar a 0), para que el error 429 no sorprenda.
+- **Memoria entre chats**: JARVIS aprende lo que dices de ti ("me llamo...", "vivo en...", "me gusta...")
+  y lo usa en todos tus chats. En la pestaña *Memoria* puedes ver, agregar y borrar datos, borrar todo
+  o apagar la función.
+- **Panel de admin** (`/admin.html`, solo rol admin): usuarios, plan, uso del día, pagos y activación
+  manual de planes. Datos desde `/api/admin/overview`, `/api/admin/users` y `/api/admin/payments`.
+- **Logos animados** en la pantalla de carga, el login y el menú lateral (`public/logo-inu.png` y
+  `public/logo-2027.png`; cámbialos por otros archivos con el mismo nombre).
+
 - **Resumen del día** ("buenos días"; cambia la ciudad con "mi ciudad es ...").
-- **Recordatorios** ("recuérdame estudiar en 10 minutos", "mis recordatorios"). Suenan
-  a tiempo solo con la app abierta.
+- **Recordatorios** ("recuérdame estudiar en 10 minutos", "mis recordatorios"). Con las claves
+  `VAPID_*` configuradas y los avisos push activados en Ajustes, suenan aunque la app esté cerrada;
+  sin ellas, solo con la app abierta.
 - **Modo estudio** ("hazme un cuestionario de ...").
 - **Borrar cuenta** y política de privacidad (`/privacidad.html`) desde Ajustes.
 
@@ -36,9 +47,6 @@ Asistente virtual con voz e IA (web, PWA y app Android).
   Todo se genera en el navegador: no gasta tokens ni servidor.
 - **PDF directo**: el botón "⬇ PDF" genera un archivo PDF real en el navegador (títulos, listas, tablas,
   código, acentos y número de página), sin abrir el diálogo de impresión y sin gastar tokens.
-- **Navidad**: del 1 de diciembre al 6 de enero toda la app se viste de fiesta (luces, nieve suave, paleta
-  verde y dorada, esfera con adornos). Para probarlo fuera de temporada abre la app con `?navidad=1`
-  (y `?navidad=0` para apagarlo).
 - **Imágenes** ("genera una imagen de ..."), con `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`.
 
 ## Ahorro de tokens

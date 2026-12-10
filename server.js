@@ -14,6 +14,7 @@ const { createStorage } = require("./db");
 const { createSearch } = require("./search");
 const { extractPdfText } = require("./docs");
 const { createBilling } = require("./billing");
+const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
 const {
     createModelCatalog,
@@ -934,6 +935,9 @@ function adminOnly(req, res, next) {
 const billing = createBilling({ storage, env: process.env, appUrl: APP_URL });
 billing.registerRoutes(app, { ensureAuth, express, adminOnly });
 
+const extras = createExtras({ storage, env: process.env });
+extras.registerRoutes(app, { ensureAuth, express, adminOnly });
+
 setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of rateLimitMap) {
@@ -1151,11 +1155,22 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     }
 
     if (quotaError) {
+        const q = await billing.messageQuota(req.user).catch(() => null);
         return res.status(429).json({
             ok: false,
-            error: quotaError
+            error: quotaError,
+            quota: q ? { left: 0, max: q.max } : undefined
         });
     }
+
+    // Cuántos mensajes le quedan hoy (la app lo muestra para evitar sorpresas).
+    try {
+        const q = await billing.messageQuota(req.user);
+        res.set({
+            "X-Messages-Left": String(q.left),
+            "X-Messages-Max": String(q.max)
+        });
+    } catch (e) { /* el aviso es opcional */ }
 
     const profile = extractProfile(body);
     const wantsStream = body.stream === true;
@@ -1251,7 +1266,12 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         : buildSystemPrompt(profile, ctx) +
           "\n\nEl modelo de IA que genera tus respuestas es \"" + model + "\".";
 
-    const systemPrompt = basePrompt + buildContextBlocks({
+    // Memoria entre chats: aprende lo que el usuario dice de sí mismo y lo reutiliza.
+    const userEmail = String(req.user.email || "").toLowerCase();
+    extras.learn(userEmail, conversation[conversation.length - 1].content);
+    const memoryText = await extras.memoryPrompt(userEmail);
+
+    const systemPrompt = basePrompt + memoryText + buildContextBlocks({
         sources,
         webNote,
         doc: attachments.doc,
@@ -1919,6 +1939,8 @@ async function start() {
         }
     }
 
+    extras.startScheduler();
+
     httpServer = app.listen(PORT, "0.0.0.0", () => {
     
         console.log(
@@ -1972,6 +1994,7 @@ start();
 // aceptar conexiones y se espera a que terminen las respuestas en curso.
 function shutdown(signal) {
     console.log(`${signal} recibido, cerrando el servidor...`);
+    extras.stopScheduler();
     const timer = setTimeout(() => process.exit(0), 10000);
     timer.unref();
     if (httpServer) httpServer.close(() => process.exit(0));

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>JARVIS · Panel de administración</title>
+<meta name="theme-color" content="#090c10">
+<link rel="icon" href="icon-any-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+    body{max-width:980px;height:auto;min-height:100dvh;overflow:auto;padding:0 16px 40px}
+    .adminHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0}
+    .adminHead a{color:var(--accent);text-decoration:none}
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+    .stat{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);animation:jxPop .5s both}
+    .stat b{display:block;font:700 28px Orbitron,sans-serif;color:var(--accent)}
+    .stat span{color:var(--text-dim);font-size:14px}
+    h2{font:700 15px Orbitron,sans-serif;letter-spacing:2px;margin:22px 0 10px}
+    .tableWrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface);animation:jxPop .5s both}
+    table{width:100%;border-collapse:collapse;font-size:15px}
+    th,td{padding:8px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+    th{color:var(--text-dim);font-weight:600}
+    tr:last-child td{border-bottom:0}
+    .tag{padding:2px 9px;border-radius:999px;border:1px solid var(--line);font-size:13px}
+    .tag.pro,.tag.premium{color:#ffd978;border-color:rgba(255,217,120,.45)}
+    .grant{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .grant input,.grant select{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+    .grant input[type=email]{flex:2 1 220px}
+    .grant input[type=number]{width:90px}
+    #msg{margin-top:8px;color:var(--text-dim)}
+    .err{color:#ff7a8e}
+</style>
+</head>
+<body>
+
+<div class="adminHead">
+    <div class="logo">JARVIS · ADMIN</div>
+    <a href="/">← Volver a la app</a>
+</div>
+
+<div id="status" class="muted">Cargando…</div>
+
+<div id="stats" class="stats"></div>
+
+<h2>ACTIVAR PLAN MANUAL</h2>
+<form id="grantForm" class="grant" onsubmit="return false">
+    <input id="gEmail" type="email" placeholder="correo@ejemplo.com" aria-label="Correo" required>
+    <select id="gPlan" aria-label="Plan">
+        <option value="pro">Pro</option>
+        <option value="premium">Premium</option>
+        <option value="free">Quitar plan (Gratis)</option>
+    </select>
+    <input id="gDays" type="number" min="1" max="3650" value="30" aria-label="Días">
+    <button id="gBtn" class="memBtn" type="submit">Activar</button>
+</form>
+<div id="msg"></div>
+
+<h2>USUARIOS</h2>
+<div id="users" class="tableWrap"></div>
+
+<h2>PAGOS</h2>
+<div id="payments" class="tableWrap"></div>
+
+<script src="mejoras.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

@@ -66,6 +66,14 @@ function createBilling({ storage, env, appUrl }) {
         return ok ? null : "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
     }
 
+    // Mensajes usados / permitidos hoy (para el aviso "te quedan X").
+    async function messageQuota(user) {
+        const email = String(user.email || "").toLowerCase();
+        const { plan } = await resolvePlan(user);
+        const used = await storage.getUsage(email, "messages");
+        return { used, max: plan.dailyMessages, left: Math.max(0, plan.dailyMessages - used), plan: plan.id };
+    }
+
     async function refundMessage(user) {
         const { plan } = await resolvePlan(user);
         if (plan.id === "free") await storage.refundUsage("__global__", "messages");
@@ -331,7 +339,7 @@ function createBilling({ storage, env, appUrl }) {
         });
     }
 
-    return { registerRoutes, resolvePlan, refundMessage, consumeMessage, consumeSearch, checkoutEnabled };
+    return { registerRoutes, resolvePlan, refundMessage, consumeMessage, consumeSearch, messageQuota, checkoutEnabled };
 }
 
 module.exports = { createBilling };

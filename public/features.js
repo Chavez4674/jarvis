@@ -84,6 +84,7 @@
 
         reminders = reminders.filter(r => r.when > now);
         store("jarvis_reminders", reminders);
+        due.forEach(r => { if (window.JXRemind) JXRemind.remove(r.id); });
 
         const text = "Recordatorio: " + due.map(r => r.label).join(". ") + ".";
         answer(text);
@@ -121,13 +122,15 @@
             const original = {};
             (String(text).toLowerCase().match(/\p{L}+/gu) || []).forEach(w => { original[plain(w)] = w; });
             reminder.label = reminder.label.split(" ").map(w => original[w] || w).join(" ");
+            reminder.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
             reminders.push(reminder);
             store("jarvis_reminders", reminders);
+            if (window.JXRemind) JXRemind.upsert(reminder);
             if (window.Notification && Notification.permission === "default") {
                 Notification.requestPermission();
             }
             return local(text, "Listo. Te aviso el " + clock(reminder.when) + ": " + reminder.label +
-                ". Deja la app abierta para que suene a tiempo.");
+                ". Si activaste los avisos push en Ajustes, sonará aunque cierres la app.");
         }
 
         if (/^(jarvis )?(mis recordatorios|que recordatorios tengo|ver recordatorios)$/.test(t)) {
@@ -139,6 +142,7 @@
         if (/^(jarvis )?(borra|elimina|cancela) (mis |los |todos los |todas las )?(recordatorios|alarmas)$/.test(t)) {
             reminders = [];
             store("jarvis_reminders", reminders);
+            if (window.JXRemind) JXRemind.clear();
             return local(text, "Borré tus recordatorios.");
         }
 

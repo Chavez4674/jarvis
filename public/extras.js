@@ -363,13 +363,20 @@ JX.renderHistory = async function(){
 
     info.textContent = "Cargando...";
 
+    if(window.jxSkeleton)
+        window.jxSkeleton(list,4);
+
     let chats = [];
 
     try{
 
         chats = await store.list();
 
+        list.textContent = "";
+
     }catch(e){
+
+        list.textContent = "";
 
         info.textContent = "No pude cargar tus chats. Revisa tu conexión.";
 

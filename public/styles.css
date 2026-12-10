@@ -101,7 +101,7 @@ nav button.active{color:var(--accent)}
 /* Pantalla de carga (el servidor gratis tarda al despertar) */
 .splash{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .35s}
 .splash.out{opacity:0;pointer-events:none}
-.splashOrb{width:110px;height:110px;border-radius:26px;animation:splashPulse 1.6s ease-in-out infinite}
+.splashOrb{width:92px;height:92px;border-radius:24px;animation:splashPulse 1.6s ease-in-out infinite}
 .splashTitle{font:700 20px Orbitron,sans-serif;letter-spacing:6px}
 .splashMsg{color:var(--text-dim);max-width:280px}
 @keyframes splashPulse{50%{transform:scale(1.06);opacity:.75}}
@@ -239,73 +239,63 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .fileView summary{cursor:pointer;color:var(--text-dim)}
 .fileView>div{margin-top:6px;max-height:50vh;overflow:auto}
 
-/* ===== Navidad (clase .xmas en <html>, ver xmas.js) ===== */
+/* ===== Animaciones de entrada (aparecen y se quedan) ===== */
+@keyframes jxPop{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes jxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes jxShimmer{to{background-position:-200% 0}}
+@keyframes jxBar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+.jxIn{animation:jxPop .55s cubic-bezier(.2,.8,.2,1) both}
 
-/* Login navideño */
-.xmasOnly{display:none}
-.loginScreen.xmas{background:linear-gradient(180deg,#0b2a1c 0%,#0d1f17 52%,#3a0d14 100%);overflow:hidden}
-.loginScreen.xmas .xmasOnly{display:block}
-.loginScreen.xmas .xmasLights{display:flex}
-.loginScreen.xmas .loginCard{position:relative;z-index:2;padding:22px 20px 24px;border-radius:20px;background:rgba(8,20,14,.72);border:1px solid rgba(255,215,120,.35);box-shadow:0 0 40px rgba(220,40,60,.18),0 10px 40px rgba(0,0,0,.45);backdrop-filter:blur(4px)}
-.loginScreen.xmas .loginCard p{color:#d6e4dc}
-.xmasTree{font-size:54px;line-height:1;filter:drop-shadow(0 0 14px rgba(80,255,140,.35))}
-.loginScreen.xmas .logo{color:#fff;text-shadow:0 0 18px rgba(255,90,100,.65)}
-.xmasGreet{margin-top:6px;font-weight:700;letter-spacing:.04em;color:#ffd978}
-.loginScreen.xmas .googleBtn+.googleBtn{border-color:rgba(255,215,120,.45)!important;color:#ffd978!important}
+/* ===== Logos animados (pantalla de carga, login y menú) ===== */
+.splashLogos,.brandLogos{display:flex;align-items:center;justify-content:center;gap:18px}
+.jxLogo{display:block;height:84px;width:auto;max-width:42vw;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45));
+    animation:jxPop .7s cubic-bezier(.2,.8,.2,1) both,jxFloat 3.6s ease-in-out .8s infinite}
+.jxLogo.l2{animation-delay:.18s,1.1s}
+.brandLogos{margin-bottom:12px}
+.brandLogos .jxLogo{height:70px}
+.sbLogos{display:flex;align-items:center;gap:8px}
+.sbLogos .jxLogo{height:30px;filter:none;animation:jxPop .6s cubic-bezier(.2,.8,.2,1) both,jxFloat 4s ease-in-out .8s infinite}
+.sbLogos .jxLogo.l2{animation-delay:.15s,1s}
 
-/* Luces (la pantalla que las usa decide si se muestran) */
-.xmasLights{position:absolute;top:0;left:0;right:0;z-index:2;justify-content:space-between;padding:0 6px;pointer-events:none}
-.xmasLights::before{content:"";position:absolute;left:0;right:0;top:6px;height:2px;background:#1c1c1c}
-.xmasLights i{position:relative;display:block;width:12px;height:18px;margin-top:6px;border-radius:50% 50% 55% 55%;animation:xmasTwinkle 1.6s ease-in-out infinite}
-.xmasLights i:nth-child(4n+1){background:#ff3b4e;color:#ff3b4e}
-.xmasLights i:nth-child(4n+2){background:#ffd24a;color:#ffd24a;animation-delay:.4s}
-.xmasLights i:nth-child(4n+3){background:#3be07a;color:#3be07a;animation-delay:.8s}
-.xmasLights i:nth-child(4n){background:#4aa8ff;color:#4aa8ff;animation-delay:1.2s}
-.xmasLights i{box-shadow:0 0 12px 3px currentColor}
-@keyframes xmasTwinkle{0%,100%{opacity:1}50%{opacity:.35}}
+/* ===== Pantalla de carga ===== */
+.splash .splashTitle{animation:jxPop .6s .05s both}
+.loadBar{width:min(240px,64vw);height:4px;border-radius:4px;background:var(--line);overflow:hidden;position:relative}
+.loadBar i{position:absolute;inset:0;width:40%;border-radius:4px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:jxBar 1.3s ease-in-out infinite}
+.splashMsg{min-height:2.6em;transition:opacity .25s}
+.loginScreen .loginCard{animation:jxPop .6s .1s cubic-bezier(.2,.8,.2,1) both}
 
-/* Nieve (solo CSS). Se anima con transform: no obliga a repintar y cuida la batería. */
-.snow{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none}
-.snow::before,.snow::after{content:"";position:absolute;left:0;right:0;bottom:0;background-repeat:repeat;will-change:transform}
-.snow::before{
-    top:-300px;
-    background-image:
-        radial-gradient(2.5px 2.5px at 20px 30px,#fff,transparent),
-        radial-gradient(2px 2px at 90px 120px,#fff,transparent),
-        radial-gradient(3px 3px at 150px 60px,#fff,transparent),
-        radial-gradient(2px 2px at 210px 180px,#fff,transparent),
-        radial-gradient(2.5px 2.5px at 270px 90px,#fff,transparent),
-        radial-gradient(2px 2px at 60px 230px,#fff,transparent);
-    background-size:300px 300px;animation:snowFall 14s linear infinite}
-.snow::after{
-    top:-400px;
-    background-image:
-        radial-gradient(4px 4px at 40px 70px,rgba(255,255,255,.9),transparent),
-        radial-gradient(3.5px 3.5px at 160px 200px,rgba(255,255,255,.9),transparent),
-        radial-gradient(4px 4px at 250px 20px,rgba(255,255,255,.9),transparent),
-        radial-gradient(3px 3px at 110px 140px,rgba(255,255,255,.9),transparent);
-    background-size:400px 400px;animation:snowFall2 9s linear infinite}
-@keyframes snowFall{to{transform:translateY(300px)}}
-@keyframes snowFall2{to{transform:translateY(400px)}}
+/* Esqueletos de carga (listas, plan, panel) */
+.skel{display:flex;flex-direction:column;gap:10px;padding:6px 0}
+.skel i{display:block;height:44px;border-radius:14px;background:linear-gradient(90deg,var(--surface) 25%,var(--line) 50%,var(--surface) 75%);background-size:200% 100%;animation:jxShimmer 1.3s linear infinite}
+.skel i:nth-child(2){opacity:.8}.skel i:nth-child(3){opacity:.6}.skel i:nth-child(4){opacity:.4}
 
-/* Toda la app: paleta verde y dorada, luces arriba y nieve suave sobre el contenido.
-   La capa deja pasar los toques (pointer-events:none) y queda debajo del login,
-   del menú lateral y de las ventanas. */
-.xmasLayer{display:none;position:fixed;inset:0;z-index:25;pointer-events:none}
-html.xmas .xmasLayer{display:block}
-html.xmas .xmasLayer .snow{opacity:.5}
-html.xmas .xmasLayer .xmasLights{display:flex;left:50%;right:auto;width:min(100%,560px);transform:translateX(-50%)}
+/* ===== Aviso de mensajes restantes ===== */
+.quotaChip{align-self:center;margin:0 0 6px;padding:4px 12px;border-radius:999px;font-size:14px;color:var(--text-dim);
+    background:var(--surface);border:1px solid var(--line);animation:jxPop .5s cubic-bezier(.2,.8,.2,1) both;transition:color .3s,border-color .3s,background .3s}
+.quotaChip[hidden]{display:none}
+.quotaChip.low{color:#ffcf6e;border-color:rgba(255,207,110,.45);background:rgba(255,207,110,.08)}
+.quotaChip.out{color:#ff7a8e;border-color:rgba(255,90,120,.5);background:rgba(255,59,92,.1)}
 
-html.xmas{--bg:#08140f;--surface:#0f1f18;--line:#244535;--text:#f3f7f4;--text-dim:#93ab9d;--accent:#ffd978}
-html.xmas body{background:linear-gradient(180deg,#0a1a12 0%,#08140f 55%,#1a0b10 100%)}
-html.xmas header{padding-top:28px}
-html.xmas header .logo::after{content:" 🎄";letter-spacing:0}
-html.xmas #greeting::after{content:" 🎅"}
-html.xmas .message.user{border-color:#7a2a34;background:#2a1118}
-html.xmas .mic{background:#e5384c;box-shadow:0 0 32px rgba(229,56,76,.4)}
-html.xmas .mic svg{stroke:#fff}
-html.xmas nav{border-top-color:rgba(255,217,120,.25)}
+/* ===== Memoria entre chats y ajustes nuevos ===== */
+.memBox{margin:14px 0 22px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--surface);animation:jxPop .5s both}
+.memBox h3,.extrasSettings h3{font:700 15px Orbitron,sans-serif;letter-spacing:2px;margin-bottom:8px}
+.memBox .memHint{color:var(--text-dim);font-size:14px;margin-bottom:10px}
+.memRow{display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:6px;border:1px solid var(--line);border-radius:12px;animation:jxPop .4s both}
+.memRow b{min-width:72px;color:var(--accent);font-weight:600}
+.memRow span{flex:1;overflow-wrap:anywhere}
+.memRow button{width:30px;height:30px;border-radius:50%;color:var(--text-dim)}
+.memRow button:hover{color:#ff7a8e}
+.memAdd{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.memAdd input{flex:1 1 90px;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.memBtn{padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+.memBtn.danger{color:#ff7a8e;border-color:rgba(255,90,120,.35)}
+.memToggle{display:flex;align-items:center;gap:8px;margin:6px 0 10px;color:var(--text-dim);font-size:15px}
+.extrasSettings{margin:14px 0 4px;padding:12px;border:1px solid var(--line);border-radius:14px;animation:jxPop .5s both}
+.extrasSettings:empty{display:none}
+.extrasSettings p{color:var(--text-dim);font-size:14px;margin-bottom:8px}
+.extrasSettings a.memBtn{display:inline-block;text-decoration:none;margin-top:6px}
 
 @media (prefers-reduced-motion:reduce){
-    .snow::before,.snow::after,.xmasLights i{animation:none}
+    .jxLogo,.sbLogos .jxLogo,.loadBar i,.skel i,.quotaChip,.memBox,.memRow,.extrasSettings,.loginScreen .loginCard{animation:none}
 }
+

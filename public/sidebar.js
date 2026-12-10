@@ -33,7 +33,18 @@
     side.setAttribute("aria-label", "Menú");
 
     const top = el("div", "sbTop");
-    top.appendChild(el("div", "sbBrand", "JARVIS"));
+    const brand = el("div", "sbBrand", "JARVIS");
+    const logos = el("div", "sbLogos");
+    ["logo-inu.png", "logo-2027.png"].forEach(function (src, i) {
+        const img = el("img", "jxLogo l" + (i + 1));
+        img.src = src;
+        img.alt = "";
+        img.setAttribute("aria-hidden", "true");
+        logos.appendChild(img);
+    });
+    const brandBox = el("div");
+    brandBox.append(brand, logos);
+    top.appendChild(brandBox);
     const closeBtn = el("button", "sbClose", "✕");
     closeBtn.type = "button";
     closeBtn.setAttribute("aria-label", "Cerrar menú");

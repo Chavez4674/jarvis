@@ -39,7 +39,10 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         users: new Map(),     // email -> usuario
         subs: new Map(),      // email -> suscripción
         payments: [],         // historial de pagos
-        usage: new Map()      // "email|día|tipo" -> contador
+        usage: new Map(),     // "email|día|tipo" -> contador
+        memory: new Map(),    // email -> Map(clave -> valor)
+        push: new Map(),      // endpoint -> suscripción push
+        reminders: new Map()  // email -> Map(id -> recordatorio)
     };
 
     const memorySessions = new session.MemoryStore();
@@ -142,6 +145,33 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     count      INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (user_email, day, kind)
                 );
+
+                CREATE TABLE IF NOT EXISTS user_memory (
+                    user_email TEXT NOT NULL,
+                    key        TEXT NOT NULL,
+                    value      TEXT NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_email, key)
+                );
+
+                CREATE TABLE IF NOT EXISTS push_subs (
+                    endpoint   TEXT PRIMARY KEY,
+                    user_email TEXT NOT NULL,
+                    p256dh     TEXT NOT NULL,
+                    auth       TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS push_subs_user_idx ON push_subs (user_email);
+
+                CREATE TABLE IF NOT EXISTS reminders (
+                    user_email TEXT NOT NULL,
+                    id         TEXT NOT NULL,
+                    label      TEXT NOT NULL,
+                    due_at     BIGINT NOT NULL,
+                    sent       BOOLEAN NOT NULL DEFAULT false,
+                    PRIMARY KEY (user_email, id)
+                );
+                CREATE INDEX IF NOT EXISTS reminders_due_idx ON reminders (due_at) WHERE sent = false;
             `);
 
             state.ok = true;
@@ -487,14 +517,233 @@ function createStorage({ databaseUrl, session, poolFactory }) {
             [email, day, kind]);
     }
 
+
+    // ---------- Memoria del usuario (datos que JARVIS recuerda) ----------
+
+    async function listMemory(email) {
+        if (!usePg()) {
+            const m = mem.memory.get(email);
+            return m ? Array.from(m, ([key, value]) => ({ key, value })) : [];
+        }
+        const r = await pool.query(
+            "SELECT key, value FROM user_memory WHERE user_email = $1 ORDER BY key", [email]);
+        return r.rows.map(x => ({ key: x.key, value: x.value }));
+    }
+
+    async function setMemory(email, key, value) {
+        if (!usePg()) {
+            if (!mem.memory.has(email)) mem.memory.set(email, new Map());
+            mem.memory.get(email).set(key, value);
+            return;
+        }
+        await pool.query(
+            `INSERT INTO user_memory (user_email, key, value) VALUES ($1, $2, $3)
+             ON CONFLICT (user_email, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+            [email, key, value]);
+    }
+
+    async function deleteMemory(email, key) {
+        if (!usePg()) {
+            const m = mem.memory.get(email);
+            if (m) m.delete(key);
+            return;
+        }
+        await pool.query("DELETE FROM user_memory WHERE user_email = $1 AND key = $2", [email, key]);
+    }
+
+    async function clearMemory(email) {
+        if (!usePg()) { mem.memory.delete(email); return; }
+        await pool.query("DELETE FROM user_memory WHERE user_email = $1", [email]);
+    }
+
+    // ---------- Notificaciones push y recordatorios ----------
+
+    async function savePushSub(email, sub) {
+        if (!usePg()) {
+            mem.push.set(sub.endpoint, { email, endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO push_subs (endpoint, user_email, p256dh, auth) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (endpoint) DO UPDATE
+             SET user_email = EXCLUDED.user_email, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`,
+            [sub.endpoint, email, sub.p256dh, sub.auth]);
+    }
+
+    async function deletePushSub(endpoint) {
+        if (!usePg()) { mem.push.delete(endpoint); return; }
+        await pool.query("DELETE FROM push_subs WHERE endpoint = $1", [endpoint]);
+    }
+
+    async function listPushSubs(email) {
+        if (!usePg()) return Array.from(mem.push.values()).filter(x => x.email === email);
+        const r = await pool.query(
+            "SELECT endpoint, p256dh, auth FROM push_subs WHERE user_email = $1", [email]);
+        return r.rows;
+    }
+
+    async function upsertReminder(email, r) {
+        if (!usePg()) {
+            if (!mem.reminders.has(email)) mem.reminders.set(email, new Map());
+            mem.reminders.get(email).set(r.id, { email, id: r.id, label: r.label, when: r.when, sent: false });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO reminders (user_email, id, label, due_at) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_email, id) DO UPDATE
+             SET label = EXCLUDED.label, due_at = EXCLUDED.due_at, sent = false`,
+            [email, r.id, r.label, r.when]);
+    }
+
+    async function deleteReminder(email, id) {
+        if (!usePg()) {
+            const m = mem.reminders.get(email);
+            if (m) m.delete(id);
+            return;
+        }
+        await pool.query("DELETE FROM reminders WHERE user_email = $1 AND id = $2", [email, id]);
+    }
+
+    async function clearReminders(email) {
+        if (!usePg()) { mem.reminders.delete(email); return; }
+        await pool.query("DELETE FROM reminders WHERE user_email = $1", [email]);
+    }
+
+    async function listReminders(email) {
+        if (!usePg()) {
+            const m = mem.reminders.get(email);
+            return m ? Array.from(m.values()).filter(x => !x.sent) : [];
+        }
+        const r = await pool.query(
+            "SELECT id, label, due_at FROM reminders WHERE user_email = $1 AND sent = false ORDER BY due_at",
+            [email]);
+        return r.rows.map(x => ({ id: x.id, label: x.label, when: Number(x.due_at) }));
+    }
+
+    // Recordatorios vencidos que todavía no se han enviado.
+    async function dueReminders(now) {
+        if (!usePg()) {
+            const out = [];
+            for (const m of mem.reminders.values()) {
+                for (const r of m.values()) if (!r.sent && r.when <= now) out.push({ ...r });
+            }
+            return out;
+        }
+        const r = await pool.query(
+            "SELECT user_email, id, label, due_at FROM reminders WHERE sent = false AND due_at <= $1 LIMIT 200",
+            [now]);
+        return r.rows.map(x => ({ email: x.user_email, id: x.id, label: x.label, when: Number(x.due_at) }));
+    }
+
+    async function markReminderSent(email, id) {
+        if (!usePg()) {
+            const m = mem.reminders.get(email);
+            if (m && m.has(id)) m.get(id).sent = true;
+            return;
+        }
+        await pool.query("UPDATE reminders SET sent = true WHERE user_email = $1 AND id = $2", [email, id]);
+    }
+
+    // ---------- Panel de administración ----------
+
+    async function adminOverview() {
+        const day = dayKey();
+        if (!usePg()) {
+            let messages = 0, searches = 0;
+            for (const [k, v] of mem.usage) {
+                const [email, d, kind] = k.split("|");
+                if (d !== day || email === "__global__") continue;
+                if (kind === "messages") messages += v;
+                if (kind === "searches") searches += v;
+            }
+            const activeSubs = Array.from(mem.subs.values())
+                .filter(s => subActive(s.status, s.currentPeriodEnd, s.provider)).length;
+            return {
+                users: mem.users.size, activeSubs, messagesToday: messages, searchesToday: searches,
+                payments: mem.payments.length
+            };
+        }
+        const [u, s, m, p] = await Promise.all([
+            pool.query("SELECT count(*)::int AS n FROM users"),
+            pool.query("SELECT status, current_period_end, provider FROM subscriptions"),
+            pool.query(
+                `SELECT kind, COALESCE(sum(count),0)::int AS n FROM usage
+                 WHERE day = $1 AND user_email <> '__global__' GROUP BY kind`, [day]),
+            pool.query("SELECT count(*)::int AS n FROM payments")
+        ]);
+        const byKind = {};
+        m.rows.forEach(x => { byKind[x.kind] = x.n; });
+        return {
+            users: u.rows[0].n,
+            activeSubs: s.rows.filter(x => subActive(x.status, x.current_period_end, x.provider)).length,
+            messagesToday: byKind.messages || 0,
+            searchesToday: byKind.searches || 0,
+            payments: p.rows[0].n
+        };
+    }
+
+    async function adminListUsers(limit = 100) {
+        const day = dayKey();
+        if (!usePg()) {
+            return Array.from(mem.users.values())
+                .sort((a, b) => (b.lastLogin || 0) - (a.lastLogin || 0))
+                .slice(0, limit)
+                .map(u => {
+                    const s = mem.subs.get(u.email);
+                    return {
+                        email: u.email, name: u.name || null,
+                        createdAt: u.createdAt || null, lastLogin: u.lastLogin || null,
+                        plan: s && subActive(s.status, s.currentPeriodEnd, s.provider) ? s.plan : "free",
+                        messagesToday: mem.usage.get(u.email + "|" + day + "|messages") || 0
+                    };
+                });
+        }
+        const r = await pool.query(
+            `SELECT u.email, u.name, u.created_at, u.last_login,
+                    s.plan, s.status, s.current_period_end, s.provider,
+                    COALESCE(g.count, 0) AS messages_today
+             FROM users u
+             LEFT JOIN subscriptions s ON s.user_email = u.email
+             LEFT JOIN usage g ON g.user_email = u.email AND g.day = $1 AND g.kind = 'messages'
+             ORDER BY u.last_login DESC LIMIT $2`, [day, limit]);
+        return r.rows.map(x => ({
+            email: x.email, name: x.name,
+            createdAt: new Date(x.created_at).getTime(),
+            lastLogin: new Date(x.last_login).getTime(),
+            plan: x.plan && subActive(x.status, x.current_period_end, x.provider) ? x.plan : "free",
+            messagesToday: Number(x.messages_today)
+        }));
+    }
+
+    async function adminListPayments(limit = 100) {
+        if (!usePg()) {
+            return mem.payments.slice(-limit).reverse().map(p => ({
+                email: p.email, plan: p.plan || null, amountCents: p.amountCents || null,
+                currency: p.currency || null, provider: p.provider || null,
+                event: p.event || null, createdAt: p.createdAt
+            }));
+        }
+        const r = await pool.query(
+            `SELECT user_email, plan, amount_cents, currency, provider, event, created_at
+             FROM payments ORDER BY created_at DESC LIMIT $1`, [limit]);
+        return r.rows.map(x => ({
+            email: x.user_email, plan: x.plan, amountCents: x.amount_cents, currency: x.currency,
+            provider: x.provider, event: x.event, createdAt: new Date(x.created_at).getTime()
+        }));
+    }
+
     // Borra la cuenta; los pagos y contadores de uso se conservan.
     async function deleteAccount(email) {
         await deleteAllChats(email);
+        await clearMemory(email);
+        await clearReminders(email);
         if (!usePg()) {
+            for (const [ep, sub] of mem.push) if (sub.email === email) mem.push.delete(ep);
             mem.users.delete(email);
             mem.subs.delete(email);
             return;
         }
+        await pool.query("DELETE FROM push_subs WHERE user_email = $1", [email]);
         await pool.query("DELETE FROM users WHERE email = $1", [email]);
         await pool.query("DELETE FROM subscriptions WHERE user_email = $1", [email]);
         await pool.query("DELETE FROM sessions WHERE lower(sess->'passport'->'user'->>'email') = $1", [email]);
@@ -521,6 +770,11 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         listPayments,
         getUsage,
         consumeUsage,
+        listMemory, setMemory, deleteMemory, clearMemory,
+        savePushSub, deletePushSub, listPushSubs,
+        upsertReminder, deleteReminder, clearReminders, listReminders,
+        dueReminders, markReminderSent,
+        adminOverview, adminListUsers, adminListPayments,
         MAX_MESSAGES_PER_CHAT
     };
 }
