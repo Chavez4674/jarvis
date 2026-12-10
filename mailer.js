@@ -3,9 +3,11 @@
 //
 // Elige el proveedor según las variables de entorno:
 //   1. RESEND_API_KEY  -> API de Resend (https://resend.com), sin dependencias.
-//   2. SMTP_HOST / SMTP_USER / SMTP_PASS -> cualquier SMTP, incluido Gmail
+//   2. BREVO_API_KEY   -> API de Brevo (https://brevo.com). Permite enviar
+//      desde tu Gmail sin tener dominio, y funciona en Render gratis.
+//   3. SMTP_HOST / SMTP_USER / SMTP_PASS -> cualquier SMTP, incluido Gmail
 //      con una "contraseña de aplicación" (usa el paquete nodemailer).
-//   3. Nada configurado -> fuera de producción el código se escribe en la
+//   4. Nada configurado -> fuera de producción el código se escribe en la
 //      consola (para probar); en producción no se puede enviar.
 // =====================================================
 
@@ -51,6 +53,7 @@ function createMailer(env) {
 
     let provider = "none";
     if (env.RESEND_API_KEY) provider = "resend";
+    else if (env.BREVO_API_KEY) provider = "brevo";
     else if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) provider = "smtp";
 
     let transport = null;
@@ -88,6 +91,32 @@ function createMailer(env) {
             if (!res.ok) {
                 const detail = await res.text().catch(() => "");
                 throw new Error("Resend " + res.status + " " + detail.slice(0, 200));
+            }
+            return;
+        }
+
+        if (provider === "brevo") {
+            const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from);
+            const sender = m ? { name: m[1] || "JARVIS", email: m[2] } : { name: "JARVIS", email: from.trim() };
+            const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+                method: "POST",
+                headers: {
+                    "api-key": env.BREVO_API_KEY,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({
+                    sender,
+                    to: [{ email: to }],
+                    subject: message.subject,
+                    htmlContent: message.html,
+                    textContent: message.text
+                }),
+                signal: AbortSignal.timeout(15000)
+            });
+            if (!res.ok) {
+                const detail = await res.text().catch(() => "");
+                throw new Error("Brevo " + res.status + " " + detail.slice(0, 200));
             }
             return;
         }
