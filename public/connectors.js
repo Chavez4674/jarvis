@@ -43,6 +43,53 @@ function ago(ms) {
     return "hace " + Math.floor(s / 86400) + " d";
 }
 
+// Íconos propios (dibujos sencillos) como imágenes data: (la política de
+// seguridad ya permite data: en img-src, y así no se usa innerHTML).
+const ICONS = {
+    github: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#e6edf3' d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.200 0 0 1-.3 3.300 1.200a11.500 11.500 0 0 1 6 0c2.300-1.500 3.300-1.200 3.300-1.200.7 1.700.2 2.900.1 3.200.8.800 1.200 1.900 1.200 3.200 0 4.600-2.800 5.600-5.500 5.900.4.400.8 1.100.8 2.200v3.300c0 .3.2.7.8.6A12 12 0 0 0 12 .3'/></svg>",
+    gmail: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='2' y='4.500' width='20' height='15' rx='2.500' fill='#fff'/><path d='M2.500 7l9.500 7 9.500-7' fill='none' stroke='#ea4335' stroke-width='2.200' stroke-linejoin='round'/><path d='M4.500 19V7.500M19.500 19V7.500' stroke='#ea4335' stroke-width='2.200' stroke-linecap='round'/></svg>",
+    gdrive: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='#0f9d58' d='M8.500 3L1.500 15 5 21 12 9z'/><path fill='#fbbc04' d='M8.500 3h7l7 12h-7z'/><path fill='#4285f4' d='M5 21l3.500-6h14L19 21z'/></svg>",
+    gcalendar: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='3' y='3.500' width='18' height='17.500' rx='3' fill='#fff'/><path fill='#4285f4' d='M3 7a3.500 3.500 0 0 1 3.500-3.500h11A3.500 3.500 0 0 1 21 7v1.500H3z'/><text x='12' y='18' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='9' fill='#4285f4'>31</text></svg>",
+    notion: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='3' y='3' width='18' height='18' rx='3' fill='#fff'/><rect x='3' y='3' width='18' height='18' rx='3' fill='none' stroke='#111' stroke-width='1.600'/><text x='12' y='17.200' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='13' fill='#111'>N</text></svg>",
+    slack: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='9.500' y='2' width='3.500' height='9' rx='1.750' fill='#36c5f0'/><rect x='13' y='9.500' width='9' height='3.500' rx='1.750' fill='#2eb67d'/><rect x='11' y='13' width='3.500' height='9' rx='1.750' fill='#ecb22e'/><rect x='2' y='11' width='9' height='3.500' rx='1.750' fill='#e01e5a'/></svg>"
+};
+
+// Conectores planeados. Aún no hacen nada: solo se muestran como "Próximamente".
+const SOON = [
+    { id: "gmail", name: "Gmail", description: "Lee y resume tus correos." },
+    { id: "gdrive", name: "Google Drive", description: "Busca y lee tus documentos." },
+    { id: "gcalendar", name: "Google Calendar", description: "Consulta tu agenda." },
+    { id: "notion", name: "Notion", description: "Consulta tus páginas y notas." },
+    { id: "slack", name: "Slack", description: "Resume tus canales y mensajes." }
+];
+
+function icon(id) {
+    const img = document.createElement("img");
+    img.className = "connIcon";
+    img.alt = "";
+    img.width = 28;
+    img.height = 28;
+    img.setAttribute("aria-hidden", "true");
+    if (ICONS[id]) img.src = "data:image/svg+xml;utf8," + encodeURIComponent(ICONS[id]);
+    return img;
+}
+
+function head(id, name, badge) {
+    const row = el("div", "connHead");
+    row.appendChild(icon(id));
+    row.appendChild(el("strong", null, name));
+    if (badge) row.appendChild(el("span", "connBadge", badge));
+    return row;
+}
+
+function soonCard(p) {
+    const card = el("div", "connCard connSoon");
+    card.setAttribute("aria-disabled", "true");
+    card.appendChild(head(p.id, p.name, "Próximamente"));
+    card.appendChild(el("p", null, p.description));
+    return card;
+}
+
 let openForm = null;      // proveedor con el formulario abierto
 let armedDelete = null;   // proveedor con "toca otra vez" activo
 
@@ -67,18 +114,24 @@ async function render() {
     if (!info.available) {
         box.appendChild(el("p", null,
             "Los conectores no están activados en este servidor todavía."));
-        return;
+    } else {
+
+        box.appendChild(el("p", null,
+            "JARVIS puede consultar tus servicios, solo para leer y solo cuando tú se lo pidas. " +
+            "Puedes pausar o desconectar cuando quieras."));
+
+        info.providers.forEach(function (p) {
+            box.appendChild(providerCard(p));
+        });
     }
 
-    box.appendChild(el("p", null,
-        "JARVIS puede consultar tus servicios, solo para leer y solo cuando tú se lo pidas. " +
-        "Puedes pausar o desconectar cuando quieras."));
+    box.appendChild(el("p", "connSoonTitle", "Próximamente"));
 
-    info.providers.forEach(function (p) {
-        box.appendChild(providerCard(p));
+    SOON.forEach(function (p) {
+        box.appendChild(soonCard(p));
     });
 
-    if (info.activity && info.activity.length) {
+    if (info.available && info.activity && info.activity.length) {
         box.appendChild(activityList(info.activity));
     }
 }
@@ -87,7 +140,7 @@ function providerCard(p) {
 
     const card = el("div", "connCard");
 
-    card.appendChild(el("strong", null, p.name));
+    card.appendChild(head(p.id, p.name, p.connected ? (p.enabled ? "Activo" : "En pausa") : ""));
 
     card.appendChild(el("p", null,
         p.connected
