@@ -2958,6 +2958,108 @@ async function askAI(text){
     let inCode = false;       // dentro de un bloque ``` (no se lee)
     let usedModel = "";       // modelo que contestó
     let sources = [];         // fuentes de la búsqueda web (si hubo)
+    let think = null;         // desplegable "Pensando..." (si el modelo razona)
+    let shown = 0;            // caracteres ya dibujados (escritura suave)
+    let revealFrame = 0;
+
+
+    // Escritura suave: el texto aparece a ritmo constante en lugar de a
+    // saltos; si se acumula mucho, acelera para no quedarse atrás.
+    function revealStep(){
+
+        revealFrame = 0;
+
+        if(!body || !body.isConnected)
+            return;
+
+        const pending = full.length - shown;
+
+        if(pending > 0){
+
+            shown += Math.max(2, Math.ceil(pending / 10));
+
+            if(shown > full.length)
+                shown = full.length;
+
+            renderMessageBody(body,full.slice(0,shown));
+
+            hook("streamCaret",body,true);
+
+            scrollMessages();
+
+        }
+
+        if(shown < full.length)
+            revealFrame = requestAnimationFrame(revealStep);
+
+    }
+
+    // Dibuja de golpe lo que falte (al terminar, detener o fallar).
+    function flushReveal(){
+
+        if(revealFrame)
+            cancelAnimationFrame(revealFrame);
+
+        revealFrame = 0;
+
+        if(body && shown < full.length){
+
+            shown = full.length;
+
+            renderMessageBody(body,full);
+
+        }
+
+        hook("streamCaret",body,false);
+
+        if(think)
+            think.finish();
+
+    }
+
+
+    // Crea la burbuja de JARVIS (con el razonamiento, la respuesta o ambos).
+    function ensureBody(){
+
+        if(body)
+            return;
+
+        stopThinking();
+
+        body =
+            addMessage("jarvis","");
+
+        if(usedModel){
+
+            body.parentNode
+                .querySelector(".who")
+                .title = usedModel;
+
+            body.parentNode
+                .querySelector(".time")
+                .textContent += " · "+usedModel;
+
+        }
+
+    }
+
+
+    function onThink(piece){
+
+        ensureBody();
+
+        if(!think)
+            think = hook("thinkBox",body) || null;
+
+        if(think)
+            think.add(piece);
+
+        setState(
+            "PENSANDO",
+            "JARVIS está razonando..."
+        );
+
+    }
 
 
     function flushSpeech(final){
@@ -3006,24 +3108,12 @@ async function askAI(text){
 
     function onDelta(piece){
 
-        if(!body){
+        if(!full){
 
-            stopThinking();
+            ensureBody();
 
-            body =
-                addMessage("jarvis","");
-
-            if(usedModel){
-
-                body.parentNode
-                    .querySelector(".who")
-                    .title = usedModel;
-
-                body.parentNode
-                    .querySelector(".time")
-                    .textContent += " · "+usedModel;
-
-            }
+            if(think)
+                think.finish();
 
             setState(
                 "HABLANDO",
@@ -3040,9 +3130,8 @@ async function askAI(text){
 
         full += piece;
 
-        renderMessageBody(body,full);
-
-        scrollMessages();
+        if(!revealFrame)
+            revealFrame = requestAnimationFrame(revealStep);
 
         // Lo que está dentro de ``` no se lee en voz alta.
         piece.split("```").forEach(function(part,index){
@@ -3114,7 +3203,9 @@ async function askAI(text){
                         inputMode:inputVia,
                         image:att.image || undefined,
                         document:att.document || undefined,
-                        webSearch:webSearch || undefined
+                        webSearch:webSearch || undefined,
+                        projectId:hook("projectId") || undefined,
+                        showThinking:hook("showThinking") === true || undefined
                     }),
 
                     signal:controller.signal
@@ -3300,6 +3391,10 @@ async function askAI(text){
 
                     onDelta(payload.t);
 
+                }else if(typeof payload.r === "string"){
+
+                    onThink(payload.r);
+
                 }else if(payload.error){
 
                     streamError = payload.error;
@@ -3317,9 +3412,14 @@ async function askAI(text){
         if(!isCurrent())
             return;
 
-        if(!body){
+        flushReveal();
 
-            // No llegó ningún texto.
+        if(!full){
+
+            // No llegó ningún texto (quizá solo razonamiento).
+            if(body)
+                body.parentNode.remove();
+
             stopThinking();
 
             answer(
@@ -3352,6 +3452,8 @@ async function askAI(text){
 
         // El usuario pulsó "Detener": conservamos lo que ya llegó.
         if(controller.userStopped){
+
+            flushReveal();
 
             stopThinking();
 
@@ -3391,6 +3493,8 @@ async function askAI(text){
         );
 
         stopThinking();
+
+        flushReveal();
 
         if(body){
 

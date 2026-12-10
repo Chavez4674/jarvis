@@ -17,6 +17,7 @@ const { createBilling } = require("./billing");
 const { requiredPlanForModel, canUseModel } = require("./plans");
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
+const { createProjects } = require("./projects-api");
 const {
     createModelCatalog,
     modelParams,
@@ -116,7 +117,7 @@ const jsonSmall = express.json({ limit: "120kb" });
 // Rutas que reciben cuerpos más grandes (imagen, chats, PDF). Su parser
 // se aplica DENTRO de la ruta, después de comprobar la sesión.
 const jsonChat = express.json({ limit: "2mb" });
-const jsonChatSave = express.json({ limit: "600kb" });
+const jsonChatSave = express.json({ limit: "1mb" });   // incluye versiones de mensajes editados
 const jsonUpload = express.json({ limit: "8mb" });
 
 app.use((req, res, next) => {
@@ -124,7 +125,8 @@ app.use((req, res, next) => {
         req.path === "/api/chat" ||
         req.path === "/api/extract" ||
         req.path === "/api/billing/webhook" ||
-        req.path.startsWith("/api/chats")
+        req.path.startsWith("/api/chats") ||
+        req.path.startsWith("/api/projects")
     ) {
         return next();
     }
@@ -976,6 +978,9 @@ billing.registerRoutes(app, { ensureAuth, express, adminOnly });
 const extras = createExtras({ storage, env: process.env });
 extras.registerRoutes(app, { ensureAuth, express, adminOnly });
 
+const projects = createProjects({ storage, env: process.env });
+projects.registerRoutes(app, { ensureAuth, express });
+
 setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of rateLimitMap) {
@@ -1309,7 +1314,10 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     extras.learn(userEmail, conversation[conversation.length - 1].content);
     const memoryText = await extras.memoryPrompt(userEmail);
 
-    const systemPrompt = basePrompt + memoryText + buildContextBlocks({
+    // Proyecto (opcional): sus instrucciones y archivos van en todos sus chats.
+    const projectText = await projects.promptFor(userEmail, body.projectId);
+
+    const systemPrompt = basePrompt + memoryText + projectText + buildContextBlocks({
         sources,
         webNote,
         doc: attachments.doc,
@@ -1455,9 +1463,13 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             }
         }
 
+        // Razonamiento visible (desplegable "Pensando..."): solo si la app lo pide.
+        const showThinking = body.showThinking === true;
+        const emitThinking = piece => { if (piece) sse(res, { r: piece }); };
+
         for (let round = 0; ; round++) {
 
-            const filter = createThinkFilter();
+            const filter = createThinkFilter(showThinking ? emitThinking : null);
             const calls = [];
             let content = "";
             let cutByLength = false;
@@ -1478,6 +1490,11 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                     if (part.function?.name) call.function.name = part.function.name;
                     call.function.arguments += part.function?.arguments || "";
                 }
+
+                // Groq (gpt-oss) manda el razonamiento en "reasoning";
+                // otros proveedores, en "reasoning_content".
+                const reasoning = delta.reasoning || delta.reasoning_content;
+                if (showThinking && typeof reasoning === "string") emitThinking(reasoning);
 
                 content += delta.content || "";
                 emit(filter.push(delta.content || ""));
@@ -1754,6 +1771,104 @@ app.delete("/api/account", ensureAuth, async (req, res) => {
 
 const CHAT_ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 
+// Versiones de mensajes editados (flechas ‹ 1/2 › de la app):
+// { "<índice>": { active, list: [ { messages, versions }, ... ] } }
+// Se valida y se limita el tamaño; si algo no cuadra se descarta.
+const MAX_VERSIONS_CHARS = 300000;
+
+function cleanMessages(list) {
+    if (!Array.isArray(list)) return null;
+    const out = [];
+    for (const m of list.slice(0, 200)) {
+        if (!m || typeof m.content !== "string" || (m.role !== "user" && m.role !== "assistant")) return null;
+        out.push({ role: m.role, content: m.content.slice(0, 20000) });
+    }
+    return out;
+}
+
+function cleanVersions(value, depth = 0) {
+
+    if (!value || typeof value !== "object" || Array.isArray(value) || depth > 3) return null;
+
+    const out = {};
+
+    for (const key of Object.keys(value).slice(0, 50)) {
+
+        const entry = value[key];
+
+        if (!/^\d{1,3}$/.test(key) || !entry || !Array.isArray(entry.list)) continue;
+
+        const list = [];
+        for (const v of entry.list.slice(0, 10)) {
+            const messages = cleanMessages(v && v.messages);
+            if (!messages) continue;
+            list.push({ messages, versions: cleanVersions(v.versions, depth + 1) });
+        }
+        if (list.length < 2) continue;
+
+        const active = Number.isInteger(entry.active) && entry.active >= 0 && entry.active < list.length
+            ? entry.active : list.length - 1;
+        out[key] = { active, list };
+    }
+
+    if (!Object.keys(out).length) return null;
+    if (depth === 0 && JSON.stringify(out).length > MAX_VERSIONS_CHARS) return null;
+    return out;
+}
+
+
+// =====================================================
+// TÍTULOS AUTOMÁTICOS: la IA resume el chat en pocas palabras
+// =====================================================
+
+app.post("/api/title", ensureAuth, async (req, res) => {
+
+    if (!AI_API_KEY) return res.status(500).json({ ok: false });
+
+    // No cuenta para el límite diario, pero sí tiene su propio tope por minuto.
+    if (isRateLimited("title:" + req.user.email, 6)) {
+        return res.status(429).json({ ok: false });
+    }
+
+    const body = req.body || {};
+    const userText = typeof body.user === "string" ? body.user.slice(0, 600) : "";
+    const reply = typeof body.reply === "string" ? body.reply.slice(0, 600) : "";
+
+    if (!userText.trim()) return res.status(400).json({ ok: false });
+
+    try {
+        const model = process.env.AI_TITLE_MODEL || await modelForUser(req.user, "");
+        const extra = modelParams(model, "jarvis", process.env, { maxTokens: 400 });
+        const response = await createCompletion(client, {
+            model,
+            stream: false,
+            messages: [
+                {
+                    role: "system",
+                    content: "Escribe un título corto (de 2 a 6 palabras) en el idioma del usuario " +
+                        "para esta conversación. Solo el título: sin comillas, sin punto final, sin emojis."
+                },
+                { role: "user", content: "Usuario: " + userText + "\n\nAsistente: " + reply }
+            ]
+        }, extra, { signal: AbortSignal.timeout(15000) });
+
+        const title = stripThinking(response.choices?.[0]?.message?.content || "")
+            .replace(/["“”«»*#]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .replace(/[.。]+$/, "")
+            .slice(0, 60);
+
+        if (!title) return res.status(502).json({ ok: false });
+
+        res.json({ ok: true, title });
+
+    } catch (error) {
+        console.error("Título:", error.message || error);
+        res.status(502).json({ ok: false });
+    }
+});
+
 function chatOwner(req) {
     return String(req.user.email || "").toLowerCase();
 }
@@ -1828,7 +1943,17 @@ app.put("/api/chats/:id", ensureAuth, jsonChatSave, async (req, res) => {
         .trim()
         .slice(0, 80) || "Conversación";
 
-    await storage.saveChat(chatOwner(req), { id: req.params.id, title, messages });
+    const projectId = typeof body.projectId === "string" && CHAT_ID_RE.test(body.projectId)
+        ? body.projectId
+        : null;
+
+    await storage.saveChat(chatOwner(req), {
+        id: req.params.id,
+        title,
+        messages,
+        projectId,
+        versions: cleanVersions(body.versions)
+    });
 
     res.json({ ok: true });
 

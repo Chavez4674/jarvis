@@ -101,11 +101,14 @@ async function createCompletion(client, base, extra, options) {
 }
 
 // Algunos modelos escriben su razonamiento entre <think>...</think>
-// al inicio. Se oculta, aunque las etiquetas lleguen partidas.
-function createThinkFilter() {
+// al inicio. Se separa de la respuesta, aunque las etiquetas lleguen
+// partidas. Si se pasa onThink, recibe el razonamiento a trozos (para
+// mostrarlo en el desplegable "Pensando..." de la app).
+function createThinkFilter(onThink) {
 
     let state = "start";   // start | thinking | answer
     let buf = "";
+    const think = piece => { if (piece && onThink) onThink(piece); };
 
     return {
         push(piece) {
@@ -124,12 +127,22 @@ function createThinkFilter() {
                     return out;
                 }
                 state = "thinking";
+                buf = head.slice(7);
             }
 
             const end = buf.indexOf("</think>");
 
-            if (end === -1) return "";
+            if (end === -1) {
+                // Se guarda la cola por si llega "</thi" partido.
+                const keep = 7;
+                if (buf.length > keep) {
+                    think(buf.slice(0, -keep));
+                    buf = buf.slice(-keep);
+                }
+                return "";
+            }
 
+            think(buf.slice(0, end));
             state = "answer";
             const out = buf.slice(end + 8).trimStart();
             buf = "";
@@ -138,7 +151,9 @@ function createThinkFilter() {
 
         // Lo que quedó retenido al terminar el stream.
         flush() {
-            const out = state === "start" ? buf : "";
+            let out = "";
+            if (state === "start") out = buf;
+            else if (state === "thinking") think(buf);
             buf = "";
             return out;
         }

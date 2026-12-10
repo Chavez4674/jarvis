@@ -9,6 +9,7 @@
 
 const MAX_CHATS_PER_USER = 50;
 const MAX_MESSAGES_PER_CHAT = 200;
+const MAX_PROJECTS_PER_USER = 20;
 
 function wantsSsl(url) {
     const forced = (process.env.DATABASE_SSL || "").toLowerCase();
@@ -42,7 +43,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         usage: new Map(),     // "email|día|tipo" -> contador
         memory: new Map(),    // email -> Map(clave -> valor)
         push: new Map(),      // endpoint -> suscripción push
-        reminders: new Map()  // email -> Map(id -> recordatorio)
+        reminders: new Map(), // email -> Map(id -> recordatorio)
+        projects: new Map()   // email -> Map(id -> proyecto)
     };
 
     const memorySessions = new session.MemoryStore();
@@ -172,6 +174,21 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     PRIMARY KEY (user_email, id)
                 );
                 CREATE INDEX IF NOT EXISTS reminders_due_idx ON reminders (due_at) WHERE sent = false;
+
+                -- Proyectos: carpetas de chats con instrucciones y archivos propios.
+                CREATE TABLE IF NOT EXISTS projects (
+                    id           TEXT NOT NULL,
+                    user_email   TEXT NOT NULL,
+                    name         TEXT NOT NULL,
+                    instructions TEXT NOT NULL DEFAULT '',
+                    files        JSONB NOT NULL DEFAULT '[]',
+                    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_email, id)
+                );
+
+                -- Chats: proyecto al que pertenecen y versiones de mensajes editados.
+                ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_id TEXT;
+                ALTER TABLE chats ADD COLUMN IF NOT EXISTS versions JSONB;
             `);
 
             state.ok = true;
@@ -274,12 +291,13 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     id: c.id,
                     title: c.title,
                     updatedAt: c.updatedAt,
-                    count: c.messages.length
+                    count: c.messages.length,
+                    projectId: c.projectId || null
                 }));
         }
 
         const r = await pool.query(
-            `SELECT id, title, updated_at, jsonb_array_length(messages) AS count
+            `SELECT id, title, updated_at, project_id, jsonb_array_length(messages) AS count
              FROM chats WHERE user_email = $1
              ORDER BY updated_at DESC LIMIT $2`,
             [email, MAX_CHATS_PER_USER]
@@ -289,7 +307,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
             id: row.id,
             title: row.title,
             updatedAt: new Date(row.updated_at).getTime(),
-            count: Number(row.count)
+            count: Number(row.count),
+            projectId: row.project_id || null
         }));
     }
 
@@ -298,11 +317,14 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         if (!usePg()) {
             const map = mem.chats.get(email);
             const c = map && map.get(id);
-            return c ? { id: c.id, title: c.title, updatedAt: c.updatedAt, messages: c.messages } : null;
+            return c ? {
+                id: c.id, title: c.title, updatedAt: c.updatedAt, messages: c.messages,
+                versions: c.versions || null, projectId: c.projectId || null
+            } : null;
         }
 
         const r = await pool.query(
-            "SELECT id, title, messages, updated_at FROM chats WHERE user_email = $1 AND id = $2",
+            "SELECT id, title, messages, versions, project_id, updated_at FROM chats WHERE user_email = $1 AND id = $2",
             [email, id]
         );
 
@@ -312,7 +334,9 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 id: row.id,
                 title: row.title,
                 updatedAt: new Date(row.updated_at).getTime(),
-                messages: row.messages
+                messages: row.messages,
+                versions: row.versions || null,
+                projectId: row.project_id || null
             }
             : null;
     }
@@ -330,6 +354,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 id: chat.id,
                 title: chat.title,
                 messages,
+                versions: chat.versions || null,
+                projectId: chat.projectId || null,
                 updatedAt: Date.now()
             });
 
@@ -342,11 +368,14 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         }
 
         await pool.query(
-            `INSERT INTO chats (id, user_email, title, messages, updated_at)
-             VALUES ($1, $2, $3, $4, now())
+            `INSERT INTO chats (id, user_email, title, messages, versions, project_id, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, now())
              ON CONFLICT (user_email, id)
-             DO UPDATE SET title = EXCLUDED.title, messages = EXCLUDED.messages, updated_at = now()`,
-            [chat.id, email, chat.title, JSON.stringify(messages)]
+             DO UPDATE SET title = EXCLUDED.title, messages = EXCLUDED.messages,
+                           versions = EXCLUDED.versions, project_id = EXCLUDED.project_id,
+                           updated_at = now()`,
+            [chat.id, email, chat.title, JSON.stringify(messages),
+             chat.versions ? JSON.stringify(chat.versions) : null, chat.projectId || null]
         );
 
         // Mantiene solo los chats más recientes de cada usuario.
@@ -371,6 +400,97 @@ function createStorage({ databaseUrl, session, poolFactory }) {
     async function deleteAllChats(email) {
         if (!usePg()) { mem.chats.delete(email); return; }
         await pool.query("DELETE FROM chats WHERE user_email = $1", [email]);
+    }
+
+    // ---------- Proyectos ----------
+
+    function projectSummary(p) {
+        return {
+            id: p.id,
+            name: p.name,
+            instructions: p.instructions,
+            files: (p.files || []).map(f => ({ name: f.name, chars: String(f.text || "").length })),
+            updatedAt: p.updatedAt
+        };
+    }
+
+    async function listProjects(email) {
+        if (!usePg()) {
+            const map = mem.projects.get(email);
+            if (!map) return [];
+            return [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt).map(projectSummary);
+        }
+        const r = await pool.query(
+            `SELECT id, name, instructions, files, updated_at FROM projects
+             WHERE user_email = $1 ORDER BY updated_at DESC LIMIT $2`,
+            [email, MAX_PROJECTS_PER_USER]
+        );
+        return r.rows.map(row => projectSummary({
+            id: row.id, name: row.name, instructions: row.instructions,
+            files: row.files, updatedAt: new Date(row.updated_at).getTime()
+        }));
+    }
+
+    // Proyecto completo (con el texto de los archivos).
+    async function getProject(email, id) {
+        if (!usePg()) {
+            const map = mem.projects.get(email);
+            const p = map && map.get(id);
+            return p ? { ...p, files: p.files.slice() } : null;
+        }
+        const r = await pool.query(
+            "SELECT id, name, instructions, files, updated_at FROM projects WHERE user_email = $1 AND id = $2",
+            [email, id]
+        );
+        const row = r.rows[0];
+        return row ? {
+            id: row.id, name: row.name, instructions: row.instructions,
+            files: row.files || [], updatedAt: new Date(row.updated_at).getTime()
+        } : null;
+    }
+
+    // Devuelve false si el usuario ya llegó al máximo de proyectos.
+    async function saveProject(email, p) {
+        if (!usePg()) {
+            let map = mem.projects.get(email);
+            if (!map) { map = new Map(); mem.projects.set(email, map); }
+            if (!map.has(p.id) && map.size >= MAX_PROJECTS_PER_USER) return false;
+            map.set(p.id, { id: p.id, name: p.name, instructions: p.instructions, files: p.files, updatedAt: Date.now() });
+            return true;
+        }
+        const exists = await pool.query(
+            "SELECT 1 FROM projects WHERE user_email = $1 AND id = $2", [email, p.id]);
+        if (!exists.rows.length) {
+            const n = await pool.query("SELECT count(*)::int AS n FROM projects WHERE user_email = $1", [email]);
+            if (n.rows[0].n >= MAX_PROJECTS_PER_USER) return false;
+        }
+        await pool.query(
+            `INSERT INTO projects (id, user_email, name, instructions, files, updated_at)
+             VALUES ($1, $2, $3, $4, $5, now())
+             ON CONFLICT (user_email, id)
+             DO UPDATE SET name = EXCLUDED.name, instructions = EXCLUDED.instructions,
+                           files = EXCLUDED.files, updated_at = now()`,
+            [p.id, email, p.name, p.instructions, JSON.stringify(p.files)]
+        );
+        return true;
+    }
+
+    // Borra el proyecto; sus chats se conservan, pero quedan sin proyecto.
+    async function deleteProject(email, id) {
+        if (!usePg()) {
+            const map = mem.projects.get(email);
+            if (map) map.delete(id);
+            const chats = mem.chats.get(email);
+            if (chats) for (const c of chats.values()) if (c.projectId === id) c.projectId = null;
+            return;
+        }
+        await pool.query("DELETE FROM projects WHERE user_email = $1 AND id = $2", [email, id]);
+        await pool.query("UPDATE chats SET project_id = NULL WHERE user_email = $1 AND project_id = $2", [email, id]);
+    }
+
+    async function deleteAllProjects(email) {
+        if (!usePg()) { mem.projects.delete(email); return; }
+        await pool.query("DELETE FROM projects WHERE user_email = $1", [email]);
     }
 
     // ---------- Usuarios ----------
@@ -735,6 +855,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
     // Borra la cuenta; los pagos y contadores de uso se conservan.
     async function deleteAccount(email) {
         await deleteAllChats(email);
+        await deleteAllProjects(email);
         await clearMemory(email);
         await clearReminders(email);
         if (!usePg()) {
@@ -763,6 +884,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         saveChat,
         deleteChat,
         deleteAllChats,
+        listProjects, getProject, saveProject, deleteProject,
         upsertUser,
         getSubscription,
         setSubscription,

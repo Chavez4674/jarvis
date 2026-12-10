@@ -54,7 +54,14 @@ JX.chats = {
     remove: id => store.remove(id),
     open: id => openChat(id),
     getCurrentId: () => currentChatId,
-    clearCurrentId: () => { currentChatId = null; }
+    clearCurrentId: () => { currentChatId = null; },
+    // Para editar mensajes y cambiar de versión (claude2.js).
+    editAt: (index,text) => editAt(index,text),
+    switchVersion: (index,dir) => switchVersion(index,dir),
+    versionInfo: index => versionInfo(index),
+    logAt: index => chatLog[index],
+    getProjectId: () => chatProjectId,
+    setProjectId: id => { chatProjectId = id || null; if(chatLog.length) schedulePersist(); }
 };
 
 
@@ -83,6 +90,10 @@ fetch("/api/status",{ cache:"no-store" })
 let chatLog = [];          // conversación completa (se guarda)
 let currentChatId = null;
 let saveTimer = null;
+let chatVersions = {};     // versiones de mensajes editados (ver editAt)
+let chatTitle = null;      // título puesto por la IA
+let chatProjectId = null;  // proyecto al que pertenece el chat
+let pendingUserEl = null;  // burbuja del último mensaje enviado
 
 const LOCAL_KEY = "jarvis_chats";
 
@@ -169,7 +180,8 @@ const store = {
                 id:c.id,
                 title:c.title,
                 updatedAt:c.updatedAt,
-                count:c.messages.length
+                count:c.messages.length,
+                projectId:c.projectId || null
             }));
 
     },
@@ -191,7 +203,9 @@ const store = {
 
     },
 
-    async save(id,title,messages){
+    async save(id,title,messages,extra){
+
+        extra = extra || {};
 
         if(currentUser){
 
@@ -200,7 +214,12 @@ const store = {
                 {
                     method:"PUT",
                     headers:JSON_HEADERS,
-                    body:JSON.stringify({ title, messages })
+                    body:JSON.stringify({
+                        title,
+                        messages,
+                        versions:extra.versions || undefined,
+                        projectId:extra.projectId || undefined
+                    })
                 }
             );
 
@@ -210,11 +229,15 @@ const store = {
 
         const list = localLoad().filter(c => c.id !== id);
 
+        // En el dispositivo se guardan los últimos 60 mensajes; si se
+        // recorta, las versiones ya no cuadran y se descartan.
         list.unshift({
             id,
             title,
             updatedAt:Date.now(),
-            messages:messages.slice(-60)
+            messages:messages.slice(-60),
+            versions:messages.length <= 60 ? extra.versions || null : null,
+            projectId:extra.projectId || null
         });
 
         localSave(list);
@@ -267,7 +290,7 @@ async function persistNow(){
 
     const first = chatLog.find(m => m.role === "user");
 
-    const title =
+    const title = chatTitle ||
         (first ? first.content : "Conversación")
         .replace(/\s+/g," ")
         .trim()
@@ -275,7 +298,10 @@ async function persistNow(){
 
     try{
 
-        await store.save(currentChatId,title,chatLog);
+        await store.save(currentChatId,title,chatLog,{
+            versions:Object.keys(chatVersions).length ? chatVersions : null,
+            projectId:chatProjectId
+        });
 
     }catch(e){
 
@@ -314,10 +340,36 @@ JX.onExchange = function(userText,assistantText){
         { role:"assistant", content:assistantText }
     );
 
-    if(chatLog.length > 200)
-        chatLog = chatLog.slice(-200);
+    if(chatLog.length > 200){
+
+        const cut = chatLog.length - 200;
+
+        chatLog = chatLog.slice(cut);
+
+        // Las versiones van por posición: se corren o se descartan.
+        const moved = {};
+
+        Object.keys(chatVersions).forEach(function(k){
+            if(+k - cut >= 0) moved[+k - cut] = chatVersions[k];
+        });
+
+        chatVersions = moved;
+
+    }
+
+    // La burbuja del usuario queda marcada con su posición en el chat
+    // (para el botón Editar y las flechas de versiones).
+    if(pendingUserEl && pendingUserEl.isConnected){
+
+        tagUser(pendingUserEl.closest(".message"),chatLog.length - 2);
+
+    }
+
+    pendingUserEl = null;
 
     schedulePersist();
+
+    autoTitle(userText,assistantText);
 
 };
 
@@ -328,11 +380,269 @@ JX.resetChat = function(){
 
     chatLog = [];
 
+    chatVersions = {};
+
+    chatTitle = null;
+
+    chatProjectId = (JX.projects && JX.projects.activeId()) || null;
+
     currentChatId = null;
 
     clearAttachment();
 
 };
+
+
+/* =========================
+   TÍTULO AUTOMÁTICO (IA)
+========================= */
+
+function autoTitle(userText,assistantText){
+
+    if(!currentUser || chatTitle || chatLog.length !== 2)
+        return;
+
+    const chatId = currentChatId;
+
+    fetch("/api/title",{
+        method:"POST",
+        headers:JSON_HEADERS,
+        body:JSON.stringify({ user:userText, reply:assistantText })
+    })
+        .then(r => r.ok ? r.json() : null)
+        .then(function(data){
+
+            if(!data || !data.title)
+                return;
+
+            // Si el usuario ya cambió de chat, no se toca.
+            if(chatId && chatId !== currentChatId)
+                return;
+
+            chatTitle = data.title;
+
+            schedulePersist();
+
+            setTimeout(function(){
+                if(window.JXSidebar) JXSidebar.refresh();
+            },900);
+
+        })
+        .catch(() => {});
+
+}
+
+
+/* =========================
+   EDITAR MENSAJES Y VERSIONES
+   Cada mensaje editado guarda las ramas anteriores:
+   chatVersions[i] = { active, list:[ { messages, versions }, ... ] }
+   donde i es la posición del mensaje del usuario en chatLog.
+========================= */
+
+const MAX_VERSIONS = 10;
+
+function tagUser(messageEl,index){
+
+    if(!messageEl)
+        return;
+
+    messageEl.dataset.log = String(index);
+
+    hook("userTagged",messageEl,index);
+
+}
+
+function versionInfo(index){
+
+    const entry = chatVersions[index];
+
+    return entry
+        ? { active:entry.active, total:entry.list.length }
+        : { active:0, total:1 };
+
+}
+
+// Rama actual desde la posición i (con sus propias versiones internas).
+function snapshotTail(i){
+
+    const nested = {};
+
+    Object.keys(chatVersions).forEach(function(k){
+        if(+k > i) nested[k] = chatVersions[k];
+    });
+
+    return {
+        messages:chatLog.slice(i),
+        versions:Object.keys(nested).length ? nested : null
+    };
+
+}
+
+function dropVersionsAfter(i){
+
+    Object.keys(chatVersions).forEach(function(k){
+        if(+k > i) delete chatVersions[k];
+    });
+
+}
+
+function rebuildHistory(){
+
+    let recent = chatLog.slice(-MAX_CLIENT_HISTORY);
+
+    while(recent.length && recent[0].role !== "user")
+        recent = recent.slice(1);
+
+    chatHistory = recent;
+
+}
+
+// Vuelve a dibujar el chat completo desde chatLog.
+function renderLog(){
+
+    JX.restoring = true;
+
+    try{
+        paintLog();
+    }finally{
+        JX.restoring = false;
+    }
+
+}
+
+function paintLog(){
+
+    document.querySelectorAll(".message").forEach(m => m.remove());
+
+    let lastUser = "";
+
+    chatLog.forEach(function(m,index){
+
+        const body = addMessage(
+            m.role === "user" ? "user" : "jarvis",
+            m.content
+        );
+
+        if(m.role === "user"){
+
+            lastUser = m.content;
+
+            tagUser(body.parentNode,index);
+
+        }else{
+
+            JX.decorate(body,m.content,[],lastUser);
+
+        }
+
+    });
+
+    scrollMessages();
+
+}
+
+JX.renderLog = renderLog;
+
+function editAt(index,text){
+
+    text = String(text || "").trim();
+
+    if(!text || document.body.classList.contains("busy"))
+        return false;
+
+    if(!chatLog[index] || chatLog[index].role !== "user")
+        return false;
+
+    let entry = chatVersions[index];
+
+    if(entry){
+
+        entry.list[entry.active] = snapshotTail(index);
+
+    }else{
+
+        entry = chatVersions[index] = { active:0, list:[snapshotTail(index)] };
+
+    }
+
+    dropVersionsAfter(index);
+
+    chatLog = chatLog.slice(0,index);
+
+    // La nueva rama se llena cuando llegue la respuesta (onExchange).
+    entry.list.push({ messages:[], versions:null });
+
+    if(entry.list.length > MAX_VERSIONS)
+        entry.list.shift();
+
+    entry.active = entry.list.length - 1;
+
+    rebuildHistory();
+
+    renderLog();
+
+    // Se envía como un mensaje nuevo, siempre a la IA.
+    inputVia = "text";
+
+    const body = addMessage("user",text);
+
+    pendingUserEl = body;
+
+    askAI(text);
+
+    return true;
+
+}
+
+function switchVersion(index,dir){
+
+    const entry = chatVersions[index];
+
+    if(!entry || document.body.classList.contains("busy"))
+        return;
+
+    const next = entry.active + dir;
+
+    if(next < 0 || next >= entry.list.length)
+        return;
+
+    const current = snapshotTail(index);
+
+    dropVersionsAfter(index);
+
+    const target = entry.list[next];
+
+    // Una rama vacía (la respuesta falló) no se guarda como versión.
+    if(current.messages.length){
+
+        entry.list[entry.active] = current;
+        entry.active = next;
+
+    }else{
+
+        entry.list.splice(entry.active,1);
+        entry.active = entry.list.indexOf(target);
+
+    }
+
+    chatLog = chatLog.slice(0,index).concat(target.messages);
+
+    Object.assign(chatVersions,target.versions || {});
+
+    // La rama activa vive en chatLog; aquí queda vacía para no duplicarla.
+    entry.list[entry.active] = { messages:[], versions:null };
+
+    if(entry.list.length < 2)
+        delete chatVersions[index];
+
+    rebuildHistory();
+
+    renderLog();
+
+    schedulePersist();
+
+}
 
 
 function formatDate(ms){
@@ -531,21 +841,19 @@ async function openChat(id){
 
     chatLog = chat.messages.slice();
 
-    let recent = chatLog.slice(-MAX_CLIENT_HISTORY);
+    chatVersions =
+        chat.versions && typeof chat.versions === "object" ? chat.versions : {};
 
-    while(recent.length && recent[0].role !== "user")
-        recent = recent.slice(1);
+    chatTitle = null;
 
-    chatHistory = recent;
+    chatProjectId = chat.projectId || null;
 
-    chat.messages.forEach(function(m){
+    if(JX.projects)
+        JX.projects.setActive(chatProjectId,{ keepChat:true });
 
-        addMessage(
-            m.role === "user" ? "user" : "jarvis",
-            m.content
-        );
+    rebuildHistory();
 
-    });
+    renderLog();
 
     showView("home");
 
@@ -598,6 +906,21 @@ function regenerate(){
     if(!last || !last.classList.contains("jarvis") || !lastUserText)
         return;
 
+    regenImage = lastSentImage;
+
+    // Si la última respuesta está guardada, regenerar crea otra versión
+    // (flechas ‹ 1/2 ›) en lugar de borrar la anterior.
+    const index = chatLog.length - 2;
+
+    if(
+        last.previousElementSibling &&
+        last.previousElementSibling.dataset.log === String(index) &&
+        chatLog[index] && chatLog[index].role === "user" &&
+        editAt(index,chatLog[index].content)
+    ){
+        return;
+    }
+
     last.remove();
 
     // Quitamos la respuesta anterior del historial y del chat guardado.
@@ -606,8 +929,6 @@ function regenerate(){
 
     if(chatLog.length >= 2)
         chatLog = chatLog.slice(0,-2);
-
-    regenImage = lastSentImage;
 
     askAI(lastUserText);
 
@@ -867,6 +1188,10 @@ $("attachClear").addEventListener("click",clearAttachment);
 
 JX.hasAttachment = () => Boolean(pending.image || pending.doc);
 
+JX.fileToBase64 = file => fileToBase64(file);
+
+JX.projectId = () => chatProjectId;
+
 JX.defaultPrompt = () =>
     pending.image ? "Describe esta imagen." : "Resume este documento.";
 
@@ -919,6 +1244,8 @@ JX.decorateUser = function(body){
 
     if(!body || !body.parentNode)
         return;
+
+    pendingUserEl = body;
 
     if(pending.image){
 
