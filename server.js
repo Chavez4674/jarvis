@@ -171,7 +171,11 @@ app.use(session({
         sameSite: "lax",
         // secure:true exige HTTPS (localtunnel, o un hosting con TLS).
         // En localhost puro debe quedar en false o la cookie nunca se guarda.
-        secure: process.env.COOKIE_SECURE === "true"
+        // En producción es true por defecto; ponlo en "false" solo si
+        // sirves por HTTP a propósito. En local sigue siendo false.
+        secure: process.env.COOKIE_SECURE
+            ? process.env.COOKIE_SECURE === "true"
+            : IS_PROD
     }
 }));
 
@@ -1889,6 +1893,8 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 
+let httpServer = null;
+
 async function start() {
 
     await storage.init();
@@ -1913,7 +1919,7 @@ async function start() {
         }
     }
 
-    app.listen(PORT, "0.0.0.0", () => {
+    httpServer = app.listen(PORT, "0.0.0.0", () => {
     
         console.log(
             `JARVIS IA funcionando en http://localhost:${PORT}`
@@ -1962,10 +1968,26 @@ async function start() {
 
 start();
 
+// Apagado ordenado: Render envía SIGTERM en cada deploy. Se deja de
+// aceptar conexiones y se espera a que terminen las respuestas en curso.
+function shutdown(signal) {
+    console.log(`${signal} recibido, cerrando el servidor...`);
+    const timer = setTimeout(() => process.exit(0), 10000);
+    timer.unref();
+    if (httpServer) httpServer.close(() => process.exit(0));
+    else process.exit(0);
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
 process.on("unhandledRejection", (reason) => {
     console.error("Unhandled Rejection:", reason);
 });
 
+// Tras una excepción no controlada el proceso queda en estado incierto:
+// se registra y se sale para que el hosting lo reinicie limpio.
 process.on("uncaughtException", (error) => {
     console.error("Uncaught Exception:", error);
+    process.exit(1);
 });
