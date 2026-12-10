@@ -310,3 +310,101 @@ test("la exportación lista los conectores pero jamás el token", async () => {
     assert.deepStrictEqual(data.connectors, [{ provider: "github", account: "ana", enabled: true, connectedAt: 1 }]);
     assert.ok(!out.includes("SECRETO"));
 });
+
+// ---------- Notion y Slack ----------
+
+const NOTION_TOKEN = "ntn_" + "A1b2C3d4E5".repeat(4);
+const SLACK_TOKEN = "xoxp-" + "1234567890-".repeat(3) + "abcdef";
+const PAGE_ID = "11111111-2222-3333-4444-555555555555";
+
+async function connectTo(ctx, provider, token) {
+    return ctx.call("put", "/api/connectors/:provider", { token }, { provider });
+}
+
+test("Notion: conecta, busca y lee una página; el token viaja solo en el encabezado", async () => {
+    const ctx = setup(u => {
+        if (u.pathname === "/v1/users/me") return json({ object: "user", name: "JARVIS", bot: { workspace_name: "Mi espacio" } });
+        if (u.pathname === "/v1/search") return json({ results: [{ id: PAGE_ID, object: "page", url: "https://notion.so/x",
+            last_edited_time: "2026-01-01", properties: { Name: { type: "title", title: [{ plain_text: "Plan" }] } } }] });
+        if (u.pathname === "/v1/pages/" + PAGE_ID) return json({ object: "page", url: "https://notion.so/x",
+            properties: { Name: { type: "title", title: [{ plain_text: "Plan" }] } } });
+        if (u.pathname === "/v1/blocks/" + PAGE_ID + "/children") return json({ results: [
+            { type: "heading_1", heading_1: { rich_text: [{ plain_text: "Título" }] } },
+            { type: "paragraph", paragraph: { rich_text: [{ plain_text: "Hola mundo" }] } }] });
+        return json({}, 404);
+    });
+    const r = await connectTo(ctx, "notion", NOTION_TOKEN);
+    assert.strictEqual(r.code, 200, JSON.stringify(r.body));
+    assert.strictEqual(r.body.label, "Mi espacio");
+    assert.ok(!JSON.stringify(r.body).includes(NOTION_TOKEN));
+
+    const box = await ctx.connectors.toolboxFor(EMAIL, "busca en notion mi plan");
+    assert.ok(box.providers.includes("notion"));
+    const found = JSON.parse(await box.run("notion_search", JSON.stringify({ query: "plan" })));
+    assert.strictEqual(found.datos[0].titulo, "Plan");
+    const page = JSON.parse(await box.run("notion_read_page", JSON.stringify({ page_id: PAGE_ID })));
+    assert.ok(page.datos.texto.includes("Hola mundo"));
+    for (const c of ctx.fetchImpl.calls) {
+        assert.strictEqual(c.url.origin, "https://api.notion.com");
+        assert.strictEqual(c.opts.headers.Authorization, "Bearer " + NOTION_TOKEN);
+        assert.ok(!c.url.toString().includes(NOTION_TOKEN));
+    }
+});
+
+test("Notion: un id de página raro se rechaza sin llamar a Notion", async () => {
+    const ctx = setup(() => json({ object: "user", name: "x", bot: {} }));
+    await connectTo(ctx, "notion", NOTION_TOKEN);
+    const box = await ctx.connectors.toolboxFor(EMAIL, "notion");
+    const before = ctx.fetchImpl.calls.length;
+    const out = JSON.parse(await box.run("notion_read_page", JSON.stringify({ page_id: "../../users" })));
+    assert.ok(out.error);
+    assert.strictEqual(ctx.fetchImpl.calls.length, before);
+});
+
+test("Notion: rechaza tokens con formato raro", async () => {
+    const ctx = setup();
+    const r = await connectTo(ctx, "notion", "no-es-un-token");
+    assert.strictEqual(r.code, 400);
+    assert.strictEqual(ctx.fetchImpl.calls.length, 0);
+});
+
+const slackAuth = scopes => u => {
+    if (u.pathname === "/api/auth.test") return json({ ok: true, user: "ana", team: "Equipo" }, 200, { "x-oauth-scopes": scopes });
+    if (u.pathname === "/api/conversations.history") return json({ ok: true, messages: [{ user: "U1", text: "hola", ts: "1700000000.0001" }] });
+    return json({ ok: false, error: "unknown" });
+};
+
+test("Slack: acepta permisos de solo lectura y lee un canal", async () => {
+    const ctx = setup(slackAuth("channels:read,channels:history,search:read"));
+    const r = await connectTo(ctx, "slack", SLACK_TOKEN);
+    assert.strictEqual(r.code, 200, JSON.stringify(r.body));
+    assert.strictEqual(r.body.label, "ana en Equipo");
+    const box = await ctx.connectors.toolboxFor(EMAIL, "mira el canal de slack");
+    const out = JSON.parse(await box.run("slack_read_channel", JSON.stringify({ channel: "C0123ABCD" })));
+    assert.strictEqual(out.datos[0].texto, "hola");
+    assert.ok(ctx.fetchImpl.calls.every(c => c.opts.method === "GET" && c.url.origin === "https://slack.com"));
+});
+
+test("Slack: un token que puede escribir se rechaza y no se guarda", async () => {
+    const ctx = setup(slackAuth("channels:read,chat:write"));
+    const r = await connectTo(ctx, "slack", SLACK_TOKEN);
+    assert.strictEqual(r.code, 400);
+    assert.match(r.body.error, /chat:write/);
+    const list = await ctx.call("get", "/api/connectors");
+    assert.strictEqual(list.body.providers.find(p => p.id === "slack").connected, false);
+});
+
+test("Slack: ids de canal inválidos no llegan a Slack y un token revocado pausa el conector", async () => {
+    let revoked = false;
+    const ctx = setup(u => revoked ? json({ ok: false, error: "token_revoked" }) : slackAuth("channels:history")(u));
+    await connectTo(ctx, "slack", SLACK_TOKEN);
+    const box = await ctx.connectors.toolboxFor(EMAIL, "slack");
+    const before = ctx.fetchImpl.calls.length;
+    assert.ok(JSON.parse(await box.run("slack_read_channel", JSON.stringify({ channel: "../x" }))).error);
+    assert.strictEqual(ctx.fetchImpl.calls.length, before);
+    revoked = true;
+    const out = JSON.parse(await box.run("slack_read_channel", JSON.stringify({ channel: "C0123ABCD" })));
+    assert.match(out.error, /rechaz/);
+    const list = await ctx.call("get", "/api/connectors");
+    assert.strictEqual(list.body.providers.find(p => p.id === "slack").enabled, false);
+});

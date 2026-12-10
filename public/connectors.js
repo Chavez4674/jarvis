@@ -1,6 +1,8 @@
 /* =====================================================
-   CONECTORES (Ajustes): conectar GitHub en solo lectura,
-   pausarlo, desconectarlo y ver qué consultó JARVIS.
+   CONECTORES: pantalla propia (menú lateral → Conectores).
+   - Lista de conectores (disponibles y "Próximamente").
+   - Al tocar uno se abre su pantalla: qué hace, cómo conectarlo
+     paso a paso, y administrarlo (pausar, cambiar token, desconectar).
    Todo se pinta con textContent (sin innerHTML con datos).
    El token solo viaja hacia el servidor; nunca regresa.
 ===================================================== */
@@ -10,9 +12,9 @@
 "use strict";
 
 const JX = window.JX = window.JX || {};
-const box = document.getElementById("connectorsSettings");
+const main = document.querySelector("main");
 
-if (!box) return;
+if (!main) return;
 
 function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -58,168 +60,197 @@ const ICONS = {
 const SOON = [
     { id: "gmail", name: "Gmail", description: "Lee y resume tus correos." },
     { id: "gdrive", name: "Google Drive", description: "Busca y lee tus documentos." },
-    { id: "gcalendar", name: "Google Calendar", description: "Consulta tu agenda." },
-    { id: "notion", name: "Notion", description: "Consulta tus páginas y notas." },
-    { id: "slack", name: "Slack", description: "Resume tus canales y mensajes." }
+    { id: "gcalendar", name: "Google Calendar", description: "Consulta tu agenda." }
 ];
 
-function icon(id) {
+function icon(id, size) {
     const img = document.createElement("img");
     img.className = "connIcon";
     img.alt = "";
-    img.width = 28;
-    img.height = 28;
+    img.width = size || 28;
+    img.height = size || 28;
     img.setAttribute("aria-hidden", "true");
     if (ICONS[id]) img.src = "data:image/svg+xml;utf8," + encodeURIComponent(ICONS[id]);
     return img;
 }
 
-function head(id, name, badge) {
-    const row = el("div", "connHead");
-    row.appendChild(icon(id));
-    row.appendChild(el("strong", null, name));
-    if (badge) row.appendChild(el("span", "connBadge", badge));
-    return row;
+function statusOf(p) {
+    if (!p.connected) return "";
+    return p.enabled ? "Activo" : "En pausa";
 }
 
-function soonCard(p) {
-    const card = el("div", "connCard connSoon");
-    card.setAttribute("aria-disabled", "true");
-    card.appendChild(head(p.id, p.name, "Próximamente"));
-    card.appendChild(el("p", null, p.description));
-    return card;
+// ---------- Pantalla propia ----------
+
+const view = el("section", "view connectorsView");
+view.id = "view-connectors";
+main.appendChild(view);
+
+let screen = { name: "list", id: null };
+let showForm = false;      // formulario de token abierto en la pantalla de detalle
+let armedDelete = false;   // "toca otra vez" para desconectar
+
+const baseShowView = window.showView;
+window.showView = function (name) {
+    baseShowView.apply(this, arguments);
+    if (name === "connectors") renderScreen();
+};
+
+function openConnectors(id) {
+    screen = id ? { name: "detail", id: id } : { name: "list", id: null };
+    showForm = false;
+    armedDelete = false;
+    showView("connectors");
 }
 
-let openForm = null;      // proveedor con el formulario abierto
-let armedDelete = null;   // proveedor con "toca otra vez" activo
+JX.openConnectors = openConnectors;
 
-async function render() {
-
-    box.textContent = "";
-
-    if (typeof currentUser === "undefined" || !currentUser) return;
-
-    let info;
-
+async function load() {
+    if (typeof currentUser === "undefined" || !currentUser) return { guest: true };
     try {
         const r = await call("/api/connectors");
-        if (!r.ok) return;
-        info = r.data;
+        if (!r.ok) return { error: true };
+        return { info: r.data };
     } catch (e) {
+        return { error: true };
+    }
+}
+
+async function renderScreen() {
+
+    const data = await load();
+
+    // Si el usuario ya salió de la pantalla mientras cargaba, no se pinta.
+    if (!view.classList.contains("active")) return;
+
+    view.textContent = "";
+
+    if (screen.name === "detail" && data.info) {
+        const p = data.info.providers.find(function (x) { return x.id === screen.id; });
+        if (p) { renderDetail(p, data.info); return; }
+        screen = { name: "list", id: null };
+    }
+
+    renderList(data);
+}
+
+// ---------- Lista ----------
+
+function tile(p, soon) {
+
+    const b = el("button", "connTile" + (soon ? " connSoon" : ""));
+    b.type = "button";
+    b.appendChild(icon(p.id, 40));
+
+    const text = el("span", "connTileText");
+    text.appendChild(el("strong", null, p.name));
+    text.appendChild(el("span", "connTileDesc", p.description));
+    b.appendChild(text);
+
+    const badge = soon ? "Próximamente" : statusOf(p);
+    if (badge) b.appendChild(el("span", "connBadge" + (badge === "Activo" ? " on" : ""), badge));
+
+    if (soon) {
+        b.setAttribute("aria-disabled", "true");
+    } else {
+        b.addEventListener("click", function () { openConnectors(p.id); });
+    }
+    return b;
+}
+
+function renderList(data) {
+
+    view.appendChild(el("h2", null, "Conectores"));
+    view.appendChild(el("p", "muted connIntro",
+        "Conecta tus servicios para que JARVIS los consulte. Es solo lectura, " +
+        "solo cuando tú se lo pidas, y puedes pausar o desconectar cuando quieras."));
+
+    if (data.guest) {
+        view.appendChild(el("p", "connNotice", "Inicia sesión para conectar tus servicios."));
+    } else if (data.error || !data.info) {
+        view.appendChild(el("p", "connNotice", "No pude cargar tus conectores. Intenta de nuevo en un momento."));
+    } else if (!data.info.available) {
+        view.appendChild(el("p", "connNotice", "Los conectores no están activados en este servidor todavía."));
+    } else {
+        const grid = el("div", "connGrid");
+        data.info.providers.forEach(function (p) { grid.appendChild(tile(p, false)); });
+        view.appendChild(grid);
+    }
+
+    view.appendChild(el("h3", "connSoonTitle", "Próximamente"));
+    const soon = el("div", "connGrid");
+    SOON.forEach(function (p) { soon.appendChild(tile(p, true)); });
+    view.appendChild(soon);
+
+    if (data.info && data.info.available && data.info.activity && data.info.activity.length) {
+        view.appendChild(activityList(data.info.activity));
+    }
+}
+
+// ---------- Detalle de un conector ----------
+
+function renderDetail(p, info) {
+
+    const back = el("button", "connBack", "‹ Conectores");
+    back.type = "button";
+    back.addEventListener("click", function () { openConnectors(); });
+    view.appendChild(back);
+
+    const head = el("div", "connDetailHead");
+    head.appendChild(icon(p.id, 56));
+    const title = el("div");
+    title.appendChild(el("h2", null, p.name));
+    const st = statusOf(p);
+    if (st) title.appendChild(el("span", "connBadge" + (st === "Activo" ? " on" : ""), st));
+    head.appendChild(title);
+    view.appendChild(head);
+
+    view.appendChild(el("p", "connIntro", p.description));
+
+    if (!info.available) {
+        view.appendChild(el("p", "connNotice", "Los conectores no están activados en este servidor todavía."));
         return;
     }
 
-    box.appendChild(el("h3", null, "CONECTORES"));
-
-    if (!info.available) {
-        box.appendChild(el("p", null,
-            "Los conectores no están activados en este servidor todavía."));
+    if (p.connected) {
+        view.appendChild(manageCard(p));
+        if (showForm) view.appendChild(stepsCard(p, "Cambiar token"));
     } else {
-
-        box.appendChild(el("p", null,
-            "JARVIS puede consultar tus servicios, solo para leer y solo cuando tú se lo pidas. " +
-            "Puedes pausar o desconectar cuando quieras."));
-
-        info.providers.forEach(function (p) {
-            box.appendChild(providerCard(p));
-        });
+        view.appendChild(stepsCard(p, "Cómo conectarlo"));
     }
 
-    box.appendChild(el("p", "connSoonTitle", "Próximamente"));
-
-    SOON.forEach(function (p) {
-        box.appendChild(soonCard(p));
-    });
-
-    if (info.available && info.activity && info.activity.length) {
-        box.appendChild(activityList(info.activity));
-    }
+    view.appendChild(safetyNote());
 }
 
-function providerCard(p) {
+function safetyNote() {
+    const box = el("div", "connCard");
+    box.appendChild(el("strong", null, "Tu privacidad"));
+    const list = el("ul");
+    [
+        "Solo lectura: JARVIS no puede escribir, borrar ni enviar nada.",
+        "Solo consulta cuando tú se lo pides en el chat.",
+        "El token se guarda cifrado y no vuelve a mostrarse.",
+        "Puedes pausarlo o desconectarlo cuando quieras."
+    ].forEach(function (t) { list.appendChild(el("li", null, t)); });
+    box.appendChild(list);
+    return box;
+}
+
+function stepsCard(p, title) {
 
     const card = el("div", "connCard");
+    card.appendChild(el("strong", null, title));
 
-    card.appendChild(head(p.id, p.name, p.connected ? (p.enabled ? "Activo" : "En pausa") : ""));
-
-    card.appendChild(el("p", null,
-        p.connected
-            ? "Conectado como " + p.label + (p.enabled ? "" : " (en pausa)")
-            : p.description));
-
-    if (p.connected) {
-
-        const row = el("label", "connRow");
-        const check = document.createElement("input");
-        check.type = "checkbox";
-        check.checked = p.enabled;
-        check.addEventListener("change", async function () {
-            check.disabled = true;
-            const r = await call("/api/connectors/" + p.id + "/enabled", "PUT", { enabled: check.checked });
-            if (!r.ok) note(r.data.error || "No pude cambiar eso.");
-            render();
-        });
-        row.appendChild(check);
-        row.appendChild(el("span", null, " Permitir que JARVIS lo use"));
-        card.appendChild(row);
-
-        if (p.lastUsedAt) {
-            card.appendChild(el("p", null, "Última consulta: " + ago(p.lastUsedAt)));
-        }
-
-        const remove = el("button", "memBtn danger",
-            armedDelete === p.id ? "Toca otra vez para desconectar" : "Desconectar y borrar el token");
-        remove.type = "button";
-        remove.addEventListener("click", async function () {
-            if (armedDelete !== p.id) {
-                armedDelete = p.id;
-                remove.textContent = "Toca otra vez para desconectar";
-                setTimeout(function () {
-                    if (armedDelete === p.id) { armedDelete = null; render(); }
-                }, 3500);
-                return;
-            }
-            armedDelete = null;
-            const r = await call("/api/connectors/" + p.id, "DELETE");
-            note(r.ok ? p.name + " desconectado." : (r.data.error || "No pude desconectar."));
-            render();
-        });
-        card.appendChild(remove);
-
-        const swap = el("button", "memBtn", "Cambiar token");
-        swap.type = "button";
-        swap.addEventListener("click", function () { openForm = p.id; render(); });
-        card.appendChild(swap);
-    }
-
-    if (!p.connected || openForm === p.id) {
-
-        if (openForm === p.id) {
-            card.appendChild(connectForm(p));
-        } else {
-            const open = el("button", "memBtn", "Conectar " + p.name);
-            open.type = "button";
-            open.addEventListener("click", function () { openForm = p.id; render(); });
-            card.appendChild(open);
-        }
-    }
-
-    return card;
-}
-
-function connectForm(p) {
-
-    const form = el("form", "connForm");
-
-    const steps = el("ol");
+    const steps = el("ol", "connSteps");
     p.help.steps.forEach(function (s) { steps.appendChild(el("li", null, s)); });
-    form.appendChild(steps);
+    card.appendChild(steps);
 
-    const link = el("a", "memBtn", "Crear el token en " + p.name);
+    const link = el("a", "memBtn", "Abrir " + p.name + " para crear el token");
     link.href = p.help.url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    form.appendChild(link);
+    card.appendChild(link);
+
+    const form = el("form", "connForm");
 
     const input = document.createElement("input");
     input.type = "password";
@@ -230,17 +261,16 @@ function connectForm(p) {
     input.setAttribute("aria-label", "Token de " + p.name);
     form.appendChild(input);
 
-    form.appendChild(el("p", null,
-        "Se guarda cifrado en el servidor y no vuelve a mostrarse. JARVIS solo hace consultas de lectura."));
-
-    const send = el("button", "memBtn", "Conectar");
+    const send = el("button", "memBtn primary", "Conectar " + p.name);
     send.type = "submit";
     form.appendChild(send);
 
-    const cancel = el("button", "memBtn", "Cancelar");
-    cancel.type = "button";
-    cancel.addEventListener("click", function () { openForm = null; render(); });
-    form.appendChild(cancel);
+    if (p.connected) {
+        const cancel = el("button", "memBtn", "Cancelar");
+        cancel.type = "button";
+        cancel.addEventListener("click", function () { showForm = false; renderScreen(); });
+        form.appendChild(cancel);
+    }
 
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
@@ -251,17 +281,66 @@ function connectForm(p) {
         const r = await call("/api/connectors/" + p.id, "PUT", { token: token });
         input.value = "";
         if (r.ok) {
-            openForm = null;
+            showForm = false;
             note(p.name + " conectado como " + r.data.label + ".");
-            render();
+            renderScreen();
         } else {
             send.disabled = false;
-            send.textContent = "Conectar";
+            send.textContent = "Conectar " + p.name;
             note(r.data.error || "No pude conectar.");
         }
     });
 
-    return form;
+    card.appendChild(form);
+    return card;
+}
+
+function manageCard(p) {
+
+    const card = el("div", "connCard");
+    card.appendChild(el("strong", null, "Conectado como " + p.label));
+
+    const row = el("label", "connRow");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = p.enabled;
+    check.addEventListener("change", async function () {
+        check.disabled = true;
+        const r = await call("/api/connectors/" + p.id + "/enabled", "PUT", { enabled: check.checked });
+        if (!r.ok) note(r.data.error || "No pude cambiar eso.");
+        renderScreen();
+    });
+    row.appendChild(check);
+    row.appendChild(el("span", null, " Permitir que JARVIS lo use"));
+    card.appendChild(row);
+
+    if (p.lastUsedAt) card.appendChild(el("p", null, "Última consulta: " + ago(p.lastUsedAt)));
+
+    const swap = el("button", "memBtn", "Cambiar token");
+    swap.type = "button";
+    swap.addEventListener("click", function () { showForm = true; renderScreen(); });
+    card.appendChild(swap);
+
+    const remove = el("button", "memBtn danger",
+        armedDelete ? "Toca otra vez para desconectar" : "Desconectar y borrar el token");
+    remove.type = "button";
+    remove.addEventListener("click", async function () {
+        if (!armedDelete) {
+            armedDelete = true;
+            remove.textContent = "Toca otra vez para desconectar";
+            setTimeout(function () {
+                if (armedDelete) { armedDelete = false; renderScreen(); }
+            }, 3500);
+            return;
+        }
+        armedDelete = false;
+        const r = await call("/api/connectors/" + p.id, "DELETE");
+        note(r.ok ? p.name + " desconectado." : (r.data.error || "No pude desconectar."));
+        renderScreen();
+    });
+    card.appendChild(remove);
+
+    return card;
 }
 
 function activityList(items) {
@@ -279,17 +358,39 @@ function activityList(items) {
     return wrap;
 }
 
+// ---------- Acceso desde Ajustes ----------
+
+const box = document.getElementById("connectorsSettings");
+
+function renderSettingsLink() {
+
+    if (!box) return;
+    box.textContent = "";
+
+    if (typeof currentUser === "undefined" || !currentUser) return;
+
+    box.appendChild(el("h3", null, "CONECTORES"));
+    box.appendChild(el("p", null, "Conecta GitHub, Notion, Slack y más para que JARVIS los consulte."));
+
+    const open = el("button", "memBtn", "Abrir conectores");
+    open.type = "button";
+    open.addEventListener("click", function () {
+        const s = document.getElementById("settings");
+        if (s && s.classList.contains("show") && typeof toggleSettings === "function") toggleSettings();
+        openConnectors();
+    });
+    box.appendChild(open);
+}
+
 // Se pinta al iniciar sesión (encadena con los demás scripts).
 const baseAuth = JX.onAuth;
 
 JX.onAuth = function () {
     if (typeof baseAuth === "function") baseAuth.apply(null, arguments);
-    render();
+    renderSettingsLink();
+    if (view.classList.contains("active")) renderScreen();
 };
 
-JX.renderConnectors = render;
-
-// Para el menú lateral (sidebar.js): íconos y lista de "Próximamente".
-JX.connectorsCatalog = { icon: icon, SOON: SOON, ago: ago };
+JX.renderConnectors = renderScreen;
 
 })();
