@@ -1,0 +1,290 @@
+/* =====================================================
+   JARVIS 2.0 — estilos de las mejoras estilo Claude
+   (va después de styles.css y sobrescribe lo necesario)
+===================================================== */
+
+:root{
+    --read:#dfe7ec;            /* texto de lectura, un poco más suave */
+    --artW:clamp(420px,44vw,860px);
+    --c2-radius:14px;
+}
+
+/* ---------- Escritorio: columna de lectura más ancha ---------- */
+@media (min-width:900px){
+    body{max-width:780px;margin-left:max(290px,calc(290px + (100vw - 290px - 780px)/2))}
+}
+
+/* ---------- Tipografía de las respuestas (estilo documento) ---------- */
+.message:not(.user) .body{
+    font:400 16px/1.72 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    color:var(--read);letter-spacing:-.003em;
+}
+.message:not(.user) .body strong{color:var(--text);font-weight:600}
+.message:not(.user) .msgTitle{font:600 1.12em/1.4 Inter,system-ui,sans-serif;color:var(--text);margin:18px 0 6px}
+.message:not(.user) .msgTitle:first-child{margin-top:2px}
+.message:not(.user) .body > span{display:block;margin:0 0 10px}
+.message:not(.user) .body > span:last-child{margin-bottom:0}
+.message:not(.user) .tableWrap{font-size:15px}
+.message:not(.user) .tableWrap th{background:rgba(255,255,255,.04);font-weight:600}
+.message.user .body{font:500 16px/1.55 Inter,system-ui,sans-serif}
+.message.user{max-width:min(86%,560px);padding:10px 16px;border-radius:20px 20px 6px 20px}
+body.chat .messages{gap:18px;padding:18px 2px 22px}
+.who{font-family:Rajdhani,system-ui,sans-serif}
+
+/* Entrada suave de cada mensaje */
+@keyframes c2In{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.message{animation:c2In .32s cubic-bezier(.2,.8,.2,1) both}
+
+/* Cursor mientras JARVIS escribe */
+.c2Caret{display:inline-block;width:.55em;height:1.05em;margin-left:2px;vertical-align:-.15em;border-radius:3px;
+    background:var(--accent);box-shadow:0 0 12px rgba(110,225,245,.55);animation:c2Caret 1s ease-in-out infinite}
+@keyframes c2Caret{50%{opacity:.25}}
+.body.streaming > *:last-child{animation:c2Fade .5s ease both}
+@keyframes c2Fade{from{opacity:.55}to{opacity:1}}
+
+/* ---------- Indicador "Pensando" ---------- */
+.typingIndicator{align-items:center;gap:10px;padding:6px 2px}
+.typingIndicator.show{display:flex}
+.typingIndicator .spark{display:grid;place-items:center;width:26px;height:26px;color:var(--accent);
+    filter:drop-shadow(0 0 8px rgba(110,225,245,.6));animation:c2Spin 2.4s cubic-bezier(.6,.1,.4,.9) infinite}
+.typingIndicator .spark .ic{width:22px;height:22px;fill:rgba(110,225,245,.18);stroke-width:1.6}
+.thinkWord{font:500 15px Inter,system-ui,sans-serif;font-style:normal;
+    background:linear-gradient(90deg,var(--text-dim) 0%,var(--text-dim) 35%,var(--text) 50%,var(--text-dim) 65%,var(--text-dim) 100%);
+    background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:c2Shine 1.8s linear infinite}
+@keyframes c2Spin{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(.82)}100%{transform:rotate(360deg) scale(1)}}
+@keyframes c2Shine{from{background-position:125% 0}to{background-position:-125% 0}}
+
+/* ---------- Razonamiento visible ---------- */
+.thinkBox{margin:2px 0 10px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02);max-width:100%}
+.thinkSum{display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;list-style:none;color:var(--text-dim);
+    font:500 14px Inter,system-ui,sans-serif;user-select:none}
+.thinkSum::-webkit-details-marker{display:none}
+.thinkSpark{display:grid;place-items:center;color:var(--accent)}
+.thinkSpark .ic{width:16px;height:16px}
+.thinkBox.live .thinkSpark{animation:c2Spin 2.4s cubic-bezier(.6,.1,.4,.9) infinite}
+.thinkBox.live .thinkLabel{background:linear-gradient(90deg,var(--text-dim) 35%,var(--text) 50%,var(--text-dim) 65%);
+    background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:c2Shine 1.8s linear infinite}
+.thinkLabel{flex:none}
+.thinkPreview{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.6;font-size:13px}
+.thinkChev{margin-left:auto;display:grid;place-items:center;transition:transform .2s}
+.thinkChev .ic{width:16px;height:16px}
+.thinkBox[open] .thinkChev{transform:rotate(180deg)}
+.thinkText{padding:2px 14px 12px 34px;max-height:260px;overflow-y:auto;white-space:pre-wrap;
+    font:400 13.5px/1.6 Inter,system-ui,sans-serif;color:var(--text-dim);border-top:1px solid var(--line);padding-top:10px}
+
+/* ---------- Botones genéricos ---------- */
+.c2Btn{width:32px;height:32px;border-radius:9px;display:inline-grid;place-items:center;color:var(--text-dim);transition:background .15s,color .15s}
+.c2Btn:hover:not(:disabled){background:rgba(255,255,255,.07);color:var(--text)}
+.c2Btn:disabled{opacity:.3;cursor:default}
+.c2Btn .ic{width:17px;height:17px}
+.c2Pill{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border-radius:999px;border:1px solid var(--line);
+    color:var(--text);font:500 15px Inter,system-ui,sans-serif;transition:background .15s,border-color .15s,opacity .15s}
+.c2Pill .ic{width:16px;height:16px}
+.c2Pill:hover:not(:disabled){background:rgba(255,255,255,.06)}
+.c2Pill.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.c2Pill.primary:hover:not(:disabled){background:#8be8f8}
+.c2Pill.danger{color:#ff7a8e;border-color:rgba(255,90,120,.35)}
+.c2Pill.danger.armed{background:rgba(255,59,92,.14)}
+.c2Pill:disabled{opacity:.5;cursor:default}
+.c2Link{display:inline-flex;align-items:center;gap:4px;color:var(--text-dim);font-size:15px;padding:6px 0;margin-top:4px}
+.c2Link:hover{color:var(--accent)}
+.c2Link .ic{width:17px;height:17px}
+
+/* ---------- Editar mensajes y versiones ---------- */
+.message.user{position:relative}
+.message.user[data-log]{margin-bottom:22px}
+.userActions{position:absolute;right:2px;top:calc(100% + 2px);display:flex;align-items:center;gap:0;
+    opacity:0;transition:opacity .15s}
+.message.user:hover .userActions,.message.user:focus-within .userActions,.userActions:has(.verNav){opacity:1}
+.verNav{display:inline-flex;align-items:center;color:var(--text-dim);font:500 13px Inter,system-ui,sans-serif}
+.verBtn{width:26px;height:26px}
+.verCount{min-width:28px;text-align:center}
+body.busy .userActions{visibility:hidden}
+@media (hover:none){.userActions{opacity:.75}}
+
+.message.user.editing{max-width:100%;width:100%;background:transparent;padding:0;margin-bottom:6px}
+.message.user.editing > .who,.message.user.editing > .body,.message.user.editing > .userActions,
+.message.user.editing > .msgImg,.message.user.editing > .msgDoc{display:none}
+.editBox{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid rgba(110,225,245,.4);border-radius:18px;
+    background:var(--surface);box-shadow:0 0 0 4px rgba(110,225,245,.06)}
+.editArea{border:0;background:transparent;padding:4px 6px;min-height:56px;resize:vertical;font:500 16px/1.55 Inter,system-ui,sans-serif}
+.editArea:focus-visible{outline:none}
+.editRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.editHint{flex:1;min-width:160px;font-size:13px;color:var(--text-dim)}
+.editRow .c2Pill{padding:6px 14px;font-size:14px}
+
+/* ---------- Tarjetas de artefacto en el chat ---------- */
+.artCard{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin:10px 0;padding:10px 12px;text-align:left;
+    border:1px solid var(--line);border-radius:var(--c2-radius);background:rgba(255,255,255,.025);
+    transition:border-color .2s,background .2s,transform .2s}
+.artCard:hover{border-color:rgba(110,225,245,.45);background:rgba(110,225,245,.05)}
+.artCard:active{transform:scale(.99)}
+.artCard.active{border-color:var(--accent);background:rgba(110,225,245,.08)}
+.artCardIcon{flex:none;width:42px;height:42px;border-radius:10px;display:grid;place-items:center;
+    background:rgba(110,225,245,.1);color:var(--accent)}
+.artCardIcon .ic{width:22px;height:22px}
+.artCardInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.artCardInfo strong{font:600 15px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.artCardInfo small{font:400 13px Inter,system-ui,sans-serif;color:var(--text-dim)}
+.artCardGo{flex:none;font:500 13px Inter,system-ui,sans-serif;color:var(--accent);padding:4px 10px;border-radius:99px;border:1px solid rgba(110,225,245,.3)}
+.artCardGo:empty{display:none}
+.artCard.live .artCardIcon{animation:c2Pulse 1.2s ease-in-out infinite}
+@keyframes c2Pulse{50%{box-shadow:0 0 0 6px rgba(110,225,245,.08)}}
+.artOpenBtn{color:var(--accent);border-color:rgba(110,225,245,.35)}
+
+/* ---------- Panel de artefactos ---------- */
+.artPanel{position:fixed;top:0;right:0;bottom:0;z-index:35;width:100%;display:flex;flex-direction:column;
+    background:#0d1218;border-left:1px solid var(--line);transform:translateX(102%);visibility:hidden;
+    transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s .32s}
+.artPanel.open{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.artBackdrop{position:fixed;inset:0;z-index:34;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s}
+
+.artHead{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line);
+    padding-top:max(10px,env(safe-area-inset-top))}
+.artTitleBox{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
+.artIcon{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.artIcon .ic{width:19px;height:19px}
+.artTitleText{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.artTitle{font:600 15px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.artSub{font:400 12.5px Inter,system-ui,sans-serif;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.artTabs{flex:none;display:flex;padding:3px;border-radius:11px;background:rgba(255,255,255,.05)}
+.artTab{padding:6px 12px;border-radius:8px;font:500 13.5px Inter,system-ui,sans-serif;color:var(--text-dim);transition:background .15s,color .15s}
+.artTab.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.artTools{flex:none;display:flex;gap:2px}
+.artBody{flex:1;min-height:0;overflow:auto;background:#0a0e13}
+.artExtra{display:flex;gap:8px;padding:10px 14px max(10px,env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.artExtra .c2Pill{padding:6px 13px;font-size:14px}
+
+.artFrame{display:block;width:100%;height:100%;border:0;background:#fff}
+.artCode{margin:0;padding:12px 0;font:13px/1.6 'Share Tech Mono',ui-monospace,Menlo,Consolas,monospace;counter-reset:none;white-space:pre;min-width:max-content}
+.artLine{display:flex}
+.artNum{flex:none;width:3.4em;padding-right:1em;text-align:right;color:#4a5866;user-select:none}
+.artSrc{padding-right:16px;color:#d6e2ea}
+.artLine:hover{background:rgba(255,255,255,.03)}
+
+/* Documento: hoja clara, como en un procesador de texto */
+.artDoc{padding:28px 18px 40px;min-height:100%;background:#0a0e13}
+.artDocInner{max-width:720px;margin:0 auto;padding:44px 48px;border-radius:6px;background:#fbfbf8;color:#1f262d;
+    box-shadow:0 10px 40px rgba(0,0,0,.45);font:400 15.5px/1.7 Inter,system-ui,sans-serif}
+.artDocInner > span{display:block;white-space:pre-wrap;margin:0 0 12px}
+.artDocInner .msgTitle{font:700 1.25em/1.35 Inter,system-ui,sans-serif;color:#0d1318;margin:22px 0 8px}
+.artDocInner .msgTitle:first-child{font-size:1.6em;margin-top:0}
+.artDocInner strong{color:#0d1318}
+.artDocInner .tableWrap th,.artDocInner .tableWrap td{border-color:#cfd6dc}
+.artDocInner .tableWrap th{background:#eef2f4}
+.artDocInner .codeBlock{background:#f1f3f5;border-color:#dde2e6}
+.artDocInner .codeBar{background:#e7ebee;color:#5b6670}
+.artDocInner pre{background:#f1f3f5;color:#1f262d}
+
+/* Celular y tablet: el panel ocupa la pantalla */
+@media (max-width:899px){
+    .artPanel{width:100%}
+    .artTabs{order:3;width:100%;justify-content:stretch}
+    .artTab{flex:1}
+    .artHead{flex-wrap:wrap}
+    .artWideBtn{display:none}
+    .artDoc{padding:12px 8px 24px}
+    .artDocInner{padding:26px 20px}
+}
+
+/* Escritorio mediano: panel flotante sobre el chat */
+@media (min-width:900px) and (max-width:1099px){
+    .artPanel{width:min(760px,calc(100vw - 290px));box-shadow:-20px 0 60px rgba(0,0,0,.5)}
+    body.artOpen .artBackdrop{opacity:1;pointer-events:auto;left:290px}
+    .artWideBtn{display:none}
+}
+
+/* Escritorio ancho: el chat se corre a la izquierda y el panel queda al lado */
+@media (min-width:1100px){
+    .artPanel{width:var(--artW)}
+    body.artOpen{max-width:none;margin-left:290px;margin-right:var(--artW);transition:margin .32s cubic-bezier(.2,.8,.2,1)}
+    body.artOpen .message.user{max-width:min(86%,520px)}
+    .artPanel.wide{width:calc(100vw - 290px)}
+    body.artWide.artOpen{margin-right:calc(100vw - 290px)}
+}
+
+/* ---------- Pantalla de inicio ---------- */
+#greeting{font:600 clamp(26px,4.4vw,34px)/1.2 Inter,system-ui,sans-serif;letter-spacing:-.02em;
+    background:linear-gradient(180deg,#fff 0%,#bfeaf3 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.chips{display:none}
+.welcome{display:flex;flex-direction:column;align-items:center;gap:12px;padding:4px 0 10px;width:100%}
+body.chat .welcome{display:none}
+.suggestGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:620px}
+.suggestCard{display:flex;align-items:flex-start;gap:11px;padding:13px 14px;text-align:left;border-radius:16px;
+    border:1px solid var(--line);background:rgba(255,255,255,.025);animation:c2In .45s cubic-bezier(.2,.8,.2,1) both;
+    transition:border-color .2s,background .2s,transform .2s}
+.suggestCard:hover{border-color:rgba(110,225,245,.4);background:rgba(110,225,245,.05);transform:translateY(-2px)}
+.suggestIcon{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.suggestIcon .ic{width:19px;height:19px}
+.suggestText{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.suggestText strong{font:600 15px Inter,system-ui,sans-serif;color:var(--text)}
+.suggestText small{font:400 13px Inter,system-ui,sans-serif;color:var(--text-dim);margin-top:2px}
+@media (max-width:420px){
+    .suggestCard{padding:11px 11px;gap:9px}
+    .suggestIcon{width:30px;height:30px}
+    .suggestText small{display:none}
+}
+@media (max-height:700px){
+    body:not(.chat) #orb{width:min(48vw,170px,26vh)}
+}
+
+/* ---------- Proyecto activo ---------- */
+.projPill,.projChipName{display:inline-flex;align-items:center;gap:7px;font:500 14px Inter,system-ui,sans-serif;color:var(--accent)}
+.projPill{padding:6px 14px;border-radius:99px;border:1px solid rgba(110,225,245,.3);background:rgba(110,225,245,.07)}
+.projPill .ic,.projChipName .ic{width:16px;height:16px}
+.projChip{display:flex;align-items:center;gap:2px;align-self:center;padding:2px 4px 2px 12px;border-radius:99px;
+    border:1px solid rgba(110,225,245,.3);background:rgba(110,225,245,.06)}
+.projChip[hidden],.projPill[hidden]{display:none!important}
+body:not(.chat) .projChip{display:none}
+.projChipX{width:26px;height:26px}
+.projChipX .ic{width:14px;height:14px}
+
+/* ---------- Vista Proyectos ---------- */
+.projectsView{padding-bottom:30px}
+.projHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.projHead h2{margin:10px 0}
+.projIntro{font-size:15px;margin:-4px 0 14px}
+.projList{display:flex;flex-direction:column;gap:8px}
+.projCard{display:flex;align-items:center;gap:12px;padding:14px;text-align:left;border-radius:16px;border:1px solid var(--line);
+    background:var(--surface);animation:c2In .35s both;transition:border-color .2s}
+.projCard:hover{border-color:rgba(110,225,245,.4)}
+.projCard.active{border-color:var(--accent)}
+.projCardIcon,.projEmptyIcon{flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.projCardInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.projCardInfo strong{font:600 16px Inter,system-ui,sans-serif}
+.projCardInfo small{font:400 13.5px Inter,system-ui,sans-serif;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.projEmpty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:34px 16px;border:1px dashed var(--line);border-radius:18px}
+.projEmpty strong{font:600 16px Inter,system-ui,sans-serif}
+.projEmpty .muted{font-size:14px;max-width:340px}
+.projForm{display:flex;flex-direction:column;gap:14px;margin-top:6px}
+.projLabel{display:flex;flex-direction:column;gap:6px;font:500 14px Inter,system-ui,sans-serif;color:var(--text-dim)}
+.projLabel input,.projLabel textarea{color:var(--text);font:400 15.5px Inter,system-ui,sans-serif}
+.projLabelText{font:500 14px Inter,system-ui,sans-serif;color:var(--text-dim);flex:1}
+.projFiles{display:flex;flex-direction:column;gap:8px}
+.projFiles > small{font-size:13px}
+.projFilesHead{display:flex;align-items:center;gap:8px}
+.projFilesHead .c2Pill{padding:5px 12px;font-size:14px}
+.projFileList{display:flex;flex-direction:column;gap:6px}
+.projFile{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.projFileIcon{color:var(--accent);display:grid;place-items:center}
+.projFileIcon .ic{width:20px;height:20px}
+.projFileInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.projFileInfo strong{font:500 14.5px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.projFileInfo small{font-size:12.5px;color:var(--text-dim)}
+.projFileEmpty{padding:10px 2px;font-size:14px}
+.projActions{display:flex;gap:8px}
+.projStart{margin:4px 0 10px;align-self:flex-start}
+.projChats{margin-top:22px}
+.projChats h3{font:600 15px Inter,system-ui,sans-serif;margin-bottom:8px;color:var(--text-dim)}
+.projChatList{display:flex;flex-direction:column;gap:2px}
+.projChatRow{text-align:left;padding:10px 12px;border-radius:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 15px Inter,system-ui,sans-serif}
+.projChatRow:hover{background:rgba(255,255,255,.05)}
+.projectsView > .c2Pill.danger{margin-top:22px;align-self:flex-start}
+
+/* Ajuste nuevo */
+.c2Setting{margin-top:6px}
+
+@media (prefers-reduced-motion:reduce){
+    .message,.suggestCard,.projCard,.c2Caret,.typingIndicator .spark,.thinkWord,.thinkBox.live .thinkSpark,.artCard.live .artCardIcon{animation:none!important}
+    .artPanel{transition:none}
+}

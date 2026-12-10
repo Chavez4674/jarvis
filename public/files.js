@@ -180,7 +180,7 @@ function printPdf(text) {
         if (!m) return false;
         const code = m[1].trim();
         const title = (code.match(/<title>([^<]{1,80})<\/title>/i) || [])[1] || "Página web";
-        const intro = full.replace(/```html[^\n]*\n[\s\S]*?(?:```|$)/i, "").trim();
+        const intro = full.replace(/```html[^\n]*\n[\s\S]*?(?:```|$)/i, "").replace(/\n{3,}/g, "\n\n").trim();
 
         body.textContent = "";
         if (intro) {

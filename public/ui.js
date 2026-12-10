@@ -60,14 +60,18 @@ function updateGreeting(){
     const hour = new Date().getHours();
 
     const part =
+        hour < 5 ? "Buenas noches" :
         hour < 12 ? "Buenos días" :
         hour < 19 ? "Buenas tardes" :
         "Buenas noches";
 
-    const name = recall("userName");
+    // Tu nombre guardado o, si no, el de tu cuenta de Google (claude2.js).
+    const name =
+        recall("userName") ||
+        (window.JX && JX.greetingName ? JX.greetingName() : "");
 
     $("greeting").textContent =
-        part + (name ? ", " + name : "") + ".";
+        part + (name ? ", " + name : "");
 
 }
 

@@ -15,9 +15,10 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="claude2.css">
 </head>
 
 <body>
@@ -125,7 +126,7 @@
     </div>
 
     <div id="messages" class="messages">
-        <div id="typingIndicator" class="typingIndicator"><span></span><span></span><span></span></div>
+        <div id="typingIndicator" class="typingIndicator" role="status" aria-label="JARVIS está pensando"><i class="spark" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2.5l1.9 6.2 6.1 1.8-6.1 1.9L12 18.6l-1.9-6.2L4 10.5l6.1-1.8z"/></svg></i><em class="thinkWord">Pensando</em></div>
     </div>
 
     <div class="chips">
@@ -357,6 +358,7 @@
 <script src="docx.js"></script>
 <script src="pdf.js"></script>
 <script src="files.js"></script>
+<script src="claude2.js"></script>
 
 </body>
 </html>
