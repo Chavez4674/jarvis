@@ -62,7 +62,8 @@
 
     async function render(box) {
 
-        box.textContent = "Cargando…";
+        if (window.jxSkeleton) window.jxSkeleton(box, 3);
+        else box.textContent = "Cargando…";
 
         let plans, me;
         try {

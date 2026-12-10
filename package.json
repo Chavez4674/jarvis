@@ -15,7 +15,8 @@
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
     "pdfjs-dist": "^4.10.38",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "web-push": "^3.6.7"
   },
   "description": "JARVIS 4.2 - asistente virtual con voz e IA",
   "engines": {

@@ -7,7 +7,7 @@
    estado de mantenimiento viejo cuando no hay conexión.
 ===================================================== */
 
-const CACHE_NAME = "jarvis-4.3-v19";
+const CACHE_NAME = "jarvis-4.4-v1";
 
 const FILES_TO_CACHE = [
     "./",
@@ -21,7 +21,9 @@ const FILES_TO_CACHE = [
     "./features.js",
     "./docx.js",
     "./pdf.js",
-    "./xmas.js",
+    "./mejoras.js",
+    "./logo-inu.png",
+    "./logo-2027.png",
     "./files.js",
     "./privacidad.html",
     "./offline.html",
@@ -125,6 +127,53 @@ self.addEventListener("fetch", event => {
                     .then(found => found || new Response("",{ status:504 }))
             )
 
+    );
+
+});
+
+
+/* =====================================================
+   Notificaciones push (recordatorios con la app cerrada)
+===================================================== */
+
+self.addEventListener("push", event => {
+
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch (e) {}
+
+    const title = data.title || "JARVIS";
+    const body = data.body || "Tienes un recordatorio.";
+
+    event.waitUntil(
+        self.clients.matchAll({ type: "window", includeUncontained: false }).then(list => {
+            // Si la app está abierta y a la vista, ella misma avisa: no se duplica.
+            const visible = list.some(c => c.visibilityState === "visible");
+            if (visible) return;
+            return self.registration.showNotification(title, {
+                body,
+                icon: "icon-any-192.png",
+                badge: "icon-any-192.png",
+                tag: data.id ? "rem-" + data.id : "jarvis-reminder",
+                vibrate: [300, 150, 300],
+                data: { url: data.url || "/" }
+            });
+        })
+    );
+
+});
+
+self.addEventListener("notificationclick", event => {
+
+    event.notification.close();
+    const target = (event.notification.data && event.notification.data.url) || "/";
+
+    event.waitUntil(
+        self.clients.matchAll({ type: "window" }).then(list => {
+            for (const c of list) {
+                if ("focus" in c) return c.focus();
+            }
+            return self.clients.openWindow(target);
+        })
     );
 
 });

@@ -7,7 +7,6 @@
 <title>JARVIS 4.2</title>
 
 <meta name="theme-color" content="#090c10">
-<script src="xmas.js"></script>
 <meta name="description" content="JARVIS 4.2 - Asistente virtual">
 
 <link rel="manifest" href="manifest.json">
@@ -23,17 +22,14 @@
 
 <body>
 
-<!-- Decoración navideña de toda la app: solo se ve en temporada (ver xmas.js) -->
-<div class="xmasLayer" aria-hidden="true">
-    <div class="snow"></div>
-    <div class="xmasLights">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-    </div>
-</div>
-
 <div id="splash" class="splash" role="status" aria-live="polite">
     <img class="splashOrb" src="icon-any-192.png" alt="">
     <div class="splashTitle">JARVIS</div>
+    <div class="splashLogos" aria-hidden="true">
+        <img class="jxLogo l1" src="logo-inu.png" alt="">
+        <img class="jxLogo l2" src="logo-2027.png" alt="">
+    </div>
+    <div class="loadBar" aria-hidden="true"><i></i></div>
     <div id="splashMsg" class="splashMsg">Iniciando...</div>
 </div>
 
@@ -43,19 +39,14 @@
 
 <div id="loginScreen" class="loginScreen hidden">
 
-    <!-- Decoración navideña: solo se ve en temporada (ver xmas.js) -->
-    <div class="snow xmasOnly" aria-hidden="true"></div>
-    <div class="xmasLights xmasOnly" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-    </div>
-
     <div class="loginCard">
 
-        <span class="xmasTree xmasOnly" aria-hidden="true">🎄</span>
+        <div class="brandLogos" aria-hidden="true">
+            <img class="jxLogo l1" src="logo-inu.png" alt="">
+            <img class="jxLogo l2" src="logo-2027.png" alt="">
+        </div>
 
         <span class="logo">JARVIS 4.2</span>
-
-        <span class="xmasGreet xmasOnly">🎅 ¡Feliz Navidad! 🎁</span>
 
         <p>Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
 
@@ -155,6 +146,7 @@
             <button id="webToggle" class="webToggle" type="button" hidden>🌐 Web apagada</button>
             <button id="wakeToggle" class="webToggle" type="button" hidden></button>
         </div>
+        <div id="quotaChip" class="quotaChip" role="status" aria-live="polite" hidden></div>
         <div id="writeRow" class="writeRow">
             <button id="attachBtn" class="attach" type="button" aria-label="Adjuntar foto, PDF o texto">📎</button>
             <input id="fileInput" type="file" hidden
@@ -190,6 +182,7 @@
     <h2>Memoria</h2>
     <div class="muted" id="memoryInfo">🧠 MEMORIA</div>
     <div id="memoryList"></div>
+    <div id="memBox" class="memBox"></div>
 </section>
 
 </main>
@@ -312,6 +305,8 @@
         Guardar
     </button>
 
+    <div id="extrasSettings" class="extrasSettings"></div>
+
     <button
         class="save"
         id="clearHistoryBtn"
@@ -344,6 +339,7 @@
 <script src="billing.js"></script>
 <script src="sidebar.js"></script>
 <script src="features.js"></script>
+<script src="mejoras.js"></script>
 <script src="docx.js"></script>
 <script src="pdf.js"></script>
 <script src="files.js"></script>

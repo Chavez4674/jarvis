@@ -96,6 +96,8 @@ function hideSplash(){
     if(!splash)
         return;
 
+    clearInterval(window.__splashTick);
+
     splash.classList.add("out");
 
     setTimeout(() => splash.classList.add("hidden"),350);
@@ -112,8 +114,18 @@ async function checkAuth(){
         const msg = $("splashMsg");
 
         if(msg){
-            msg.textContent =
-                "Despertando el servidor... puede tardar hasta 30 segundos.";
+
+            const started = Date.now();
+
+            const paint = function(){
+                msg.textContent =
+                    "Despertando el servidor... puede tardar hasta 30 segundos (" +
+                    Math.round((Date.now() - started) / 1000) + " s)";
+            };
+
+            paint();
+
+            window.__splashTick = setInterval(paint,1000);
         }
 
     },3500);
@@ -3077,6 +3089,9 @@ async function askAI(text){
         if(!isCurrent())
             return;
 
+        // Aviso "te quedan X mensajes hoy".
+        if(window.JXQuota)
+            JXQuota.fromResponse(response);
 
         if(response.status === 401){
 
@@ -3150,6 +3165,9 @@ async function askAI(text){
                 data.error &&
                 (response.status === 429 || response.status === 504)
             ){
+
+                if(window.JXQuota)
+                    JXQuota.fromError(data);
 
                 answer(data.error);
 

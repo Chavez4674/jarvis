@@ -162,11 +162,6 @@ new MutationObserver(function(){
 
             ctx.clearRect(0,0,px,px);
 
-            // En Navidad la esfera es un adorno: puntos rojos, dorados y verdes.
-            const xm = document.documentElement.classList.contains("xmas");
-            const XC = ["255,92,108","255,217,120","98,232,150"];
-            let n = 0;
-
             for(const [x,y,z] of points){
 
                 const k = 1 + wave * Math.sin(t * 6 + y * 7 + x * 4);
@@ -175,7 +170,7 @@ new MutationObserver(function(){
                 const depth = (rz + 1) / 2;
 
                 ctx.fillStyle =
-                    "rgba(" + (xm ? XC[n++ % 3] : "110,225,245") + "," + (.15 + depth * .75) + ")";
+                    "rgba(110,225,245," + (.15 + depth * .75) + ")";
 
                 ctx.beginPath();
                 ctx.arc(
@@ -201,13 +196,3 @@ new MutationObserver(function(){
 
 updateGreeting();
 setInterval(updateGreeting, 5000);
-
-
-/* Tema navideño del login. La fecha y el modo de prueba (?navidad=1)
-   se deciden en xmas.js; aquí solo se refleja en la pantalla de login. */
-(function () {
-    const screen = document.getElementById("loginScreen");
-    if (screen && document.documentElement.classList.contains("xmas")) {
-        screen.classList.add("xmas");
-    }
-})();
