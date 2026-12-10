@@ -217,9 +217,11 @@ function isAllowedEmail(email) {
 
 const mailer = createMailer(process.env);
 
-if (mailer.provider === "none") {
+if (mailer.provider !== "none") {
+    console.log("📧 Correo de códigos activo con: " + mailer.provider);
+} else {
     console.warn(
-        "\n⚠️  Sin RESEND_API_KEY ni SMTP_*: el inicio con código por correo " +
+        "\n⚠️  Sin BREVO_API_KEY, RESEND_API_KEY ni SMTP_*: el inicio con código por correo " +
         (IS_PROD ? "está desactivado.\n" : "escribe el código en esta consola (modo desarrollo).\n")
     );
 }
