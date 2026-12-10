@@ -45,7 +45,9 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         push: new Map(),      // endpoint -> suscripción push
         reminders: new Map(), // email -> Map(id -> recordatorio)
         projects: new Map(),  // email -> Map(id -> proyecto)
-        codes: new Map()      // email -> código de acceso por correo
+        codes: new Map(),     // email -> código de acceso por correo
+        connectors: new Map(),   // email -> Map(proveedor -> conector)
+        connectorLog: new Map()  // email -> [eventos]
     };
 
     const memorySessions = new session.MemoryStore();
@@ -210,6 +212,30 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 -- Cuándo confirmó el usuario su correo con el código. Las cuentas
                 -- anteriores a este cambio quedan en NULL y deben verificarse.
                 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;
+
+                -- Conectores (GitHub, etc.): el token se guarda CIFRADO (AES-256-GCM).
+                CREATE TABLE IF NOT EXISTS connectors (
+                    user_email   TEXT NOT NULL,
+                    provider     TEXT NOT NULL,
+                    token_enc    TEXT NOT NULL,
+                    label        TEXT,
+                    enabled      BOOLEAN NOT NULL DEFAULT true,
+                    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    last_used_at TIMESTAMPTZ,
+                    PRIMARY KEY (user_email, provider)
+                );
+
+                -- Registro de lo que JARVIS consultó (sin el contenido).
+                CREATE TABLE IF NOT EXISTS connector_log (
+                    id         BIGSERIAL PRIMARY KEY,
+                    user_email TEXT NOT NULL,
+                    provider   TEXT NOT NULL,
+                    tool       TEXT NOT NULL,
+                    summary    TEXT,
+                    ok         BOOLEAN NOT NULL,
+                    at         TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE INDEX IF NOT EXISTS connector_log_user ON connector_log (user_email, at DESC);
             `);
 
             state.ok = true;
@@ -832,6 +858,131 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         await pool.query("DELETE FROM user_memory WHERE user_email = $1", [email]);
     }
 
+    // ---------- Conectores (tokens cifrados) ----------
+
+    const MAX_CONNECTOR_LOG = 100;
+
+    function connectorRow(r) {
+        return r ? {
+            provider: r.provider, tokenEnc: r.tokenEnc, label: r.label || "",
+            enabled: r.enabled !== false, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt || null
+        } : null;
+    }
+
+    async function getConnector(email, provider) {
+        if (!usePg()) {
+            const m = mem.connectors.get(email);
+            return connectorRow(m && m.get(provider));
+        }
+        const r = await pool.query(
+            "SELECT provider, token_enc, label, enabled, created_at, last_used_at FROM connectors WHERE user_email = $1 AND provider = $2",
+            [email, provider]);
+        const x = r.rows[0];
+        return x ? connectorRow({
+            provider: x.provider, tokenEnc: x.token_enc, label: x.label, enabled: x.enabled,
+            createdAt: new Date(x.created_at).getTime(),
+            lastUsedAt: x.last_used_at ? new Date(x.last_used_at).getTime() : null
+        }) : null;
+    }
+
+    async function listConnectors(email) {
+        if (!usePg()) {
+            const m = mem.connectors.get(email);
+            return m ? [...m.values()].map(connectorRow) : [];
+        }
+        const r = await pool.query(
+            "SELECT provider, token_enc, label, enabled, created_at, last_used_at FROM connectors WHERE user_email = $1 ORDER BY provider",
+            [email]);
+        return r.rows.map(x => connectorRow({
+            provider: x.provider, tokenEnc: x.token_enc, label: x.label, enabled: x.enabled,
+            createdAt: new Date(x.created_at).getTime(),
+            lastUsedAt: x.last_used_at ? new Date(x.last_used_at).getTime() : null
+        }));
+    }
+
+    async function saveConnector(email, provider, { tokenEnc, label }) {
+        if (!usePg()) {
+            if (!mem.connectors.has(email)) mem.connectors.set(email, new Map());
+            mem.connectors.get(email).set(provider, {
+                provider, tokenEnc, label: label || "", enabled: true, createdAt: Date.now(), lastUsedAt: null
+            });
+            return;
+        }
+        await pool.query(
+            `INSERT INTO connectors (user_email, provider, token_enc, label) VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_email, provider) DO UPDATE
+             SET token_enc = EXCLUDED.token_enc, label = EXCLUDED.label, enabled = true, created_at = now(), last_used_at = NULL`,
+            [email, provider, tokenEnc, label || ""]);
+    }
+
+    async function setConnectorEnabled(email, provider, enabled) {
+        if (!usePg()) {
+            const m = mem.connectors.get(email);
+            const c = m && m.get(provider);
+            if (c) c.enabled = Boolean(enabled);
+            return Boolean(c);
+        }
+        const r = await pool.query(
+            "UPDATE connectors SET enabled = $3 WHERE user_email = $1 AND provider = $2",
+            [email, provider, Boolean(enabled)]);
+        return r.rowCount > 0;
+    }
+
+    async function touchConnector(email, provider) {
+        if (!usePg()) {
+            const m = mem.connectors.get(email);
+            const c = m && m.get(provider);
+            if (c) c.lastUsedAt = Date.now();
+            return;
+        }
+        await pool.query(
+            "UPDATE connectors SET last_used_at = now() WHERE user_email = $1 AND provider = $2",
+            [email, provider]);
+    }
+
+    async function deleteConnector(email, provider) {
+        if (!usePg()) {
+            const m = mem.connectors.get(email);
+            return Boolean(m && m.delete(provider));
+        }
+        const r = await pool.query(
+            "DELETE FROM connectors WHERE user_email = $1 AND provider = $2", [email, provider]);
+        return r.rowCount > 0;
+    }
+
+    async function logConnector(email, provider, tool, summary, ok) {
+        const text = String(summary || "").slice(0, 200);
+        if (!usePg()) {
+            const list = mem.connectorLog.get(email) || [];
+            list.unshift({ provider, tool, summary: text, ok: Boolean(ok), at: Date.now() });
+            mem.connectorLog.set(email, list.slice(0, MAX_CONNECTOR_LOG));
+            return;
+        }
+        await pool.query(
+            "INSERT INTO connector_log (user_email, provider, tool, summary, ok) VALUES ($1, $2, $3, $4, $5)",
+            [email, provider, tool, text, Boolean(ok)]);
+        await pool.query(
+            `DELETE FROM connector_log WHERE user_email = $1 AND id NOT IN
+             (SELECT id FROM connector_log WHERE user_email = $1 ORDER BY at DESC, id DESC LIMIT $2)`,
+            [email, MAX_CONNECTOR_LOG]);
+    }
+
+    async function listConnectorLog(email, limit = 20) {
+        if (!usePg()) return (mem.connectorLog.get(email) || []).slice(0, limit);
+        const r = await pool.query(
+            "SELECT provider, tool, summary, ok, at FROM connector_log WHERE user_email = $1 ORDER BY at DESC, id DESC LIMIT $2",
+            [email, limit]);
+        return r.rows.map(x => ({
+            provider: x.provider, tool: x.tool, summary: x.summary || "", ok: x.ok, at: new Date(x.at).getTime()
+        }));
+    }
+
+    async function clearConnectors(email) {
+        if (!usePg()) { mem.connectors.delete(email); mem.connectorLog.delete(email); return; }
+        await pool.query("DELETE FROM connectors WHERE user_email = $1", [email]);
+        await pool.query("DELETE FROM connector_log WHERE user_email = $1", [email]);
+    }
+
     // ---------- Notificaciones push y recordatorios ----------
 
     async function savePushSub(email, sub) {
@@ -1014,6 +1165,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         await deleteAllProjects(email);
         await clearMemory(email);
         await clearReminders(email);
+        await clearConnectors(email);
         if (!usePg()) {
             for (const [ep, sub] of mem.push) if (sub.email === email) mem.push.delete(ep);
             mem.users.delete(email);
@@ -1052,6 +1204,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         getUsage,
         consumeUsage,
         listMemory, setMemory, deleteMemory, clearMemory,
+        getConnector, listConnectors, saveConnector, setConnectorEnabled, touchConnector,
+        deleteConnector, logConnector, listConnectorLog, clearConnectors,
         savePushSub, deletePushSub, listPushSubs,
         upsertReminder, deleteReminder, clearReminders, listReminders,
         dueReminders, markReminderSent,

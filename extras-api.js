@@ -307,6 +307,12 @@ function createExtras({ storage, env = process.env, log = console }) {
                     chats,
                     projects,
                     reminders: await storage.listReminders(email).catch(() => []),
+                    // Solo qué conectores tienes; los tokens nunca se exportan.
+                    connectors: storage.listConnectors
+                        ? (await storage.listConnectors(email).catch(() => [])).map(c => ({
+                            provider: c.provider, account: c.label, enabled: c.enabled, connectedAt: c.createdAt
+                        }))
+                        : [],
                     subscription: sub ? { plan: sub.plan, status: sub.status, provider: sub.provider } : null
                 };
                 const day = new Date(now).toISOString().slice(0, 10);
