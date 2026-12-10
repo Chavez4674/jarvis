@@ -408,19 +408,26 @@ body:has(#settings.show) .setBackdrop{display:block}
 .connSoon p{margin:0}
 .connSoonTitle{margin-top:14px;font-weight:600;letter-spacing:1px}
 
-/* ===== Menu lateral: Conectores desplegable ===== */
-.sbConn{display:flex;flex-direction:column}
-.sbConnBtn{cursor:pointer}
-.sbChev{margin-left:auto;width:18px;height:18px;display:grid;place-items:center;color:var(--text-dim);transition:transform .2s}
-.sbChev .ic{width:16px;height:16px}
-.sbConn.open .sbChev{transform:rotate(180deg)}
-.sbConnList{display:flex;flex-direction:column;gap:2px;padding:2px 0 6px 18px;max-height:46vh;overflow-y:auto;overscroll-behavior:contain}
-.sbConnList[hidden]{display:none}
-.sbConnItem{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:10px;text-align:left;color:var(--text);font-size:15px}
-.sbConnItem:hover{background:rgba(255,255,255,.06)}
-.sbConnItem.soon{opacity:.6;cursor:default}
-.sbConnItem.soon:hover{background:none}
-.sbConnItem img{width:20px;height:20px;flex:none;border-radius:5px}
-.sbConnName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sbConnBadge{flex:none;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px;color:var(--text-dim)}
-.sbConnTitle{padding:8px 10px 2px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--text-dim);opacity:.8}
+/* ===== Pantalla de Conectores ===== */
+.connectorsView{padding-bottom:40px}
+.connectorsView h2{margin:16px 0 4px}
+.connIntro{margin:6px 0 14px;color:var(--text-dim)}
+.connNotice{padding:12px;border:1px dashed var(--line);border-radius:12px;color:var(--text-dim)}
+.connGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0 16px}
+.connTile{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer}
+.connTile:hover{border-color:var(--accent)}
+.connTile.connSoon{opacity:.6;cursor:default}
+.connTile.connSoon:hover{border-color:var(--line)}
+.connTile .connIcon{width:40px;height:40px;border-radius:10px}
+.connTileText{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.connTileDesc{font-size:13px;color:var(--text-dim)}
+.connBadge.on{color:var(--accent);border-color:var(--accent)}
+.connBack{padding:10px 0;color:var(--accent);font-size:16px;text-align:left}
+.connDetailHead{display:flex;align-items:center;gap:14px;margin:4px 0 6px}
+.connDetailHead h2{margin:0 0 4px}
+.connDetailHead .connIcon{width:56px;height:56px;border-radius:14px}
+.connSteps{margin:10px 0 12px;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.connectorsView .connCard{margin:12px 0;padding:14px}
+.connectorsView .connForm{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.connectorsView .connForm input{width:100%}
+.connectorsView a.memBtn{display:inline-block;text-decoration:none}

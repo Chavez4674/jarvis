@@ -25,7 +25,6 @@
         user:   '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
         gear:   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
         plug:   '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
-        chev:   '<path d="M6 9l6 6 6-6"/>',
         close:  '<path d="M6 6l12 12M18 6L6 18"/>',
         search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'
     };
@@ -90,97 +89,7 @@
             if (typeof window.openPlans === "function") window.openPlans();
         }));
     }
-
-
-    // ---------- Conectores (se despliega al tocar) ----------
-
-    const connWrap = el("div", "sbConn");
-    const connBtn = el("button", "sbItem sbConnBtn");
-    connBtn.type = "button";
-    connBtn.setAttribute("aria-expanded", "false");
-    connBtn.setAttribute("aria-controls", "sbConnList");
-    const connIc = el("span", "sbIcon");
-    connIc.appendChild(icon("plug"));
-    const connChev = el("span", "sbChev");
-    connChev.appendChild(icon("chev"));
-    connBtn.append(connIc, el("span", "sbLabel", "Conectores"), connChev);
-
-    const connList = el("div", "sbConnList");
-    connList.id = "sbConnList";
-    connList.hidden = true;
-    connWrap.append(connBtn, connList);
-    nav.appendChild(connWrap);
-
-    let connOpen = false;
-
-    function connRow(id, name, badge, onClick, soon) {
-        const row = el("button", "sbConnItem" + (soon ? " soon" : ""));
-        row.type = "button";
-        const cat = window.JX && JX.connectorsCatalog;
-        if (cat && cat.icon) {
-            const img = cat.icon(id);
-            img.width = 20;
-            img.height = 20;
-            row.appendChild(img);
-        }
-        row.appendChild(el("span", "sbConnName", name));
-        if (badge) row.appendChild(el("span", "sbConnBadge", badge));
-        if (soon) {
-            row.setAttribute("aria-disabled", "true");
-        } else {
-            row.addEventListener("click", onClick);
-        }
-        return row;
-    }
-
-    async function renderConnectors() {
-
-        connList.textContent = "";
-
-        const cat = window.JX && JX.connectorsCatalog;
-        const user = typeof currentUser !== "undefined" ? currentUser : null;
-        let providers = [];
-
-        if (user) {
-            try {
-                const res = await fetch("/api/connectors");
-                const data = await res.json().catch(function () { return {}; });
-                if (res.ok && data.available && Array.isArray(data.providers)) providers = data.providers;
-            } catch (e) { /* sin red: solo se muestran los próximamente */ }
-        }
-
-        function goSettings() {
-            closeIfMobile();
-            if (typeof toggleSettings === "function") toggleSettings();
-            setTimeout(function () {
-                const target = document.getElementById("connectorsSettings");
-                if (target && target.scrollIntoView) target.scrollIntoView({ behavior: "smooth", block: "start" });
-            }, 350);
-        }
-
-        providers.forEach(function (p) {
-            const badge = p.connected ? (p.enabled ? "Activo" : "En pausa") : "Conectar";
-            connList.appendChild(connRow(p.id, p.name, badge, goSettings, false));
-        });
-
-        if (!user && !providers.length) {
-            connList.appendChild(el("div", "sbEmpty", "Inicia sesión para conectar servicios."));
-        }
-
-        connList.appendChild(el("div", "sbConnTitle", "Próximamente"));
-
-        ((cat && cat.SOON) || []).forEach(function (p) {
-            connList.appendChild(connRow(p.id, p.name, "Próximamente", null, true));
-        });
-    }
-
-    connBtn.addEventListener("click", function () {
-        connOpen = !connOpen;
-        connList.hidden = !connOpen;
-        connBtn.setAttribute("aria-expanded", String(connOpen));
-        connWrap.classList.toggle("open", connOpen);
-        if (connOpen) renderConnectors();
-    });
+    nav.append(item("plug", "Conectores", function () { showView("connectors"); }, null, "connectors"));
 
     const recentsTitle = el("div", "sbSection", "Recientes");
     const list = el("div", "sbList");

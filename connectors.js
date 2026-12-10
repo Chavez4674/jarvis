@@ -344,13 +344,299 @@ function createGithub(doFetch) {
     };
 }
 
+// ---------- Utilidad compartida: una petición con tope de tiempo y tamaño ----------
+
+async function limitedRequest(doFetch, name, url, opts, onStatus) {
+    let res;
+    try {
+        res = await doFetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000), ...opts });
+    } catch (e) {
+        throw new ConnectorError("No pude comunicarme con " + name + ". Intenta de nuevo en un momento.");
+    }
+    if (res.status >= 300 && res.status < 400) throw new ConnectorError(name + " redirigió la consulta.");
+    if (res.status === 401) throw new ConnectorError(name + " rechazó el token (venció o fue revocado). Vuelve a conectarlo.", { revoked: true });
+    if (res.status === 403) throw new ConnectorError("El token no tiene permiso para eso. Revisa sus permisos en " + name + ".");
+    if (res.status === 404) throw new ConnectorError("No encontré eso, o el token no tiene acceso.");
+    if (res.status === 429) throw new ConnectorError(name + " limitó las consultas por ahora. Intenta de nuevo en unos minutos.");
+    if (!res.ok) throw new ConnectorError(name + " respondió con un error (" + res.status + ").");
+    const text = await readLimited(res, 1500000);
+    try { return { data: JSON.parse(text), headers: res.headers }; }
+    catch (e) { throw new ConnectorError(name + " devolvió una respuesta que no pude leer."); }
+}
+
+// ---------- Notion (solo lectura) ----------
+
+const NOTION_API = "https://api.notion.com";
+const NOTION_TOKEN_RE = /^(ntn_|secret_)[A-Za-z0-9]{20,200}$/;
+const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+
+function notionTitle(obj) {
+    const plain = arr => (Array.isArray(arr) ? arr : []).map(t => t.plain_text || "").join("");
+    if (!obj) return "";
+    if (obj.object === "database") return plain(obj.title);
+    const props = obj.properties || {};
+    for (const k of Object.keys(props)) {
+        if (props[k] && props[k].type === "title") return plain(props[k].title);
+    }
+    return "";
+}
+
+function notionBlockText(b) {
+    const body = b && b[b.type];
+    const rt = body && Array.isArray(body.rich_text) ? body.rich_text.map(t => t.plain_text || "").join("") : "";
+    if (!rt) return "";
+    if (b.type.startsWith("heading_")) return "# " + rt;
+    if (b.type === "bulleted_list_item") return "- " + rt;
+    if (b.type === "numbered_list_item") return "1. " + rt;
+    if (b.type === "to_do") return (body.checked ? "[x] " : "[ ] ") + rt;
+    return rt;
+}
+
+function createNotion(doFetch) {
+
+    // Solo GET a api.notion.com; la búsqueda de Notion es POST pero no escribe nada.
+    function nGet(token, path, params, body) {
+        const url = new URL(NOTION_API + path);
+        for (const [k, v] of Object.entries(params || {})) if (v != null && v !== "") url.searchParams.set(k, String(v));
+        if (url.origin !== NOTION_API) throw new ConnectorError("Dirección no permitida.");
+        return limitedRequest(doFetch, "Notion", url.toString(), {
+            method: body ? "POST" : "GET",
+            body: body ? JSON.stringify(body) : undefined,
+            headers: {
+                Authorization: "Bearer " + token, "Notion-Version": "2022-06-28",
+                "Content-Type": "application/json", "User-Agent": "jarvis-connector"
+            }
+        });
+    }
+
+    const tools = [
+        {
+            name: "notion_search",
+            description: "Busca páginas y bases de datos de Notion que la integración puede ver. Solo lectura.",
+            parameters: {
+                type: "object",
+                properties: {
+                    query: { type: "string", description: "Texto a buscar (vacío = lo más reciente)." },
+                    limit: { type: "integer", description: "Cuántos resultados (1 a 20). Por defecto 10." }
+                }
+            },
+            summary: a => clip(a.query || "reciente", 160),
+            async run({ token }, args) {
+                const n = Math.min(Math.max(parseInt(args.limit, 10) || 10, 1), 20);
+                const { data } = await nGet(token, "/v1/search", null, {
+                    query: clip(args.query || "", 200), page_size: n,
+                    sort: { direction: "descending", timestamp: "last_edited_time" }
+                });
+                return (Array.isArray(data.results) ? data.results : []).slice(0, n).map(r => ({
+                    id: r.id, tipo: r.object, titulo: clip(notionTitle(r), 200) || "(sin título)",
+                    editado: r.last_edited_time, url: r.url
+                }));
+            }
+        },
+        {
+            name: "notion_read_page",
+            description: "Lee el texto de una página de Notion por su id (lo da notion_search). Solo lectura.",
+            parameters: {
+                type: "object",
+                properties: { page_id: { type: "string", description: "Id de la página." } },
+                required: ["page_id"]
+            },
+            summary: a => clip(a.page_id, 60),
+            async run({ token }, args) {
+                const id = String(args.page_id || "").trim();
+                if (!UUID_RE.test(id)) throw new ConnectorError("Ese id de página no es válido.");
+                const page = (await nGet(token, "/v1/pages/" + id)).data;
+                const blocks = (await nGet(token, "/v1/blocks/" + id + "/children", { page_size: 100 })).data;
+                const text = (Array.isArray(blocks.results) ? blocks.results : [])
+                    .map(notionBlockText).filter(Boolean).join("\n");
+                return {
+                    titulo: clip(notionTitle(page), 200) || "(sin título)", url: page.url,
+                    texto: clip(text, 8000), recortado: text.length > 8000 || Boolean(blocks.has_more)
+                };
+            }
+        }
+    ];
+
+    async function validate(token) {
+        const { data } = await nGet(token, "/v1/users/me");
+        const ws = data && data.bot && data.bot.workspace_name;
+        const label = clip(ws || data.name || "Notion", 60);
+        if (!data || data.object !== "user") throw new ConnectorError("Notion no devolvió una integración válida para ese token.");
+        return { label };
+    }
+
+    return {
+        id: "notion",
+        name: "Notion",
+        description: "Busca y lee tus páginas y notas de Notion (solo lectura).",
+        tokenHint: "ntn_…",
+        tokenRe: NOTION_TOKEN_RE,
+        help: {
+            url: "https://www.notion.so/profile/integrations",
+            steps: [
+                "Entra a Notion → Integraciones y crea una integración interna nueva.",
+                "En capacidades deja SOLO \"Leer contenido\" (quita insertar y actualizar).",
+                "Copia el \"Secreto de integración\" (empieza con ntn_).",
+                "En Notion abre las páginas que quieras compartir → ⋯ → Conexiones → agrega tu integración.",
+                "Pega el secreto aquí. JARVIS solo verá las páginas que compartiste."
+            ]
+        },
+        triggers: /\b(notion|mis notas|mis p[aá]ginas|mi wiki|wiki)\b/i,
+        tools,
+        validate
+    };
+}
+
+// ---------- Slack (solo lectura) ----------
+
+const SLACK_API = "https://slack.com";
+const SLACK_TOKEN_RE = /^xox[bp]-[A-Za-z0-9-]{10,200}$/;
+const SLACK_CHANNEL_RE = /^[CGD][A-Z0-9]{6,14}$/;
+const SLACK_READ_SCOPES = new Set([
+    "channels:read", "channels:history", "groups:read", "groups:history", "im:read", "im:history",
+    "mpim:read", "mpim:history", "users:read", "search:read", "team:read", "usergroups:read",
+    "reactions:read", "pins:read", "files:read", "emoji:read", "bookmarks:read", "users.profile:read"
+]);
+const SLACK_REVOKED = new Set(["invalid_auth", "token_revoked", "account_inactive", "token_expired", "not_authed"]);
+
+function createSlack(doFetch) {
+
+    // Solo GET a slack.com/api. Slack responde 200 y avisa el error dentro del cuerpo.
+    async function sGet(token, method, params) {
+        if (!/^[a-z]+(\.[a-z]+)*$/.test(method)) throw new ConnectorError("Método no permitido.");
+        const url = new URL(SLACK_API + "/api/" + method);
+        for (const [k, v] of Object.entries(params || {})) if (v != null && v !== "") url.searchParams.set(k, String(v));
+        if (url.origin !== SLACK_API) throw new ConnectorError("Dirección no permitida.");
+        const out = await limitedRequest(doFetch, "Slack", url.toString(), {
+            method: "GET",
+            headers: { Authorization: "Bearer " + token, "User-Agent": "jarvis-connector" }
+        });
+        if (!out.data || out.data.ok !== true) {
+            const err = String((out.data && out.data.error) || "");
+            if (SLACK_REVOKED.has(err)) throw new ConnectorError("Slack rechazó el token (venció o fue revocado). Vuelve a conectarlo.", { revoked: true });
+            if (err === "missing_scope" || err === "not_allowed_token_type") throw new ConnectorError("El token no tiene permiso para eso. Revisa sus permisos en Slack.");
+            if (err === "channel_not_found" || err === "not_in_channel") throw new ConnectorError("No encontré ese canal, o la app no está dentro de él.");
+            if (err === "ratelimited") throw new ConnectorError("Slack limitó las consultas por ahora. Intenta de nuevo en unos minutos.");
+            throw new ConnectorError("Slack respondió con un error.");
+        }
+        return out;
+    }
+
+    const tools = [
+        {
+            name: "slack_list_channels",
+            description: "Lista los canales de Slack a los que el token tiene acceso. Solo lectura.",
+            parameters: { type: "object", properties: { limit: { type: "integer", description: "Cuántos (1 a 50). Por defecto 20." } } },
+            summary: () => "canales",
+            async run({ token }, args) {
+                const n = Math.min(Math.max(parseInt(args.limit, 10) || 20, 1), 50);
+                const { data } = await sGet(token, "conversations.list", {
+                    types: "public_channel,private_channel", exclude_archived: "true", limit: n
+                });
+                return (Array.isArray(data.channels) ? data.channels : []).slice(0, n).map(c => ({
+                    id: c.id, nombre: c.name, privado: Boolean(c.is_private),
+                    miembros: c.num_members, tema: clip(c.topic && c.topic.value, 150)
+                }));
+            }
+        },
+        {
+            name: "slack_read_channel",
+            description: "Lee los mensajes recientes de un canal de Slack por su id (lo da slack_list_channels). Solo lectura.",
+            parameters: {
+                type: "object",
+                properties: {
+                    channel: { type: "string", description: "Id del canal, por ejemplo C0123ABCD." },
+                    limit: { type: "integer", description: "Cuántos mensajes (1 a 30). Por defecto 15." }
+                },
+                required: ["channel"]
+            },
+            summary: a => clip(a.channel, 40),
+            async run({ token }, args) {
+                const channel = String(args.channel || "").trim();
+                if (!SLACK_CHANNEL_RE.test(channel)) throw new ConnectorError("Ese id de canal no es válido.");
+                const n = Math.min(Math.max(parseInt(args.limit, 10) || 15, 1), 30);
+                const { data } = await sGet(token, "conversations.history", { channel, limit: n });
+                return (Array.isArray(data.messages) ? data.messages : []).slice(0, n).map(m => ({
+                    usuario: m.user || m.username || m.bot_id || "?",
+                    texto: clip(m.text, 600),
+                    hora: m.ts ? new Date(parseFloat(m.ts) * 1000).toISOString() : null
+                }));
+            }
+        },
+        {
+            name: "slack_search",
+            description: "Busca mensajes en Slack (requiere un token de usuario xoxp-). Solo lectura.",
+            parameters: {
+                type: "object",
+                properties: {
+                    query: { type: "string", description: "Texto a buscar." },
+                    limit: { type: "integer", description: "Cuántos (1 a 10). Por defecto 5." }
+                },
+                required: ["query"]
+            },
+            summary: a => clip(a.query, 160),
+            async run({ token }, args) {
+                const query = String(args.query || "").trim();
+                if (!query) throw new ConnectorError("Indica qué buscar.");
+                const n = Math.min(Math.max(parseInt(args.limit, 10) || 5, 1), 10);
+                const { data } = await sGet(token, "search.messages", { query: clip(query, 200), count: n });
+                const found = (data.messages && Array.isArray(data.messages.matches)) ? data.messages.matches : [];
+                return found.slice(0, n).map(m => ({
+                    canal: m.channel && m.channel.name, usuario: m.username,
+                    texto: clip(m.text, 600), enlace: m.permalink
+                }));
+            }
+        }
+    ];
+
+    async function validate(token) {
+        const { data, headers } = await sGet(token, "auth.test");
+        const raw = headers.get("x-oauth-scopes");
+        if (raw == null) {
+            throw new ConnectorError("No pude comprobar los permisos de ese token. Usa uno creado con permisos de solo lectura.");
+        }
+        const scopes = String(raw).split(",").map(x => x.trim()).filter(Boolean);
+        const risky = scopes.filter(x => !SLACK_READ_SCOPES.has(x));
+        if (risky.length) {
+            throw new ConnectorError("Ese token permite más que leer (" + risky.slice(0, 3).join(", ") + "). " +
+                "Crea una app con permisos de solo lectura y vuelve a intentarlo.");
+        }
+        return { label: clip((data.user || "slack") + " en " + (data.team || "Slack"), 80) };
+    }
+
+    return {
+        id: "slack",
+        name: "Slack",
+        description: "Lee y busca mensajes de tus canales de Slack (solo lectura).",
+        tokenHint: "xoxp-… o xoxb-…",
+        tokenRe: SLACK_TOKEN_RE,
+        help: {
+            url: "https://api.slack.com/apps?new_app=1",
+            steps: [
+                "Crea una app de Slack nueva \"desde cero\" y elige tu espacio de trabajo.",
+                "En OAuth & Permissions agrega SOLO permisos de lectura: channels:read, channels:history, groups:read, groups:history y search:read (este último, como permiso de usuario).",
+                "Pulsa \"Install to Workspace\" y acepta.",
+                "Copia el token (xoxp-… de usuario permite buscar; xoxb-… de bot solo lee canales a los que invites la app).",
+                "Pégalo aquí. Si el token puede escribir mensajes, JARVIS lo rechaza."
+            ]
+        },
+        triggers: /\b(slack|canal|canales|mensajes del equipo)\b/i,
+        tools,
+        validate
+    };
+}
+
 // ---------- Módulo principal ----------
 
 function createConnectors({ storage, env = process.env, fetchImpl, log = console }) {
 
     const vault = createVault(env.CONNECTORS_KEY);
     const doFetch = fetchImpl || ((...a) => fetch(...a));
-    const PROVIDERS = { github: createGithub(doFetch) };
+    const PROVIDERS = {
+        github: createGithub(doFetch),
+        notion: createNotion(doFetch),
+        slack: createSlack(doFetch)
+    };
 
     const aad = (email, provider) => email + "|" + provider;
 
