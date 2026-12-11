@@ -65,6 +65,11 @@ JX.chats = {
 };
 
 
+// Id del chat actual (se crea si hace falta). app.js lo manda con cada mensaje
+// para que el servidor ubique el resumen de lo hablado antes en este chat.
+JX.chatId = () => currentChatId || (currentChatId = newId());
+
+
 /* =========================
    ESTADO DEL SERVIDOR
 ========================= */
