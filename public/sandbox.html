@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vista previa</title>
+<style>html,body{margin:0;height:100%;background:#fff}</style>
+</head>
+<body>
+<script>
+// Vista previa aislada de JARVIS: recibe la página creada por la IA y la
+// muestra. Se carga con sandbox (sin acceso a la sesión ni a la app).
+(function () {
+    var done = false;
+    window.addEventListener("message", function (e) {
+        if (done || e.source !== window.parent) return;
+        var d = e.data;
+        if (!d || d.type !== "jx-render" || typeof d.html !== "string") return;
+        done = true;
+        document.open();
+        document.write(d.html);
+        document.close();
+    });
+    window.parent.postMessage({ type: "jx-sandbox-ready" }, "*");
+})();
+</script>
+</body>
+</html>

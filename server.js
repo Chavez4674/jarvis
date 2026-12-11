@@ -120,7 +120,7 @@ const jsonSmall = express.json({ limit: "120kb" });
 
 // Rutas que reciben cuerpos más grandes (imagen, chats, PDF). Su parser
 // se aplica DENTRO de la ruta, después de comprobar la sesión.
-const jsonChat = express.json({ limit: "2mb" });
+const jsonChat = express.json({ limit: "8mb" });   // hasta 4 fotos + documentos/.zip
 const jsonChatSave = express.json({ limit: "1mb" });   // incluye versiones de mensajes editados
 const jsonUpload = express.json({ limit: "8mb" });
 
@@ -628,6 +628,20 @@ app.get("/.well-known/assetlinks.json", (req, res) => {
     );
 });
 
+// Vista previa de páginas creadas por la IA. Se carga en un iframe con
+// sandbox (origen opaco: sin acceso a la sesión ni a la API), pero con su
+// propia CSP para que la página funcione completa: JavaScript en línea,
+// fuentes, librerías por CDN e imágenes externas o generadas.
+app.get("/sandbox.html", (req, res) => {
+    res.removeHeader("X-Frame-Options");
+    res.setHeader("Content-Security-Policy",
+        "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; " +
+        "img-src * data: blob:; media-src * data: blob:; " +
+        "frame-ancestors 'self'");
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(path.join(__dirname, "public", "sandbox.html"));
+});
+
 app.use(express.static(path.join(__dirname, "public")));
 
 
@@ -804,9 +818,13 @@ function buildContextBlocks({ sources, webNote, doc, hasImage }) {
     }
 
     if (hasImage) {
+        const n = Number(hasImage) || 1;
         parts.push(
-            "El usuario adjuntó una imagen en su último mensaje. Descríbela " +
-            "o responde sobre ella según lo que pida."
+            (n > 1
+                ? "El usuario adjuntó " + n + " imágenes en su último mensaje (en orden: imagen 1, 2...). "
+                : "El usuario adjuntó una imagen en su último mensaje. ") +
+            "Obsérvalas con detalle (texto, números, gráficos, diseño) y responde según lo que pida. " +
+            "Si pide recrear un diseño o captura como página web, cópialo fielmente."
         );
     }
 
@@ -968,20 +986,23 @@ function extractProfile(body) {
 
 const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_IMAGE_CHARS = 1500000;
-const MAX_DOC_CHARS = parsePositiveInt(process.env.DOC_CHARS, 12000);
+const MAX_IMAGES = 4;
+// Varios archivos o un .zip llegan juntos como un solo documento.
+const MAX_DOC_CHARS = parsePositiveInt(process.env.DOC_CHARS, 40000);
 
 function extractAttachments(body) {
 
-    let image = null;
+    const images = [];
     let doc = null;
 
-    if (typeof body.image === "string" && body.image) {
+    const list = Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES)
+        : (typeof body.image === "string" && body.image ? [body.image] : []);
 
-        if (body.image.length > MAX_IMAGE_CHARS || !IMAGE_RE.test(body.image)) {
-            return { error: "La imagen no es válida o es demasiado grande." };
+    for (const item of list) {
+        if (typeof item !== "string" || item.length > MAX_IMAGE_CHARS || !IMAGE_RE.test(item)) {
+            return { error: "Una de las imágenes no es válida o es demasiado grande." };
         }
-
-        image = body.image;
+        images.push(item);
     }
 
     if (body.document && typeof body.document === "object") {
@@ -991,16 +1012,16 @@ function extractAttachments(body) {
             : "";
 
         const name = String(body.document.name || "documento")
-            .replace(/[^\p{L}\p{N} ._()-]/gu, "")
+            .replace(/[^\p{L}\p{N} ._()+,-]/gu, "")
             .trim()
-            .slice(0, 80) || "documento";
+            .slice(0, 120) || "documento";
 
         if (text) {
             doc = { name, text };
         }
     }
 
-    return { image, doc };
+    return { image: images[0] || null, images, doc };
 }
 
 
@@ -1211,6 +1232,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         canSearch,
         hasWeb: sources.length > 0,
         wantsFile: intent.wantsFile,
+        wantsPage: intent.wantsPage,
         // La app avisa si el mensaje vino por voz o se escribió.
         inputMode: body.inputMode === "text" ? "text" : "voice"
     };
@@ -1235,12 +1257,14 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         sources,
         webNote,
         doc: attachments.doc,
-        hasImage: Boolean(image)
+        hasImage: attachments.images.length
     });
 
     // Tope de salida: corto en voz/chat y amplio solo al crear archivos.
     const inputIsText = ctx.inputMode === "text";
-    const maxTokens = intent.wantsFile
+    const maxTokens = intent.wantsPage
+        ? parsePositiveInt(process.env.AI_MAX_TOKENS_PAGE, 14000)
+        : intent.wantsFile
         ? parsePositiveInt(process.env.AI_MAX_TOKENS_FILE, 6000)
         : inputIsText
             ? parsePositiveInt(process.env.AI_MAX_TOKENS, 2000)
@@ -1257,7 +1281,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             role: "user",
             content: [
                 { type: "text", text: last.content },
-                { type: "image_url", image_url: { url: image } }
+                ...attachments.images.map(url => ({ type: "image_url", image_url: { url } }))
             ]
         };
     }
@@ -1359,7 +1383,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             return await billing.recordUsage(req.user, {
                 inputTokens: meter.realInput || estimateTokens(meter.inputChars),
                 outputTokens: meter.realOutput || estimateTokens(meter.outputChars),
-                images: image ? 1 : 0,
+                images: attachments.images.length,
                 toolCalls: meter.toolCalls,
                 modelTier
             });
@@ -1718,6 +1742,66 @@ app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
         : "";
 
     res.status(502).json({ ok: false, error: message + detail });
+
+});
+
+
+// Imágenes de IA para las páginas web que crea JARVIS. La página trae
+// <img src="ai:descripción">; la app pide aquí varias a la vez y las pone
+// dentro de la página. Tienen su propio límite diario (no gastan el de
+// "genera una imagen"). Sin Cloudflare responde 503 y la app usa otra fuente.
+const PAGE_IMAGE_DAILY_LIMIT = parsePositiveInt(process.env.PAGE_IMAGE_DAILY_LIMIT, 30);
+const MAX_PAGE_IMAGES = 6;
+
+app.post("/api/page-images", ensureAuth, blockDuringMaintenance, async (req, res) => {
+
+    if (!CF_ACCOUNT || !CF_TOKEN) {
+        return res.status(503).json({ ok: false, fallback: true, error: "Imágenes de IA sin configurar." });
+    }
+
+    const prompts = (Array.isArray(req.body?.prompts) ? req.body.prompts : [])
+        .filter(p => typeof p === "string" && p.trim())
+        .slice(0, MAX_PAGE_IMAGES)
+        .map(p => p.trim().slice(0, 500));
+
+    if (!prompts.length) {
+        return res.status(400).json({ ok: false, error: "Faltan las descripciones." });
+    }
+
+    const email = chatOwner(req);
+
+    if (isRateLimited("page-images:" + email, 4)) {
+        return res.status(429).json({ ok: false, fallback: true, error: "Espera un momento." });
+    }
+
+    // Se reserva cupo por imagen; lo que no se pueda crear se devuelve.
+    const allowed = [];
+    for (const prompt of prompts) {
+        try {
+            if (await storage.consumeUsage(email, "pageimages", PAGE_IMAGE_DAILY_LIMIT)) allowed.push(prompt);
+        } catch (error) {
+            console.error("Imágenes de página (cuota):", error.message || error);
+            break;
+        }
+    }
+
+    const style = ", professional high quality photography, sharp focus, natural light, no text, no watermark";
+
+    const images = await Promise.all(prompts.map(async prompt => {
+        if (!allowed.includes(prompt)) return null;
+        for (const model of IMAGE_MODELS) {
+            try {
+                return await cloudflareImage(model, prompt + style);
+            } catch (error) {
+                console.error("Imagen de página (" + model + "):", error.message || error);
+                if ([401, 403, 404, 429].includes(error.status)) break;
+            }
+        }
+        await storage.refundUsage(email, "pageimages").catch(() => {});
+        return null;
+    }));
+
+    res.json({ ok: true, images, limited: allowed.length < prompts.length });
 
 });
 

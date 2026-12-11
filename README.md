@@ -11,8 +11,16 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 - **Compartir / exportar** la conversación (hoja de compartir del teléfono, o `.txt`).
 - **Instrucciones personalizadas** y personalidades: JARVIS, Amigable, Formal,
   Profesor, Conciso y Original.
-- **Fotos**: adjunta o toma una foto y pregúntale a JARVIS (📎).
-- **Documentos**: PDF (hasta 5 MB) o archivos de texto/código; JARVIS responde sobre ellos.
+- **Archivos y fotos** (📎, arrastrar y soltar, o pegar con Ctrl+V): hasta 4 fotos y 12 archivos por
+  mensaje, con miniaturas y botón para quitar cada uno. Lee PDF (hasta 5 MB), Word (.docx),
+  Excel (.xlsx), PowerPoint (.pptx), texto y código.
+- **Archivos .zip** (hasta 30 MB): se abren en el navegador; JARVIS ve la estructura de carpetas y el
+  contenido de los archivos de texto/código (omite node_modules, .git y binarios) y hasta 2 fotos.
+- **Páginas web de nivel profesional**: al pedir una página, JARVIS recibe una guía de diseño
+  (tipografía, paleta, secciones, animaciones, responsive) y pone **imágenes de IA** con
+  `<img src="ai:descripción">`. Se generan con Cloudflare (`PAGE_IMAGE_DAILY_LIMIT`, 30 al día por
+  usuario) o, sin Cloudflare, con Pollinations. La vista previa corre en `/sandbox.html` (aislada,
+  con JavaScript, fuentes y CDN) y la descarga incluye las imágenes.
 - **Búsqueda web** opcional para datos actuales (requiere clave de Tavily o Brave).
 - Modo manos libres por voz, aviso y pantalla **sin conexión**, pantalla de carga
   cuando el servidor está despertando.

@@ -43,9 +43,11 @@ function codeActions(bar, lang, code) {
 function preview(html) {
     const overlay = node("div", "previewBox");
     const close = smallButton("Cerrar vista previa", () => overlay.remove());
-    const frame = document.createElement("iframe");
-    frame.setAttribute("sandbox", "allow-scripts");
-    frame.srcdoc = html;
+    const frame = window.JXPage ? JXPage.frame(html) : document.createElement("iframe");
+    if (!window.JXPage) {
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.srcdoc = html;
+    }
     overlay.append(close, frame);
     document.body.appendChild(overlay);
 }
@@ -192,7 +194,9 @@ function printPdf(text) {
         const row = node("div", "fileRow");
         row.append(
             smallButton("👁 Vista previa", () => preview(code)),
-            smallButton("⬇ Descargar", () => download(slug(title, "pagina") + ".html", code, "text/html;charset=utf-8")),
+            smallButton("⬇ Descargar", () => (window.JXPage ? JXPage.finalize(code) : Promise.resolve(code))
+                .catch(() => code)
+                .then(html => download(slug(title, "pagina") + ".html", html, "text/html;charset=utf-8"))),
             smallButton("Copiar código", e => copyText(code, e.currentTarget))
         );
         box.append(row);

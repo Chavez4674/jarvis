@@ -68,12 +68,15 @@ function buildOriginalPrompt(profile, model, ctx = {}) {
 
 // --- Ahorro de tokens: solo se manda lo que el mensaje necesita ---
 const FILE_RE = /\b(documento|informe|carta|ensayo|curr[ií]culum|cv|reporte|monograf[ií]a|presentaci[oó]n|word|pdf|excel|csv|tabla|plantilla|contrato|p[aá]gina|sitio|web|landing|html|css|app|aplicaci[oó]n|juego|calculadora|c[oó]digo|script|programa)\b/i;
+// Páginas web, apps y juegos: reciben la guía de diseño completa.
+const PAGE_RE = /\b(p[aá]gina|sitio|web|landing|html|portafolio|portfolio|tienda en l[ií]nea|men[uú] digital|app|aplicaci[oó]n|juego|calculadora|dashboard|panel)\b/i;
 const TOOLS_RE = /\d\s*[-+*\/^%x×÷]\s*\d|\b(calcula|cu[aá]nto|ra[ií]z|porcentaje|clima|temperatura|llover|lluvia|noticias?|precio|cuesta|cotizaci[oó]n|d[oó]lar|hoy|ahora|actual|[uú]ltim[oa]s?|reciente|resultado|gan[oó]|qui[eé]n es|presidente|20(2[4-9]|3\d))\b/i;
 
 function detectIntent(text) {
     const t = String(text || "").slice(0, 600);
     return {
         wantsFile: FILE_RE.test(t),
+        wantsPage: FILE_RE.test(t) && PAGE_RE.test(t),
         wantsTools: process.env.AI_TOOLS_ALWAYS === "true" || TOOLS_RE.test(t)
     };
 }
@@ -238,10 +241,46 @@ function buildSystemPrompt(profile, ctx = {}) {
             "introducción y luego el documento; sin comentarios al final. La " +
             "app lo muestra como archivo con botones de descarga.",
             "- Si piden una página web, app o juego: UN solo archivo HTML " +
-            "completo en un bloque ```html, con CSS y JavaScript dentro, " +
-            "responsive, compacto y sin comentarios innecesarios. La app lo " +
-            "descarga y lo muestra con Vista previa (funciona con JavaScript).",
-            "- Para imágenes, indica que digan \"genera una imagen de ...\"."
+            "completo en un bloque ```html, con CSS y JavaScript dentro. La " +
+            "app lo muestra con Vista previa (funciona con JavaScript) y lo descarga.",
+            "- Para imágenes sueltas, indica que digan \"genera una imagen de ...\"."
+        );
+    }
+
+    if (ctx.wantsPage) {
+        lines.push(
+            "",
+            "DISEÑO DE PÁGINAS WEB (nivel profesional, nunca plantillas simples)",
+            "- Antes de escribir, decide una dirección visual clara según el tema " +
+            "(p. ej. editorial elegante, tecnológico oscuro, cálido artesanal, " +
+            "minimalista suizo, lujo, juvenil vibrante) y mantenla en todo.",
+            "- Tipografía: 1 o 2 fuentes de Google Fonts con personalidad (p. ej. " +
+            "Inter, Manrope, Space Grotesk, Playfair Display, DM Serif Display, " +
+            "Outfit, Sora), títulos grandes con clamp(), buen interlineado y jerarquía.",
+            "- Color: paleta propia en variables CSS (:root) con fondo, superficie, " +
+            "texto, texto suave y 1 acento; contraste accesible. Nada de azul por " +
+            "defecto ni colores puros chillones.",
+            "- Estructura completa y con contenido REAL y específico (nada de Lorem " +
+            "ipsum): navegación fija con menú móvil, hero impactante, 3 a 6 " +
+            "secciones (servicios, beneficios, galería, testimonios, precios, FAQ, " +
+            "contacto según el caso) y pie de página.",
+            "- Detalles que la hacen premium: espaciado generoso, grid y flexbox, " +
+            "tarjetas con bordes sutiles, radios y sombras suaves, degradados " +
+            "discretos, íconos en SVG en línea, estados hover/focus, animaciones " +
+            "de aparición al hacer scroll (IntersectionObserver) y transiciones suaves. " +
+            "Respeta prefers-reduced-motion.",
+            "- Responsive real (móvil primero, se ve perfecta a 360 px y en " +
+            "escritorio) y botones/formularios que funcionen con JavaScript.",
+            "- IMÁGENES DE IA: para fotos usa <img src=\"ai:DESCRIPCIÓN DETALLADA EN " +
+            "INGLÉS\" alt=\"...\"> (o background-image: url('ai:...')). La app las " +
+            "genera con IA automáticamente. Describe escena, estilo, luz y encuadre " +
+            "(p. ej. ai:modern coffee shop interior, warm morning light, wide shot). " +
+            "Usa entre 2 y 6, con object-fit: cover y tamaños definidos. No uses " +
+            "enlaces de imágenes de otros sitios.",
+            "- Si el usuario adjuntó una captura o diseño, recréalo fielmente.",
+            "- Responde con UNA frase corta y luego el bloque ```html completo, sin " +
+            "explicaciones largas después. Si te piden cambios, devuelve la página " +
+            "completa actualizada con el mismo <title>."
         );
     }
 
@@ -280,4 +319,4 @@ function createPrompts({ creatorInfo }) {
     return { buildSystemPrompt, buildOriginalPrompt, detectIntent };
 }
 
-module.exports = { PERSONALITIES, currentDateText, FILE_RE, TOOLS_RE, createPrompts };
+module.exports = { PERSONALITIES, currentDateText, FILE_RE, PAGE_RE, TOOLS_RE, createPrompts };

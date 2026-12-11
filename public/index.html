@@ -171,23 +171,19 @@
     </div>
 
     <div class="controls">
-        <div id="attachChip" class="attachChip hidden">
-            <img id="attachThumb" alt="" hidden>
-            <span id="attachIcon" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>
-            <span id="attachName"></span>
-            <button id="attachClear" type="button" aria-label="Quitar adjunto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-        </div>
+        <div id="attachChip" class="attachTray hidden" aria-label="Archivos adjuntos"></div>
         <button id="stopBtn" class="stopBtn" type="button">■ Detener</button>
         <div id="quotaChip" class="quotaChip" role="status" aria-live="polite" hidden></div>
         <div id="writeRow" class="writeRow">
             <input id="fileInput" type="file" hidden
-                   accept="image/*,.pdf,application/pdf,.txt,.md,.csv,.json,.js,.ts,.py,.html,.css,.log,.xml,.yml,.yaml,.java,.c,.cpp,.cs,.sql">
+                   multiple
+                   accept="image/*,.pdf,application/pdf,.zip,application/zip,application/x-zip-compressed,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.js,.jsx,.ts,.tsx,.py,.html,.htm,.css,.scss,.log,.xml,.svg,.yml,.yaml,.toml,.ini,.java,.kt,.swift,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.lua,.dart,.sql,.sh,.bat,.vue,.svelte">
             <input id="input" placeholder="Escribe una orden..." aria-label="Escribe una orden" autocomplete="off">
             <button class="send" aria-label="Enviar" onclick="sendText()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         </div>
         <div class="dock">
             <div class="dockSide left">
-                <button id="attachBtn" class="dockBtn" type="button" aria-label="Adjuntar foto, PDF o texto" title="Adjuntar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
+                <button id="attachBtn" class="dockBtn" type="button" aria-label="Adjuntar fotos, documentos o .zip" title="Adjuntar archivos (también puedes arrastrarlos o pegarlos)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
                 <button id="webToggle" class="dockBtn webToggle" type="button" aria-label="Búsqueda web apagada" title="Búsqueda web" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></button>
             </div>
             <button id="mic" class="mic" aria-label="Activar micrófono" onclick="toggleListening()">
@@ -198,6 +194,7 @@
                 <button class="dockBtn write" type="button" aria-label="Escribir un mensaje" title="Escribir" onclick="toggleWrite()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/></svg></button>
             </div>
         </div>
+        <p class="aiNotice">Jarvis es una IA y puede cometer errores. Comprueba las respuestas.</p>
     </div>
 
 </section>
@@ -401,6 +398,7 @@
 <script src="mejoras.js"></script>
 <script src="docx.js"></script>
 <script src="pdf.js"></script>
+<script src="pages.js"></script>
 <script src="files.js"></script>
 <script src="claude2.js"></script>
 <script src="account.js"></script>
