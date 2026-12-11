@@ -2,36 +2,239 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacidad - JARVIS</title>
-<style>body{font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;padding:20px;line-height:1.6}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090c10">
+<meta name="color-scheme" content="dark light">
+<title>Política de privacidad - JARVIS</title>
+<style>
+:root{
+    --bg:#090c10; --surface:#12171e; --surface2:#171e27; --line:#212a35;
+    --text:#eef3f6; --text-dim:#8493a1; --accent:#6ee1f5;
+    --ok:#7be8a8; --warn:#f5c26e;
+}
+@media (prefers-color-scheme:light){
+    :root{
+        --bg:#f4f7fa; --surface:#ffffff; --surface2:#eef3f7; --line:#dbe3ea;
+        --text:#10181f; --text-dim:#5a6a78; --accent:#0a7e96;
+        --ok:#13803f; --warn:#9a6100;
+    }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{
+    background:
+        radial-gradient(70% 40% at 50% 0%,rgba(110,225,245,.12),transparent 70%),
+        var(--bg);
+    color:var(--text);
+    font:400 16px/1.65 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    padding:max(20px,env(safe-area-inset-top)) 18px max(32px,env(safe-area-inset-bottom));
+    -webkit-text-size-adjust:100%;
+}
+a{color:var(--accent);text-underline-offset:2px}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.wrap{max-width:720px;margin:0 auto}
+
+/* Encabezado */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px}
+.back{
+    display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:99px;
+    border:1px solid var(--line);background:var(--surface);color:var(--text-dim);
+    text-decoration:none;font-size:14px;font-weight:500;transition:color .15s,border-color .15s;
+}
+.back:hover{color:var(--text);border-color:var(--accent)}
+.logos{display:flex;align-items:center;gap:12px}
+.logos img{height:34px;width:auto;border-radius:5px}
+.logos i{width:1px;height:24px;background:var(--line)}
+
+.hero{text-align:center;margin-bottom:30px}
+.brand{display:block;font-weight:700;font-size:14px;letter-spacing:8px;padding-left:8px;color:var(--accent);margin-bottom:10px}
+h1{font-size:clamp(26px,6vw,36px);line-height:1.15;letter-spacing:-.02em;font-weight:800}
+.lead{color:var(--text-dim);max-width:520px;margin:12px auto 0}
+.updated{
+    display:inline-block;margin-top:14px;padding:4px 12px;border-radius:99px;font-size:13px;
+    color:var(--text-dim);background:var(--surface);border:1px solid var(--line);
+}
+
+/* Resumen */
+.summary{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:26px;
+}
+.summary div{
+    background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:14px;color:var(--text-dim);
+}
+.summary strong{display:block;color:var(--text);font-size:15px;margin-bottom:2px}
+
+/* Índice */
+.toc{
+    background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin-bottom:26px;
+}
+.toc h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);margin-bottom:8px;font-weight:600}
+.toc ol{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px 16px;counter-reset:t}
+.toc li{counter-increment:t}
+.toc a{display:block;padding:6px 0;text-decoration:none;color:var(--text);font-size:15px}
+.toc a::before{content:counter(t,decimal-leading-zero) "  ";color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums}
+.toc a:hover{color:var(--accent)}
+
+/* Secciones */
+section{
+    background:var(--surface);border:1px solid var(--line);border-radius:20px;
+    padding:20px 20px 18px;margin-bottom:14px;
+}
+section h2{
+    display:flex;align-items:center;gap:12px;font-size:19px;line-height:1.3;letter-spacing:-.01em;margin-bottom:12px;
+}
+.ico{
+    flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;
+    background:rgba(110,225,245,.1);color:var(--accent);
+}
+.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+section p{color:var(--text-dim)}
+section p + p,section p + ul,section ul + p{margin-top:10px}
+section ul{list-style:none;display:grid;gap:8px}
+section li{position:relative;padding-left:22px;color:var(--text-dim)}
+section li::before{
+    content:"";position:absolute;left:4px;top:.7em;width:7px;height:7px;border-radius:50%;background:var(--accent);
+}
+section li b,section p b,section strong{color:var(--text);font-weight:600}
+.note{
+    margin-top:12px;padding:10px 14px;border-radius:12px;font-size:14px;
+    background:var(--surface2);border-left:3px solid var(--warn);color:var(--text-dim);
+}
+.note.ok{border-left-color:var(--ok)}
+
+/* Tabla de proveedores */
+.tableWrap{overflow-x:auto;margin-top:6px;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;min-width:480px}
+th,td{text-align:left;padding:10px 14px;vertical-align:top}
+th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);background:var(--surface2);font-weight:600}
+td{color:var(--text-dim);border-top:1px solid var(--line)}
+td:first-child{color:var(--text);font-weight:600;white-space:nowrap}
+
+footer{text-align:center;color:var(--text-dim);font-size:13px;margin-top:26px}
+footer a.back{margin-top:14px}
+
+@media (max-width:480px){
+    section{padding:16px 15px 14px;border-radius:18px}
+    section h2{font-size:17px}
+    .logos img{height:28px}
+}
+@media print{
+    body{background:#fff;color:#000}
+    section,.toc,.summary div{border-color:#bbb;background:#fff;break-inside:avoid}
+    .back{display:none}
+}
+</style>
 </head>
 <body>
-<h1>Política de privacidad de JARVIS</h1>
+<div class="wrap">
 
-<h2>Qué se guarda</h2>
-<ul>
-<li>De tu cuenta de Google: nombre, correo y foto.</li>
-<li>Tus chats, tu consumo diario y, si pagas un plan, el registro de la suscripción y los pagos.</li>
-<li>En tu dispositivo: ajustes, memoria y recordatorios.</li>
-</ul>
+<header class="top">
+    <a class="back" href="/">&larr; Volver a JARVIS</a>
+    <div class="logos" aria-hidden="true">
+        <img src="logo-inu.png" alt="">
+        <i></i>
+        <img src="logo-2027.png" alt="">
+    </div>
+</header>
 
-<h2>Con quién se comparte</h2>
-<ul>
-<li>Tus mensajes, fotos y documentos se envían al proveedor de inteligencia artificial (Groq por defecto) para responderte.</li>
-<li>Las búsquedas web se envían a Tavily o Brave; las consultas del clima, a Open-Meteo.</li>
-<li>Si la voz neuronal está activa, el texto de la respuesta se envía al proveedor de voz.</li>
-<li>El reconocimiento de voz lo hace tu navegador, que puede enviar el audio a su proveedor.</li>
-<li>Las descripciones para crear imágenes se envían a Cloudflare.</li>
-<li>Los pagos los procesa Lemon Squeezy.</li>
-</ul>
+<div class="hero">
+    <span class="brand">JARVIS</span>
+    <h1>Política de privacidad</h1>
+    <p class="lead">Te explicamos con claridad qué datos usa JARVIS, con quién se comparten para que la IA funcione y cómo puedes borrarlos.</p>
+    <span class="updated">Última actualización: diciembre de 2026</span>
+</div>
 
-<h2>Micrófono</h2>
-<p>Con <b>Manos libres</b> activado (viene así), el micrófono escucha mientras la app está abierta y en pantalla. Puedes apagarlo con el botón de la pantalla principal.</p>
+<div class="summary">
+    <div><strong>Tú decides</strong>Puedes borrar tu historial o tu cuenta desde Ajustes.</div>
+    <div><strong>Sin cuenta también</strong>Los comandos locales funcionan sin iniciar sesión.</div>
+    <div><strong>Proveedores externos</strong>La IA, la búsqueda y los pagos los procesan terceros.</div>
+</div>
 
-<h2>Tus opciones</h2>
-<p>En Ajustes puedes borrar tu historial o tu cuenta. Al borrar la cuenta se eliminan tu perfil, tus chats y tus sesiones. Los registros de pagos y los contadores de uso se conservan para contabilidad y para evitar abusos.</p>
+<nav class="toc" aria-label="Contenido">
+    <h2>Contenido</h2>
+    <ol>
+        <li><a href="#guardamos">Qué se guarda</a></li>
+        <li><a href="#compartimos">Con quién se comparte</a></li>
+        <li><a href="#microfono">Micrófono</a></li>
+        <li><a href="#opciones">Tus opciones</a></li>
+        <li><a href="#politicas">Políticas de terceros</a></li>
+    </ol>
+</nav>
 
-<p><a href="/">Volver a JARVIS</a></p>
+<main>
+
+<section id="guardamos">
+    <h2>
+        <span class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span>
+        Qué se guarda
+    </h2>
+    <ul>
+        <li><b>De tu cuenta:</b> si entras con Google, tu nombre, correo y foto. Si entras con código por correo, tu dirección de correo.</li>
+        <li><b>En nuestros servidores:</b> tus chats, tu consumo diario y, si pagas un plan, el registro de la suscripción y los pagos.</li>
+        <li><b>En tu dispositivo:</b> ajustes, memoria y recordatorios.</li>
+    </ul>
+</section>
+
+<section id="compartimos">
+    <h2>
+        <span class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/></svg></span>
+        Con quién se comparte
+    </h2>
+    <p>Para responderte, algunos datos viajan a servicios externos. Solo se envía lo necesario para cada función:</p>
+    <div class="tableWrap">
+        <table>
+            <thead><tr><th>Servicio</th><th>Para qué</th><th>Qué recibe</th></tr></thead>
+            <tbody>
+                <tr><td>Groq (por defecto)</td><td>Respuestas de la IA</td><td>Tus mensajes, fotos y documentos</td></tr>
+                <tr><td>Tavily o Brave</td><td>Búsquedas web</td><td>El texto de la búsqueda</td></tr>
+                <tr><td>Open-Meteo</td><td>Clima</td><td>La consulta del clima</td></tr>
+                <tr><td>Proveedor de voz</td><td>Voz neuronal (si está activa)</td><td>El texto de la respuesta</td></tr>
+                <tr><td>Tu navegador</td><td>Reconocimiento de voz</td><td>El audio, que puede ir a su proveedor</td></tr>
+                <tr><td>Cloudflare</td><td>Creación de imágenes</td><td>La descripción de la imagen</td></tr>
+                <tr><td>Lemon Squeezy</td><td>Pagos</td><td>Los datos del pago</td></tr>
+                <tr><td>Proveedor de correo</td><td>Código de inicio de sesión</td><td>Tu correo y el código</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section id="microfono">
+    <h2>
+        <span class="ico"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+        Micrófono
+    </h2>
+    <p>Con <b>Manos libres</b> activado (viene así), el micrófono escucha mientras la app está abierta y en pantalla. Puedes apagarlo con el botón de la pantalla principal.</p>
+    <p class="note">El reconocimiento de voz lo hace tu navegador, no JARVIS.</p>
+</section>
+
+<section id="opciones">
+    <h2>
+        <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>
+        Tus opciones
+    </h2>
+    <p>En <b>Ajustes</b> puedes borrar tu historial o tu cuenta. Al borrar la cuenta se eliminan tu perfil, tus chats y tus sesiones.</p>
+    <p class="note">Los registros de pagos y los contadores de uso se conservan para contabilidad y para evitar abusos.</p>
+</section>
+
+<section id="politicas">
+    <h2>
+        <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2.2 2.2L15 10.5"/></svg></span>
+        Políticas de terceros
+    </h2>
+    <p>Cada proveedor trata los datos que recibe según su propia política:</p>
+    <ul>
+        <li><a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Política de privacidad de Groq</a>, proveedor de la IA.</li>
+    </ul>
+</section>
+
+</main>
+
+<footer>
+    <p>JARVIS &middot; Política de privacidad</p>
+    <a class="back" href="/">&larr; Volver a JARVIS</a>
+</footer>
+
+</div>
 </body>
 </html>
