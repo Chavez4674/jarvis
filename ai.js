@@ -1,6 +1,6 @@
 // =====================================================
 // MODELOS DE IA: lista, selección y ajustes por modelo
-// Todo sale de la API que esté conectada (compatible con OpenAI).
+// Todo sale de la API de Anthropic (Claude) conectada en server.js.
 // =====================================================
 
 // Modelos de la API que NO sirven para chatear (audio, imagen, filtros...).
@@ -68,21 +68,13 @@ function modelParams(model, mode, env, options = {}) {
     const t = parseFloat(env.AI_TEMPERATURE);
 
     // En modo "original" se respetan los valores de fábrica del modelo.
+    // Anthropic acepta temperature de 0 a 1.
     if (mode !== "original") {
-        params.temperature = Number.isFinite(t) && t >= 0 && t <= 2 ? t : 0.6;
+        params.temperature = Number.isFinite(t) && t >= 0 && t <= 1 ? t : 0.6;
     }
 
-    // reasoning_effort solo existe en modelos de razonamiento. Por defecto
-    // "low": razonar menos gasta bastantes menos tokens.
-    const effort = ["low", "medium", "high"].includes(env.AI_REASONING_EFFORT)
-        ? env.AI_REASONING_EFFORT
-        : "low";
-
-    if (/gpt-oss|^o\d|gpt-5/i.test(model)) {
-        params.reasoning_effort = effort;
-    }
-
-    // Tope de tokens de salida (incluye el razonamiento en esos modelos).
+    // Tope de tokens de salida (en Anthropic es obligatorio: anthropic.js
+    // usa 4096 si aquí no se pide ninguno).
     if (options.maxTokens) {
         params.max_completion_tokens = options.maxTokens;
     }

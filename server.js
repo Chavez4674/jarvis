@@ -8,7 +8,7 @@ const compression = require("compression");
 const session = require("express-session");
 const passport = require("passport");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
-const OpenAI = require("openai");
+const { createAnthropicClient } = require("./anthropic");
 require("dotenv").config();
 const { createStorage } = require("./db");
 const { createSearch } = require("./search");
@@ -658,28 +658,25 @@ app.use(express.static(path.join(__dirname, "public")));
 // IA
 // =====================================================
 
-const AI_API_KEY = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
+const AI_API_KEY = process.env.ANTHROPIC_API_KEY || process.env.AI_API_KEY;
 const TTS_API_KEY = process.env.TTS_API_KEY;
 
-const client = new OpenAI({
-    // El SDK exige un valor; si falta la clave, /api/chat avisa.
+// Proveedor de IA: Anthropic (Claude), API de Mensajes (ver anthropic.js).
+const client = createAnthropicClient({
+    // Si falta la clave, /api/chat avisa antes de llamar.
     apiKey: AI_API_KEY || "sin-clave",
-    // AI_BASE_URL permite apuntar a otro servidor compatible con OpenAI
-    // (útil para pruebas). Por defecto usa Groq.
-    baseURL: process.env.AI_BASE_URL || "https://api.groq.com/openai/v1"
+    // AI_BASE_URL es opcional (proxy o gateway propio). Por defecto, api.anthropic.com.
+    baseURL: process.env.AI_BASE_URL
 });
 
-const AI_MODEL = process.env.AI_MODEL || "openai/gpt-oss-20b";
+const AI_MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
 
 
-// Visión (fotos): modelo con soporte de imágenes.
-const VISION_MODEL = process.env.AI_VISION_MODEL ||
-    "qwen/qwen3.8-27b";
+// Visión (fotos): todos los modelos Claude leen imágenes, así que por
+// defecto se usa el mismo modelo. AI_VISION_MODEL permite elegir otro.
+const VISION_MODEL = process.env.AI_VISION_MODEL || AI_MODEL;
 
-// Si usas otra API (AI_BASE_URL), define AI_VISION_MODEL para activarla.
-const VISION_ENABLED =
-    process.env.AI_VISION !== "false" &&
-    (!process.env.AI_BASE_URL || Boolean(process.env.AI_VISION_MODEL));
+const VISION_ENABLED = process.env.AI_VISION !== "false";
 
 
 // Resumen de lo hablado antes en chats largos (ver summary.js). Se actualiza
@@ -819,9 +816,10 @@ function shrinkRequest(messages, extra, error, round, attempt) {
 // Motivo entendible cuando el proveedor de IA rechaza la llamada.
 function aiErrorText(error, model) {
     const status = error && error.status;
-    if (status === 401 || status === 403) return "La API key de la IA no es válida o no tiene permiso. Revisa AI_API_KEY en el servidor.";
+    if (status === 401 || status === 403) return "La API key de Anthropic no es válida o no tiene permiso. Revisa ANTHROPIC_API_KEY en el servidor.";
     if (status === 404) return "El modelo \"" + model + "\" no existe en tu proveedor de IA. Revisa AI_MODEL / AI_MODELS.";
     if (status === 429) return "El proveedor de IA está saturado o se acabó el saldo de tu API. Intenta en un momento.";
+    if (status === 529) return "Anthropic está sobrecargado ahora mismo. Intenta en un momento.";
     if (status === 413 || isTooLarge(error)) return "El mensaje con tus archivos es demasiado grande para el modelo de IA, incluso recortado. Prueba con menos archivos o fotos, o con una parte del .zip.";
     if (status === 400) return "El proveedor de IA rechazó el mensaje (400). Prueba con otro modelo o un mensaje más corto.";
     if (status >= 500) return "El proveedor de IA está fallando ahora mismo (" + status + "). Intenta en un momento.";
@@ -1580,8 +1578,8 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                     call.function.arguments += part.function?.arguments || "";
                 }
 
-                // Groq (gpt-oss) manda el razonamiento en "reasoning";
-                // otros proveedores, en "reasoning_content".
+                // Si un modelo manda su razonamiento aparte, llega en
+                // "reasoning" (o "reasoning_content").
                 const reasoning = delta.reasoning || delta.reasoning_content;
                 if (showThinking && typeof reasoning === "string") emitThinking(reasoning);
 

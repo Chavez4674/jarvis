@@ -68,10 +68,21 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 
 ## Ahorro de tokens
 
-Para cuidar el plan gratis de la API, JARVIS reenvía solo 6 mensajes de historial, limita la
-longitud de las respuestas (más amplia solo al crear documentos o páginas), usa razonamiento
-`low` y ofrece calculadora/clima/búsqueda solo cuando el mensaje las necesita. Todo se ajusta
+Para cuidar el gasto de la API, JARVIS reenvía solo 6 mensajes de historial, limita la
+longitud de las respuestas (más amplia solo al crear documentos o páginas) y ofrece
+calculadora/clima/búsqueda solo cuando el mensaje las necesita. Todo se ajusta
 con variables (ver `.env.example`).
+
+## Proveedor de IA: Anthropic (Claude)
+
+JARVIS usa la API de Mensajes de Anthropic (`anthropic.js`, con `fetch`, sin SDK extra).
+
+1. Crea una clave en <https://console.anthropic.com/settings/keys> y ponla en `ANTHROPIC_API_KEY`.
+2. Modelos por defecto: **Gratis** `claude-haiku-5-5`, **Jarvis Pro** `claude-sonnet-5-5`,
+   **Jarvis Ultra Max** `claude-opus-5-5` (ver `AI_MODELS*` en `.env.example`).
+3. Las fotos las lee el mismo modelo (`AI_VISION_MODEL` para cambiarlo).
+
+La clave `TTS_API_KEY` (voz neuronal) es aparte: Anthropic no ofrece voz.
 
 ## Puesta en marcha
 
@@ -108,7 +119,7 @@ Todo se guarda en la base de datos (tablas `users`, `subscriptions`, `payments` 
 
 ## Variables de entorno
 
-Ver `.env.example`. Las nuevas: `LEMONSQUEEZY_*`, `PRO_*`, `PREMIUM_*`, `ALLOW_MEMORY`, `DATABASE_URL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
+Ver `.env.example`. Las nuevas: `LEMONSQUEEZY_*`, `PRO_*`, `PREMIUM_*`, `ALLOW_MEMORY`, `DATABASE_URL`, `KEEP_ALIVE`, `ANTHROPIC_API_KEY`, `AI_VISION_MODEL`,
 `TAVILY_API_KEY` / `BRAVE_API_KEY`, `SEARCH_LIMIT_USER`.
 
 ## App Android (APK/AAB)

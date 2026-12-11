@@ -4,7 +4,7 @@
 //   npm run evals        -> manda cada caso a tu modelo y revisa la respuesta
 //   npm run evals:dry    -> solo valida los casos y muestra el prompt (sin gastar tokens)
 //
-// Usa las mismas variables que el servidor (AI_API_KEY, AI_BASE_URL, AI_MODEL).
+// Usa las mismas variables que el servidor (ANTHROPIC_API_KEY, AI_BASE_URL, AI_MODEL).
 // Cada caso (evals/cases.json) tiene revisiones automáticas: largo máximo y
 // expresiones regulares que la respuesta debe / no debe cumplir.
 // Se aprueba si pasa al menos EVALS_MIN (por defecto 0.8) de los casos.
@@ -74,15 +74,15 @@ async function main() {
         return;
     }
 
-    const key = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
+    const key = process.env.ANTHROPIC_API_KEY || process.env.AI_API_KEY;
     if (!key) {
-        console.error("Falta AI_API_KEY (o GROQ_API_KEY). Usa 'npm run evals:dry' para probar sin clave.");
+        console.error("Falta ANTHROPIC_API_KEY. Usa 'npm run evals:dry' para probar sin clave.");
         process.exit(2);
     }
 
-    const OpenAI = require("openai");
-    const client = new OpenAI({ apiKey: key, baseURL: process.env.AI_BASE_URL || "https://api.groq.com/openai/v1" });
-    const model = process.env.AI_MODEL || "openai/gpt-oss-20b";
+    const { createAnthropicClient } = require("../anthropic");
+    const client = createAnthropicClient({ apiKey: key, baseURL: process.env.AI_BASE_URL });
+    const model = process.env.AI_MODEL || "claude-haiku-5-5";
     console.log("Modelo: " + model + " · " + cases.length + " casos\n");
 
     let pass = 0;
@@ -106,7 +106,7 @@ async function main() {
         const fails = grade(c, answer);
         if (!fails.length) { pass++; console.log("✅ " + c.id); }
         else { failed.push({ id: c.id, why: fails, answer }); console.log("❌ " + c.id + " — " + fails.join(" | ")); }
-        await new Promise(r => setTimeout(r, 400)); // respeta el límite del plan gratis
+        await new Promise(r => setTimeout(r, 400)); // respeta los límites de la API
     }
 
     const rate = pass / cases.length;
