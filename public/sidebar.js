@@ -407,10 +407,7 @@
             }),
             menuItem("info", "Acerca de JARVIS", function () {
                 closeMenu(); closeIfMobile();
-                showDialog("Acerca de JARVIS", [
-                    "JARVIS 4.2 — asistente virtual con voz e IA.",
-                    "Habla con él diciendo \"Hola JARVIS\" o escribe tus órdenes."
-                ]);
+                showAbout();
             })
         );
         focusFirst();
@@ -494,6 +491,79 @@
         if (extra) dlgBox.appendChild(extra);
         dlg.hidden = false;
         x.focus();
+    }
+
+    // Acerca de: la app, la IA y el creador. Todo con textContent; el texto del
+    // creador viene del servidor (CREATOR_INFO) y el nombre del modelo de los ajustes.
+    function showAbout() {
+        const box = el("div", "aboutBox");
+
+        function section(title) {
+            const s = el("section", "aboutSec");
+            s.appendChild(el("h4", "aboutH", title));
+            box.appendChild(s);
+            return s;
+        }
+
+        // La app
+        const head = el("div", "aboutHead");
+        const appIcon = el("img", "aboutIcon");
+        appIcon.src = "icon-192.png";
+        appIcon.alt = "";
+        const headText = el("div");
+        headText.append(el("strong", "aboutName", "JARVIS"));
+        const ver = el("small", "aboutVer", "Versión 4.2");
+        headText.appendChild(ver);
+        head.append(appIcon, headText);
+        box.appendChild(head);
+
+        const app = section("La app");
+        app.append(
+            el("p", "pmDialogText", "Asistente virtual con voz e inteligencia artificial. Habla con él diciendo \"Hola JARVIS\" o escribe tus órdenes."),
+            el("p", "pmDialogText", "Funciona en el navegador, se puede instalar como app y también tiene versión para Android.")
+        );
+
+        // La IA
+        const ai = section("La inteligencia artificial");
+        const list = el("ul", "aboutList");
+        [
+            "Conversa por voz y por texto, con respuestas en tiempo real.",
+            "Lee fotos, PDF, Word, Excel, PowerPoint y archivos .zip.",
+            "Crea imágenes y páginas web completas.",
+            "Busca en internet y consulta datos actuales cuando hace falta."
+        ].forEach(t => list.appendChild(el("li", null, t)));
+        ai.appendChild(list);
+        let model = "";
+        try { model = (typeof settings !== "undefined" && settings && settings.model) || ""; } catch (e) { /* sin ajustes */ }
+        if (model) ai.appendChild(el("p", "aboutModel", "Modelo activo: " + model));
+        ai.appendChild(el("p", "aboutNote", "Puede equivocarse: revisa los datos importantes."));
+
+        // El creador
+        const maker = section("El creador");
+        const logos = el("div", "aboutLogos");
+        ["logo-inu.png", "logo-2027.png"].forEach(function (src) {
+            const img = el("img", "aboutLogo");
+            img.src = src;
+            img.alt = "Logo";
+            logos.appendChild(img);
+        });
+        maker.appendChild(logos);
+        let who = "";
+        try { who = (typeof creatorInfo === "string" && creatorInfo) || ""; } catch (e) { /* sin dato */ }
+        if (who) maker.appendChild(el("p", "pmDialogText", who));
+
+        const privacy = el("a", "aboutLink", "Política de privacidad");
+        privacy.href = "privacidad.html";
+        privacy.target = "_blank";
+        privacy.rel = "noopener";
+        box.appendChild(privacy);
+
+        showDialog("Acerca de JARVIS", [], box);
+
+        // La versión real sale del servidor (package.json).
+        fetch("/api/status").then(r => r.json()).then(function (d) {
+            if (d && typeof d.version === "string" && d.version) ver.textContent = "Versión " + d.version;
+        }).catch(function () { /* se queda "4.2" */ });
     }
 
     function showShortcuts() {

@@ -528,6 +528,11 @@ const DEFAULT_CREATOR_INFO =
     "Fui creado por un estudiante de segundo año de Desarrollo de " +
     "Software (DSW) del Instituto Nacional de Usulután.";
 
+// Versión que se muestra en "Acerca de" (la de package.json).
+const APP_VERSION = (() => {
+    try { return String(require("./package.json").version || ""); } catch (e) { return ""; }
+})();
+
 const CREATOR_INFO = (process.env.CREATOR_INFO || DEFAULT_CREATOR_INFO)
     .replace(/\s+/g, " ")
     .trim()
@@ -547,6 +552,7 @@ app.get("/api/status", (req, res) => {
         ok: true,
         maintenance: maintenanceMode,
         creator: CREATOR_INFO,
+        version: APP_VERSION,
         search: search.enabled,
         tts: Boolean(TTS_API_KEY),
         vision: VISION_ENABLED,
