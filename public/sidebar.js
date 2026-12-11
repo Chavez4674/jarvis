@@ -37,6 +37,7 @@
         keys:   '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/>',
         shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',
         info:   '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+        image:  '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
         search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'
     };
 
@@ -93,7 +94,8 @@
     nav.append(
         item("home", "Inicio", function () { showView("home"); }, null, "home"),
         item("today", "Hoy", function () { showView("today"); }, null, "today"),
-        item("memory", "Memoria", function () { showView("memory"); }, null, "memory")
+        item("memory", "Memoria", function () { showView("memory"); }, null, "memory"),
+        item("image", "Imágenes", function () { if (window.JXGallery) window.JXGallery.open(); })
     );
     if (typeof window.openPlans === "function" || document.querySelector('script[src="billing.js"]')) {
         nav.append(item("plan", "Mi plan", function () {
