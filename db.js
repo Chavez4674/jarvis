@@ -48,7 +48,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         projects: new Map(),  // email -> Map(id -> proyecto)
         codes: new Map(),     // email -> código de acceso por correo
         connectors: new Map(),   // email -> Map(proveedor -> conector)
-        connectorLog: new Map()  // email -> [eventos]
+        connectorLog: new Map(), // email -> [eventos]
+        consents: new Map()      // "email|versión" -> aceptación de términos
     };
 
     const memorySessions = new session.MemoryStore();
@@ -244,6 +245,17 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     at         TIMESTAMPTZ NOT NULL DEFAULT now()
                 );
                 CREATE INDEX IF NOT EXISTS connector_log_user ON connector_log (user_email, at DESC);
+
+                -- Registro de que la persona aceptó los Términos y la Privacidad.
+                -- Solo guarda correo, versión y fechas (sin IP ni datos del dispositivo).
+                CREATE TABLE IF NOT EXISTS consents (
+                    id          BIGSERIAL PRIMARY KEY,
+                    user_email  TEXT NOT NULL,
+                    version     TEXT NOT NULL,
+                    accepted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    client_at   TIMESTAMPTZ,
+                    UNIQUE (user_email, version)
+                );
             `);
 
             state.ok = true;
@@ -1237,7 +1249,42 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         }));
     }
 
-    // Borra la cuenta; los pagos y contadores de uso se conservan.
+    // ---------- Consentimiento (Términos y Privacidad) ----------
+
+    // Guarda la aceptación de una versión. Devuelve true si es nueva y false
+    // si ya estaba registrada (la primera fecha es la que cuenta).
+    async function recordConsent(email, version, clientAt) {
+        const when = clientAt instanceof Date && !isNaN(clientAt) ? clientAt : null;
+        if (!usePg()) {
+            const key = email + "|" + version;
+            if (mem.consents.has(key)) return false;
+            mem.consents.set(key, { email, version, acceptedAt: Date.now(), clientAt: when ? when.getTime() : null });
+            return true;
+        }
+        const r = await pool.query(
+            `INSERT INTO consents (user_email, version, client_at) VALUES ($1, $2, $3)
+             ON CONFLICT (user_email, version) DO NOTHING`,
+            [email, version, when]
+        );
+        return r.rowCount > 0;
+    }
+
+    async function listConsents(email) {
+        if (!usePg()) {
+            return [...mem.consents.values()]
+                .filter(c => c.email === email)
+                .map(c => ({ version: c.version, acceptedAt: c.acceptedAt }))
+                .sort((a, b) => b.acceptedAt - a.acceptedAt);
+        }
+        const r = await pool.query(
+            "SELECT version, accepted_at FROM consents WHERE user_email = $1 ORDER BY accepted_at DESC",
+            [email]
+        );
+        return r.rows.map(x => ({ version: x.version, acceptedAt: new Date(x.accepted_at).getTime() }));
+    }
+
+    // Borra la cuenta; los pagos, los contadores de uso y el registro de
+    // aceptación de términos se conservan.
     async function deleteAccount(email) {
         await deleteAllChats(email);
         await deleteAllProjects(email);
@@ -1279,6 +1326,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         setSubscription,
         recordPayment,
         listPayments,
+        recordConsent,
+        listConsents,
         getUsage,
         nextResetAt,
         getWindow, startWindow, addWindowUsage,
