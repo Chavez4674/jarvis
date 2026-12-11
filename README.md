@@ -25,8 +25,7 @@ Asistente virtual con voz e IA (web, PWA y app Android).
   principal; vienen activadas y solo funcionan con la app abierta).
 - **Voz neuronal** opcional y de pago (`TTS_API_KEY`).
 
-- **Aviso de límite diario**: sobre el cuadro de texto se muestra "Te quedan X mensajes hoy"
-  (se pone ámbar cuando quedan pocos y rojo al llegar a 0), para que el error 429 no sorprenda.
+- **Límite de uso cada 5 horas**: el uso se mide por consumo (un mensaje largo, una foto o un modelo potente gastan más) y solo se muestra el porcentaje ("Uso: 42%"). Al llegar al 100% aparece la ventana "Sigue con JARVIS" con la hora de reinicio y los planes.
 - **Memoria entre chats**: JARVIS aprende lo que dices de ti ("me llamo...", "vivo en...", "me gusta...")
   y lo usa en todos tus chats. En la pestaña *Memoria* puedes ver, agregar y borrar datos, borrar todo
   o apagar la función.

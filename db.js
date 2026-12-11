@@ -41,6 +41,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         subs: new Map(),      // email -> suscripción
         payments: [],         // historial de pagos
         usage: new Map(),     // "email|día|tipo" -> contador
+        windows: new Map(),   // email -> { start, used } (uso por ventana de horas)
         memory: new Map(),    // email -> Map(clave -> valor)
         push: new Map(),      // endpoint -> suscripción push
         reminders: new Map(), // email -> Map(id -> recordatorio)
@@ -149,6 +150,13 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     kind       TEXT NOT NULL,
                     count      INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (user_email, day, kind)
+                );
+
+                -- Uso por consumo: ventana de N horas desde el primer mensaje.
+                CREATE TABLE IF NOT EXISTS usage_window (
+                    user_email   TEXT PRIMARY KEY,
+                    window_start BIGINT NOT NULL,
+                    used         INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS user_memory (
@@ -831,6 +839,61 @@ function createStorage({ databaseUrl, session, poolFactory }) {
             [email, day, kind]);
     }
 
+    // ---------- Uso por ventana de horas (consumo) ----------
+    //
+    // Una fila por usuario: cuándo empezó su ventana y cuántas unidades lleva.
+    // Si la ventana ya venció, la siguiente operación la reinicia en "now".
+
+    function rowWindow(r) {
+        return r ? { start: Number(r.window_start), used: Number(r.used) } : null;
+    }
+
+    // Ventana actual o null (no la reinicia).
+    async function getWindow(email) {
+        if (!usePg()) {
+            const w = mem.windows.get(email);
+            return w ? { start: w.start, used: w.used } : null;
+        }
+        const r = await pool.query(
+            "SELECT window_start, used FROM usage_window WHERE user_email = $1", [email]);
+        return rowWindow(r.rows[0]);
+    }
+
+    // Abre una ventana nueva si no hay o si ya venció. Devuelve la vigente.
+    async function startWindow(email, windowMs, now = Date.now()) {
+        if (!usePg()) {
+            const w = mem.windows.get(email);
+            if (!w || now - w.start >= windowMs) mem.windows.set(email, { start: now, used: 0 });
+            return getWindow(email);
+        }
+        await pool.query(
+            `INSERT INTO usage_window (user_email, window_start, used) VALUES ($1, $2, 0)
+             ON CONFLICT (user_email) DO UPDATE SET window_start = EXCLUDED.window_start, used = 0
+             WHERE usage_window.window_start <= $3`,
+            [email, now, now - windowMs]);
+        return getWindow(email);
+    }
+
+    // Suma unidades a la ventana vigente (o abre una nueva). Atómico en Postgres.
+    async function addWindowUsage(email, units, windowMs, now = Date.now()) {
+        units = Math.max(0, Math.round(Number(units) || 0));
+        if (!usePg()) {
+            const w = mem.windows.get(email);
+            if (!w || now - w.start >= windowMs) mem.windows.set(email, { start: now, used: units });
+            else w.used += units;
+            return getWindow(email);
+        }
+        const r = await pool.query(
+            `INSERT INTO usage_window (user_email, window_start, used) VALUES ($1, $2, $4)
+             ON CONFLICT (user_email) DO UPDATE SET
+                window_start = CASE WHEN usage_window.window_start <= $3
+                                    THEN EXCLUDED.window_start ELSE usage_window.window_start END,
+                used = CASE WHEN usage_window.window_start <= $3
+                            THEN EXCLUDED.used ELSE usage_window.used + EXCLUDED.used END
+             RETURNING window_start, used`,
+            [email, now, now - windowMs, units]);
+        return rowWindow(r.rows[0]);
+    }
 
     // ---------- Memoria del usuario (datos que JARVIS recuerda) ----------
 
@@ -1215,6 +1278,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         listPayments,
         getUsage,
         nextResetAt,
+        getWindow, startWindow, addWindowUsage,
         consumeUsage,
         listMemory, setMemory, deleteMemory, clearMemory,
         getConnector, listConnectors, saveConnector, setConnectorEnabled, touchConnector,

@@ -3251,7 +3251,7 @@ async function askAI(text){
         if(!isCurrent())
             return;
 
-        // Aviso "te quedan X mensajes hoy".
+        // Aviso de uso (porcentaje de la ventana de 5 h).
         if(window.JXQuota)
             JXQuota.fromResponse(response);
 
@@ -3317,6 +3317,9 @@ async function askAI(text){
             stopThinking();
 
             if(response.ok && data && data.ok && data.text){
+
+                if(data.usage && window.JXQuota && JXQuota.fromUsage)
+                    JXQuota.fromUsage(data.usage);
 
                 rememberExchange(text,data.text);
 
@@ -3446,6 +3449,12 @@ async function askAI(text){
                 }else if(payload.error){
 
                     streamError = payload.error;
+
+                }else if(payload.usage && typeof payload.usage === "object"){
+
+                    // Uso actualizado tras la respuesta (porcentaje de la ventana de 5 h).
+                    if(window.JXQuota && JXQuota.fromUsage)
+                        JXQuota.fromUsage(payload.usage);
 
                 }else if(payload.done){
 

@@ -12,9 +12,9 @@
         return n;
     }
 
-    function bar(label, used, max) {
+    function bar(label, used, max, text) {
         const wrap = el("div", "bl-row");
-        wrap.appendChild(el("div", "bl-label", label + ": " + used + " / " + max));
+        wrap.appendChild(el("div", "bl-label", label + ": " + (text || used + " / " + max)));
         const track = el("div", "bl-track");
         const fill = el("div", "bl-fill");
         fill.style.width = Math.min(100, max ? (used / max) * 100 : 0) + "%";
@@ -85,7 +85,14 @@
                 (sub.status === "cancelled" ? "Cancelado; activo hasta " : "Se renueva / vence el ") + d));
         }
 
-        box.appendChild(bar("Mensajes hoy", me.usage.messages, me.usage.messagesMax));
+        // Uso por consumo: solo porcentaje, se restablece cada N horas.
+        const pct = Math.max(0, Math.min(100, Number(me.usage.percent) || 0));
+        const hours = me.usage.windowHours || 5;
+        const reset = Number(me.usage.resetAt);
+        const resetTxt = reset > Date.now()
+            ? " · se restablece a las " + new Date(reset).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+            : "";
+        box.appendChild(bar("Uso (cada " + hours + " h)", pct, 100, pct + "%" + resetTxt));
         box.appendChild(bar("Búsquedas web hoy", me.usage.searches, me.usage.searchesMax));
 
         const list = el("div", "bl-plans");
@@ -94,7 +101,8 @@
             const card = el("div", "bl-card" + (p.id === me.plan.id ? " current" : ""));
             card.appendChild(el("div", "bl-name", p.name));
             card.appendChild(el("div", "bl-price", p.priceUsd ? "$" + p.priceUsd + " / mes" : "Gratis"));
-            card.appendChild(el("div", "bl-dim", p.dailyMessages + " mensajes/día · " + p.dailySearches + " búsquedas/día"));
+            const usoTxt = p.usageMultiplier > 1 ? p.usageMultiplier + "x más uso" : "Uso base";
+            card.appendChild(el("div", "bl-dim", usoTxt + " cada " + (p.windowHours || 5) + " h · " + p.dailySearches + " búsquedas/día"));
             p.features.forEach(f => card.appendChild(el("div", "bl-feat", "✓ " + f)));
 
             if (p.id === me.plan.id) {
@@ -170,4 +178,5 @@
     }
 
     window.openPlans = open;
+    window.jxStartCheckout = startCheckout;   // lo usa el aviso de límite (mejoras.js)
 })();

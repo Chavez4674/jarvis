@@ -14,7 +14,7 @@ const { createStorage } = require("./db");
 const { createSearch } = require("./search");
 const { extractPdfText } = require("./docs");
 const { createBilling } = require("./billing");
-const { requiredPlanForModel, canUseModel } = require("./plans");
+const { requiredPlanForModel, canUseModel, estimateTokens } = require("./plans");
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
 const { createConnectors } = require("./connectors");
@@ -721,6 +721,29 @@ async function modelForUser(user, requested) {
 
 }
 
+// Nivel del modelo ("free", "pro" o "premium"): los potentes gastan más uso.
+async function modelTierOf(model) {
+    try {
+        const { models } = await catalog.list();
+        return requiredPlanForModel(model, catalog.pickDefault(models));
+    } catch (e) {
+        return "free";
+    }
+}
+
+// Caracteres de texto que se envían a la IA (para estimar tokens).
+function charsOf(messages) {
+    let n = 0;
+    for (const m of messages) {
+        if (typeof m.content === "string") n += m.content.length;
+        else if (Array.isArray(m.content)) {
+            for (const part of m.content) if (part && typeof part.text === "string") n += part.text.length;
+        }
+        if (m.tool_calls) n += JSON.stringify(m.tool_calls).length;
+    }
+    return n;
+}
+
 
 
 
@@ -1039,20 +1062,19 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         return res.status(429).json({
             ok: false,
             error: quotaError,
-            quota: q
-                ? { left: 0, max: q.max, plan: q.plan, resetAt: q.resetAt }
-                : { left: 0, max: 0, resetAt: storage.nextResetAt() }
+            limitReached: true,
+            quota: q || { percent: 100, limited: true, resetAt: null }
         });
     }
 
-    // Cuántos mensajes le quedan hoy (la app lo muestra para evitar sorpresas).
+    // Porcentaje de uso de la ventana actual (la app lo muestra; nunca "te quedan X").
     try {
         const q = await billing.messageQuota(req.user);
         res.set({
-            "X-Messages-Left": String(q.left),
-            "X-Messages-Max": String(q.max),
-            "X-Messages-Plan": String(q.plan),
-            "X-Messages-Reset": String(q.resetAt)
+            "X-Usage-Percent": String(q.percent),
+            "X-Usage-Plan": String(q.plan),
+            "X-Usage-Reset": String(q.resetAt || ""),
+            "X-Usage-Window-Hours": String(q.windowHours)
         });
     } catch (e) { /* el aviso es opcional */ }
 
@@ -1061,6 +1083,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     // Con foto se usa el modelo de visión; si no, el que eligió el usuario.
     const model = image ? VISION_MODEL : await modelForUser(req.user, body.model);
+    const modelTier = image ? "free" : await modelTierOf(model);   // la foto ya se cobra aparte
 
     // Búsqueda web opcional (el usuario la activa en la app).
     let sources = [];
@@ -1250,9 +1273,13 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     const MAX_TOOL_ROUNDS = 3;
 
+    // Lo que gasta este mensaje (entrada de todas las rondas + salida).
+    const meter = { inputChars: 0, outputChars: 0, toolCalls: 0, realInput: 0, realOutput: 0 };
+
     // Pide una respuesta ofreciendo herramientas; si el modelo no las
     // admite (error 400), responde sin ellas.
     async function complete(stream, round) {
+        meter.inputChars += charsOf(messages);
         const base = { model, messages, stream };
         if (toolbox && round < MAX_TOOL_ROUNDS) {
             try {
@@ -1273,6 +1300,8 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     // En streaming se avisa al usuario cuándo se consulta un conector
     // (inicio y fin) y de cuáles salieron datos. Nunca viajan tokens.
     async function runTools(content, calls, live) {
+        meter.toolCalls += calls.length;
+        meter.outputChars += calls.reduce((n, c) => n + String(c.function?.arguments || "").length, 0);
         messages.push({ role: "assistant", content: content || null, tool_calls: calls });
         for (const call of calls) {
             resetTimeout();
@@ -1307,6 +1336,25 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     const refund = () => billing.refundMessage(req.user)
         .catch(e => console.error("Devolver cuota:", e.message));
 
+    // Cobro por consumo: se cobra una sola vez, cuando ya hay respuesta.
+    let charged = false;
+    async function chargeUsage() {
+        if (charged) return null;
+        charged = true;
+        try {
+            return await billing.recordUsage(req.user, {
+                inputTokens: meter.realInput || estimateTokens(meter.inputChars),
+                outputTokens: meter.realOutput || estimateTokens(meter.outputChars),
+                images: image ? 1 : 0,
+                toolCalls: meter.toolCalls,
+                modelTier
+            });
+        } catch (e) {
+            console.error("Cobrar uso:", e.message || e);
+            return null;
+        }
+    }
+
     try {
 
         if (!wantsStream) {
@@ -1316,6 +1364,10 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
                 const response = await complete(false, round);
                 const message = response.choices?.[0]?.message || {};
+                if (response.usage) {
+                    meter.realInput += response.usage.prompt_tokens || 0;
+                    meter.realOutput += response.usage.completion_tokens || 0;
+                }
                 if (toolbox && message.tool_calls?.length && round < MAX_TOOL_ROUNDS) {
                     await runTools(message.content, message.tool_calls, false);
                     continue;
@@ -1331,7 +1383,11 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                 throw new Error("Respuesta vacía del modelo.");
             }
 
-            return res.json({ ok: true, text, model, sources: publicSources, connectors: usedConnectors });
+            delivered = true;
+            meter.outputChars += text.length;
+            const usage = await chargeUsage();
+
+            return res.json({ ok: true, text, model, sources: publicSources, connectors: usedConnectors, usage });
         }
 
         // --- Modo streaming (Server-Sent Events sobre POST) ---
@@ -1394,6 +1450,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                 if (showThinking && typeof reasoning === "string") emitThinking(reasoning);
 
                 content += delta.content || "";
+                meter.outputChars += (delta.content || "").length +
+                    (typeof (delta.reasoning || delta.reasoning_content) === "string"
+                        ? (delta.reasoning || delta.reasoning_content).length : 0);
                 emit(filter.push(delta.content || ""));
             }
 
@@ -1424,6 +1483,8 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             await refund();
             sse(res, { error: "Respuesta vacía del modelo." });
         } else {
+            const usage = await chargeUsage();
+            if (usage) sse(res, { usage });
             sse(res, { done: true });
         }
 
@@ -1469,6 +1530,8 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     } finally {
         clearTimeout(timeout);
+        // Respuesta cortada a medias (timeout, cliente se fue): se cobra lo que llegó.
+        if (delivered && !charged) chargeUsage();
     }
 
 });

@@ -3,6 +3,14 @@
 //
 // Los límites se pueden ajustar aquí o con variables de entorno.
 // "admin" no es un plan de pago: se asigna con ADMIN_EMAILS.
+//
+// USO POR CONSUMO (no por número de mensajes):
+//   Cada plan tiene un "presupuesto" de unidades que se restablece cada
+//   USAGE_WINDOW_HOURS horas (5 por defecto), contadas desde el primer
+//   mensaje después del último reinicio. Cada mensaje gasta según su tamaño
+//   (ver usageCost): una pregunta corta casi nada, un documento largo,
+//   una foto o un modelo avanzado gastan mucho más. Al usuario solo se le
+//   muestra el porcentaje usado.
 // =====================================================
 
 function intEnv(name, fallback) {
@@ -15,7 +23,7 @@ const PLANS = {
         id: "free",
         name: "Gratis",
         priceUsd: 0,
-        dailyMessages: intEnv("DAILY_LIMIT_USER", 150),
+        usageBudget: intEnv("USAGE_BUDGET_FREE", 80000),   // unidades por ventana
         dailySearches: intEnv("SEARCH_LIMIT_USER", 30),
         images: true,
         documents: true,
@@ -25,17 +33,17 @@ const PLANS = {
         id: "pro",
         name: "Pro",
         priceUsd: Number(process.env.PRO_PRICE_USD) || 5,
-        dailyMessages: intEnv("PRO_DAILY_MESSAGES", 600),
+        usageBudget: intEnv("USAGE_BUDGET_PRO", 320000),   // unidades por ventana
         dailySearches: intEnv("PRO_DAILY_SEARCHES", 120),
         images: true,
         documents: true,
-        features: ["4x más mensajes al día", "Modelos de IA más potentes", "Más búsquedas web", "Prioridad en cuota global"]
+        features: ["4x más uso cada 5 horas", "Modelos de IA más potentes", "Más búsquedas web", "Prioridad en cuota global"]
     },
     premium: {
         id: "premium",
         name: "Premium",
         priceUsd: Number(process.env.PREMIUM_PRICE_USD) || 12,
-        dailyMessages: intEnv("PREMIUM_DAILY_MESSAGES", 2000),
+        usageBudget: intEnv("USAGE_BUDGET_PREMIUM", 1000000),   // unidades por ventana
         dailySearches: intEnv("PREMIUM_DAILY_SEARCHES", 400),
         images: true,
         documents: true,
@@ -45,7 +53,7 @@ const PLANS = {
         id: "admin",
         name: "Admin",
         priceUsd: 0,
-        dailyMessages: intEnv("DAILY_LIMIT_ADMIN", 1000),
+        usageBudget: intEnv("USAGE_BUDGET_ADMIN", 600000),   // unidades por ventana
         dailySearches: intEnv("SEARCH_LIMIT_ADMIN", 200),
         images: true,
         documents: true,
@@ -54,6 +62,41 @@ const PLANS = {
 };
 
 const PAID_PLAN_IDS = ["pro", "premium"];
+
+// ---------- Ventana y costo de cada mensaje ----------
+
+const WINDOW_HOURS = intEnv("USAGE_WINDOW_HOURS", 5);
+const WINDOW_MS = WINDOW_HOURS * 60 * 60 * 1000;
+
+// Cuánto pesa cada cosa. La salida pesa más que la entrada porque cuesta más.
+const USAGE_WEIGHTS = {
+    input: 1,          // por token que se envía a la IA (prompt, historial, documento)
+    output: 4,         // por token que responde la IA
+    image: 1500,       // por foto adjunta
+    toolCall: 400,     // por herramienta usada (búsqueda web, conectores)
+    minimum: 300       // ningún mensaje es gratis del todo
+};
+
+// Un modelo más potente gasta el presupuesto más rápido.
+const MODEL_TIER_MULTIPLIER = { free: 1, pro: 2, premium: 3 };
+
+// ≈ 4 caracteres por token (para cuando el proveedor no devuelve los tokens).
+function estimateTokens(chars) {
+    return Math.ceil(Math.max(0, Number(chars) || 0) / 4);
+}
+
+// Unidades que gasta un mensaje.
+// u = { inputTokens, outputTokens, images, toolCalls, modelTier }
+function usageCost(u) {
+    const w = USAGE_WEIGHTS;
+    const base =
+        (u.inputTokens || 0) * w.input +
+        (u.outputTokens || 0) * w.output +
+        (u.images || 0) * w.image +
+        (u.toolCalls || 0) * w.toolCall;
+    const mult = MODEL_TIER_MULTIPLIER[u.modelTier] || 1;
+    return Math.ceil(Math.max(w.minimum, base) * mult);
+}
 
 function getPlan(id) {
     return PLANS[id] || PLANS.free;
@@ -75,7 +118,8 @@ function publicPlans() {
             id: p.id,
             name: p.name,
             priceUsd: p.priceUsd,
-            dailyMessages: p.dailyMessages,
+            usageMultiplier: Math.max(1, Math.round(p.usageBudget / PLANS.free.usageBudget)),
+            windowHours: WINDOW_HOURS,
             dailySearches: p.dailySearches,
             features: p.features
         };
@@ -119,5 +163,6 @@ function canUseModel(planId, modelId, defaultModel) {
 
 module.exports = {
     PLANS, PAID_PLAN_IDS, getPlan, effectivePlanId, publicPlans,
+    WINDOW_HOURS, WINDOW_MS, USAGE_WEIGHTS, usageCost, estimateTokens,
     planRank, requiredPlanForModel, canUseModel
 };
