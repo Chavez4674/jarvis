@@ -576,3 +576,26 @@ body.lmOpen{overflow:hidden}
 .pmKeyRow:last-child{border-bottom:0}
 .pmKeyRow kbd{font:600 12.5px Inter,sans-serif;padding:3px 8px;border-radius:7px;color:var(--accent);background:rgba(110,225,245,.1);border:1px solid rgba(110,225,245,.28);white-space:nowrap}
 .pmDialogBtn{width:100%;margin-top:6px;padding:13px;border-radius:13px;background:var(--accent);color:var(--bg);font:700 15px Inter,system-ui,sans-serif;box-shadow:0 0 20px rgba(110,225,245,.3)}
+
+/* --- Crear imagen: espera con progreso y cancelar --- */
+.genWait{align-content:center;gap:10px;padding:16px;text-align:center}
+.genWaitText{font-weight:600}
+.genBar{width:min(80%,240px);height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.genBar i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s linear}
+.genWaitHint{color:var(--text-dim);font-size:12px}
+.genAsk{display:flex;gap:6px;margin-top:8px;align-items:center}
+.genAsk input{padding:6px 12px;font-size:14px;border-radius:99px}
+
+/* --- Galería de imágenes --- */
+.galBox{position:fixed;inset:0;z-index:1000;background:var(--bg);display:flex;flex-direction:column}
+.galHead{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.galHead h3{flex:1;margin:0;font-size:17px}
+.galBody{flex:1;overflow:auto;padding:12px}
+.galGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.galThumb{aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);padding:0;background:var(--surface)}
+.galThumb img{width:100%;height:100%;object-fit:cover;display:block}
+.galEmpty{color:var(--text-dim);text-align:center;padding:48px 16px}
+.galNote{font-size:12px;margin-top:12px}
+.galView{margin-top:10px}
+.galView .genImage{max-height:62vh;margin-inline:auto}
+.galPrompt{color:var(--text-dim);font-size:13px;margin:8px 0;overflow-wrap:anywhere}

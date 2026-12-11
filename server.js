@@ -1697,9 +1697,12 @@ const IMAGE_MODELS = [
     "@cf/bytedance/stable-diffusion-xl-lightning"
 ];
 
-async function cloudflareImage(model, prompt) {
+async function cloudflareImage(model, prompt, seed, signal) {
 
     const body = model.includes("flux") ? { prompt, steps: 4 } : { prompt };
+
+    // Con semilla distinta, la misma descripción da otra versión de la imagen.
+    if (Number.isInteger(seed)) body.seed = seed;
 
     const response = await fetch(
         "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(CF_ACCOUNT) +
@@ -1708,7 +1711,7 @@ async function cloudflareImage(model, prompt) {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: "Bearer " + CF_TOKEN },
             body: JSON.stringify(body),
-            signal: AbortSignal.timeout(50000)
+            signal: signal ? AbortSignal.any([AbortSignal.timeout(50000), signal]) : AbortSignal.timeout(50000)
         }
     );
 
@@ -1762,6 +1765,14 @@ app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
         return res.status(400).json({ ok: false, error: "Describe la imagen que quieres." });
     }
 
+    // Semilla opcional (variaciones: "otra versión").
+    const rawSeed = Number(req.body?.seed);
+    const seed = Number.isInteger(rawSeed) && rawSeed >= 0 && rawSeed <= 4294967295 ? rawSeed : undefined;
+
+    // Si la persona cancela (cierra la conexión), se corta el trabajo y se devuelve el cupo.
+    const abort = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) abort.abort(); });
+
     const email = chatOwner(req);
 
     try {
@@ -1778,10 +1789,18 @@ app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
 
     for (const model of IMAGE_MODELS) {
         try {
-            const image = await cloudflareImage(model, prompt);
+            const image = await cloudflareImage(model, prompt, seed, abort.signal);
+            if (abort.signal.aborted) {
+                await storage.refundUsage(email, "images").catch(() => {});
+                return;
+            }
             return res.json({ ok: true, image });
         } catch (error) {
             lastError = error;
+            if (abort.signal.aborted) {
+                await storage.refundUsage(email, "images").catch(() => {});
+                return;
+            }
             console.error("Imagen (" + model + "):", error.message || error);
             // Con clave, permiso o cuenta mal puestos otro modelo no ayuda.
             if ([401, 403, 404].includes(error.status)) break;
