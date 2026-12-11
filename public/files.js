@@ -135,6 +135,8 @@ function printPdf(text) {
 
     const baseAsk = askAI;
     askAI = function (text) {
+        imgTurn = IMG_WORD.test(String(text || ""));
+        imgTurnAt = Date.now();
         fileKind = detectKind(text);
         fileBody = null;
         fileSince = Date.now();
@@ -143,7 +145,14 @@ function printPdf(text) {
 
     const fileActive = () => Boolean(fileKind) && Date.now() - fileSince < 5 * 60 * 1000;
 
-    JX.silentSpeech = () => fileActive();
+    // Petición de imagen: mientras se crea no se lee nada (ni en español ni en
+    // inglés); solo al terminar se dice "Imagen creada".
+    const IMG_WORD = /\b(im[aá]genes?|fotos?|fotograf[ií]as?|dibuj\w*|ilustraci[oó]n|logo(tipo)?s?|[ií]cono|avatar|banner|sticker|portada|caricatura|retrato|p[oó]ster|poster|wallpaper)\b/i;
+    let imgTurn = false;
+    let imgTurnAt = 0;
+    const imgTurnActive = () => imgTurn && Date.now() - imgTurnAt < 3 * 60 * 1000;
+
+    JX.silentSpeech = () => fileActive() || imgTurnActive();
 
     // Mientras llega la respuesta, en vez del texto se muestra el avance.
     const baseRender = renderMessageBody;
@@ -241,8 +250,11 @@ function printPdf(text) {
     // "puedes dibujar un gato", "imagen de un perro".
     const IMAGE_RE = /^\s*(?:jarvis[\s,]+)?(?:(?:por favor[\s,]+)?(?:puedes|podr[ií]as|quiero|quisiera|necesito|me\s+(?:haces|puedes\s+hacer|generas|creas))\s+(?:que\s+)?)?(?:genera(?:r|me)?|gen[eé]rame|crea(?:r|me)?|cr[eé]ame|haz(?:me)?|hacer|dibuja(?:r|me)?|dib[uú]jame|dise[nñ]a(?:r|me)?|una?)\s+(?:(?:una?\s+)?(?:imagen|foto|fotograf[ií]a|dibujo|ilustraci[oó]n|logo|logotipo|[ií]cono|icon|avatar|banner|sticker|calcoman[ií]a|portada|caricatura|retrato|p[oó]ster|poster|wallpaper|fondo de pantalla|fondo)\b|(?<=dibuja\s|dibujar\s|dibújame\s|dibujame\s|diseña\s|diseñame\s))\s*(.*)$/i;
 
+    const IMAGE_DONE = "Imagen creada. Aquí está.";
+
     async function createImage(command, prompt) {
         addMessage("user", command);
+        cancelSpeech();   // mientras se crea la imagen no se lee nada
         const body = addMessage("jarvis", "Creando la imagen…");
         try {
             const res = await fetch("/api/image", {
@@ -263,7 +275,7 @@ function printPdf(text) {
             link.href = data.image;
             link.download = "imagen-jarvis." + (/image\/png/.test(data.image) ? "png" : "jpg");
             body.append(img, link);
-            speak("Aquí está tu imagen.");
+            speak(IMAGE_DONE);
         } catch (e) {
             body.textContent = e.message;
             speak(e.message);
@@ -312,10 +324,12 @@ function printPdf(text) {
                 link.download = "imagen-jarvis." + (/image\/png/.test(url) ? "png" : "jpg");
                 box.append(img, link);
                 box.dataset.state = "done";
+                if (imgTurnActive()) speak(IMAGE_DONE);
             } catch (e) {
                 box.dataset.state = "";
                 box.textContent = "";
                 box.append(node("small", "genErr", e.message), smallButton("Reintentar", run));
+                if (imgTurnActive()) speak(e.message);
             }
         };
         box._run = run;
@@ -357,7 +371,14 @@ function printPdf(text) {
         const msgs = document.querySelectorAll("#messages .message");
         const last = msgs[msgs.length - 1];
         if (body && last && last.contains(body) && Date.now() - askedAt < 3 * 60 * 1000) {
-            body.querySelectorAll(".genSlot").forEach(s => s._run && s._run());
+            const slots = body.querySelectorAll(".genSlot");
+            slots.forEach(s => s._run && s._run());
+            // Pidió una imagen pero la IA solo contestó con texto: se lee normal.
+            if (imgTurnActive() && !slots.length) {
+                imgTurn = false;
+                const t = (body.innerText || "").trim();
+                if (t) speak(t);
+            }
         }
     };
 
@@ -365,7 +386,8 @@ function printPdf(text) {
 
     processCommand = function (text) {
         const m = text.match(IMAGE_RE);
-        if (m && m[1].trim().length > 2) {
+        // Con un archivo o foto adjunta, la petición va a la IA junto con el adjunto.
+        if (m && m[1].trim().length > 2 && !hook("hasAttachment")) {
             // "una imagen de un gato" → "un gato"
             return createImage(text, text.replace(/^\s*jarvis[\s,]+/i, "").replace(IMAGE_RE, "$1").replace(/^(de|del)\s+/i, ""));
         }

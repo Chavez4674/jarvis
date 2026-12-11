@@ -1330,12 +1330,17 @@ JX.getAttachment = function(){
 
 };
 
-// Las fotos se envían una sola vez; los documentos se quedan activos.
+// Fotos y documentos se envían una sola vez, junto con la petición:
+// después de enviar, la bandeja queda vacía (no se quedan ahí).
+// Solo se conservan los que todavía se están leyendo.
 JX.afterSend = function(){
 
-    if(pending.images.length){
+    const stillLoading = pending.docs.filter(d => d.loading);
+
+    if(pending.images.length || pending.docs.length !== stillLoading.length){
 
         pending.images = [];
+        pending.docs = stillLoading;
 
         renderChip();
 
