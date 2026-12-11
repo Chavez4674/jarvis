@@ -217,6 +217,10 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 -- Chats: proyecto al que pertenecen y versiones de mensajes editados.
                 ALTER TABLE chats ADD COLUMN IF NOT EXISTS project_id TEXT;
                 ALTER TABLE chats ADD COLUMN IF NOT EXISTS versions JSONB;
+                -- Resumen de lo hablado antes (ver summary.js).
+                ALTER TABLE chats ADD COLUMN IF NOT EXISTS summary        TEXT;
+                ALTER TABLE chats ADD COLUMN IF NOT EXISTS summary_upto   INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE chats ADD COLUMN IF NOT EXISTS summary_anchor TEXT;
 
                 -- Cuándo confirmó el usuario su correo con el código. Las cuentas
                 -- anteriores a este cambio quedan en NULL y deben verificarse.
@@ -417,13 +421,19 @@ function createStorage({ databaseUrl, session, poolFactory }) {
             let map = mem.chats.get(email);
             if (!map) { map = new Map(); mem.chats.set(email, map); }
 
+            const prev = map.get(chat.id);
+
             map.set(chat.id, {
                 id: chat.id,
                 title: chat.title,
                 messages,
                 versions: chat.versions || null,
                 projectId: chat.projectId || null,
-                updatedAt: Date.now()
+                updatedAt: Date.now(),
+                // El resumen no lo manda el cliente: se conserva el que había.
+                summary: prev ? prev.summary || null : null,
+                summaryUpto: prev ? prev.summaryUpto || 0 : 0,
+                summaryAnchor: prev ? prev.summaryAnchor || null : null
             });
 
             if (map.size > MAX_CHATS_PER_USER) {
@@ -452,6 +462,56 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                 ORDER BY updated_at DESC LIMIT $2
              )`,
             [email, MAX_CHATS_PER_USER]
+        );
+    }
+
+    // Mensajes + resumen guardado (para armar el contexto de la IA).
+    async function getChatContext(email, id) {
+
+        if (!usePg()) {
+            const map = mem.chats.get(email);
+            const c = map && map.get(id);
+            return c ? {
+                messages: c.messages,
+                summary: c.summary || "",
+                upto: c.summaryUpto || 0,
+                anchor: c.summaryAnchor || null
+            } : null;
+        }
+
+        const r = await pool.query(
+            "SELECT messages, summary, summary_upto, summary_anchor FROM chats WHERE user_email = $1 AND id = $2",
+            [email, id]
+        );
+
+        const row = r.rows[0];
+
+        return row ? {
+            messages: row.messages,
+            summary: row.summary || "",
+            upto: row.summary_upto || 0,
+            anchor: row.summary_anchor || null
+        } : null;
+    }
+
+    // Guarda el resumen sin tocar updated_at (no cambia el orden de la lista).
+    async function saveSummary(email, id, { summary, upto, anchor }) {
+
+        if (!usePg()) {
+            const map = mem.chats.get(email);
+            const c = map && map.get(id);
+            if (c) {
+                c.summary = summary;
+                c.summaryUpto = upto;
+                c.summaryAnchor = anchor;
+            }
+            return;
+        }
+
+        await pool.query(
+            `UPDATE chats SET summary = $3, summary_upto = $4, summary_anchor = $5
+             WHERE user_email = $1 AND id = $2`,
+            [email, id, summary, upto, anchor]
         );
     }
 
@@ -1349,6 +1409,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         setKV,
         listChats,
         getChat,
+        getChatContext,
+        saveSummary,
         saveChat,
         deleteChat,
         deleteAllChats,

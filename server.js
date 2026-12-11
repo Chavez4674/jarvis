@@ -23,6 +23,7 @@ const { createProjects } = require("./projects-api");
 const { createMailer } = require("./mailer");
 const { createEmailAuth } = require("./auth-email");
 const { LEGAL_VERSION } = require("./legal");
+const { createSummarizer } = require("./summary");
 const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
     createModelCatalog,
@@ -681,6 +682,31 @@ const VISION_ENABLED =
     (!process.env.AI_BASE_URL || Boolean(process.env.AI_VISION_MODEL));
 
 
+// Resumen de lo hablado antes en chats largos (ver summary.js). Se actualiza
+// en segundo plano con el modelo por defecto (o SUMMARY_MODEL, p. ej. uno
+// más barato) y se manda siempre junto a los últimos mensajes.
+const SUMMARY_MODEL = process.env.SUMMARY_MODEL || AI_MODEL;
+
+const summaries = process.env.SUMMARY_ENABLED === "false" ? null : createSummarizer({
+    storage,
+    maxLen: 8000,
+    options: {
+        after: parsePositiveInt(process.env.SUMMARY_AFTER_MESSAGES, 12),
+        step: parsePositiveInt(process.env.SUMMARY_STEP, 4),
+        maxChars: parsePositiveInt(process.env.SUMMARY_CHARS, 1800)
+    },
+    complete: async messages => {
+        const response = await createCompletion(
+            client,
+            { model: SUMMARY_MODEL, messages, stream: false },
+            modelParams(SUMMARY_MODEL, "jarvis", process.env, { maxTokens: 1200 }),
+            { signal: AbortSignal.timeout(45000) }
+        );
+        return stripThinking(response.choices?.[0]?.message?.content || "");
+    }
+});
+
+
 // Lista de modelos de la API conectada. AI_MODELS (opcional) limita
 // cuáles se pueden elegir. Los ids se separan por coma.
 const catalog = createModelCatalog({
@@ -1300,7 +1326,17 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     // Perfil (nombre, edad, ocupación) que llenó en la pantalla de bienvenida.
     const profileText = await emailAuth.profilePrompt(userEmail);
 
-    const systemPrompt = basePrompt + profileText + memoryText + projectText + connectorNote + buildContextBlocks({
+    // Resumen de lo que ya salió de la ventana de mensajes (chats largos).
+    // Sin chatId válido (o si algo no cuadra) simplemente no se agrega.
+    const chatIdForSummary = typeof body.chatId === "string" && CHAT_ID_RE.test(body.chatId)
+        ? body.chatId
+        : null;
+
+    const summaryText = summaries && !image
+        ? await summaries.contextFor(userEmail, chatIdForSummary, conversation)
+        : "";
+
+    const systemPrompt = basePrompt + profileText + memoryText + projectText + summaryText + connectorNote + buildContextBlocks({
         sources,
         webNote,
         doc: attachments.doc,

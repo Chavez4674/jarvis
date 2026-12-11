@@ -3267,6 +3267,7 @@ async function askAI(text){
                         document:att.document || undefined,
                         webSearch:webSearch || undefined,
                         projectId:hook("projectId") || undefined,
+                        chatId:hook("chatId") || undefined,
                         showThinking:hook("showThinking") === true || undefined
                     }),
 
