@@ -1034,7 +1034,7 @@ function setupVoice(){
         new SpeechRecognition();
 
     recognition.lang =
-        "es-SV";
+        voiceLang();
 
     /*
        IMPORTANTE: continuous=false.
@@ -1338,10 +1338,25 @@ if(window.speechSynthesis){
 }
 
 
+// Idioma de voz elegido en el menú de la cuenta (Idioma ›). Por defecto es-SV.
+function voiceLang(){
+
+    try{
+        return localStorage.getItem("jx.voiceLang") || "es-SV";
+    }catch(e){
+        return "es-SV";
+    }
+
+}
+
+
 function pickSpanishVoice(){
 
     if(!cachedVoices.length)
         return null;
+
+    const prefix =
+        voiceLang().slice(0,2).toLowerCase();
 
     const spanishVoices =
         cachedVoices.filter(
@@ -1349,7 +1364,7 @@ function pickSpanishVoice(){
             v.lang &&
             v.lang
             .toLowerCase()
-            .startsWith("es")
+            .startsWith(prefix)
         );
 
     if(!spanishVoices.length)
@@ -1364,7 +1379,7 @@ function pickSpanishVoice(){
     */
 
     const malePattern =
-        /male|hombre|jorge|diego|pablo|carlos|javier|enrique|juan|miguel|mateo|leo/i;
+        /male|hombre|jorge|diego|pablo|carlos|javier|enrique|juan|miguel|mateo|leo|david|guy|mark|daniel/i;
 
     const male =
         spanishVoices.find(
@@ -1787,7 +1802,7 @@ function speakPart(turn,text){
         );
 
     u.lang =
-        "es-SV";
+        voiceLang();
 
     u.rate =
         .95;
