@@ -599,3 +599,18 @@ body.lmOpen{overflow:hidden}
 .galView{margin-top:10px}
 .galView .genImage{max-height:62vh;margin-inline:auto}
 .galPrompt{color:var(--text-dim);font-size:13px;margin:8px 0;overflow-wrap:anywhere}
+
+/* --- Acerca de --- */
+.pmDialogBox:has(.aboutBox){max-width:440px;max-height:88vh;overflow:auto}
+.aboutHead{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.aboutIcon{width:56px;height:56px;border-radius:14px;flex:none}
+.aboutName{display:block;font:700 20px Orbitron,sans-serif;letter-spacing:1px}
+.aboutVer{color:var(--text-dim)}
+.aboutSec{padding:14px 0 4px;border-top:1px solid var(--line);margin-top:12px}
+.aboutH{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--accent)}
+.aboutList{margin:0 0 8px;padding-left:18px;font-size:15px;line-height:1.5;color:var(--text-dim)}
+.aboutModel{font-size:13px;color:var(--text);margin:6px 0}
+.aboutNote{font-size:12px;color:var(--text-dim);margin:0 0 6px}
+.aboutLogos{display:flex;align-items:center;justify-content:center;gap:22px;margin:4px 0 12px;padding:12px;border-radius:14px;background:rgba(255,255,255,.04)}
+.aboutLogo{height:64px;width:auto;max-width:44%;object-fit:contain}
+.aboutLink{display:inline-block;margin-top:10px;font-size:13px;color:var(--text-dim)}
