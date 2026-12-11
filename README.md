@@ -97,7 +97,7 @@ Los usuarios pueden borrar su historial desde Ajustes > *Borrar mi historial de 
 
 ## Planes de pago
 
-Planes: **Gratis**, **Pro** y **Premium** (más **Admin** para los correos de `ADMIN_EMAILS`). Los límites diarios de mensajes y búsquedas web dependen del plan y se definen en `plans.js`.
+Planes: **Gratis**, **Jarvis Pro** y **Jarvis Ultra Max** (más **Admin** para los correos de `ADMIN_EMAILS`). Los límites diarios de mensajes y búsquedas web dependen del plan y se definen en `plans.js`.
 
 Todo se guarda en la base de datos (tablas `users`, `subscriptions`, `payments` y `usage`), por lo que sobrevive a reinicios. **En producción `DATABASE_URL` es obligatoria** (`ALLOW_MEMORY=true` solo para pruebas).
 
