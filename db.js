@@ -809,6 +809,9 @@ function createStorage({ databaseUrl, session, poolFactory }) {
     // Suma 1 solo si no supera "max". Atómico en Postgres. Devuelve true si se permitió.
     async function consumeUsage(email, kind, max) {
         const day = dayKey();
+        // La columna "count" es INTEGER (int4): un tope mayor (p. ej. Number.MAX_SAFE_INTEGER)
+        // hace que Postgres falle con "out of range for type integer".
+        max = Math.min(Number(max) || 0, 2147483647);
         if (!usePg()) {
             const key = email + "|" + day + "|" + kind;
             const used = mem.usage.get(key) || 0;
