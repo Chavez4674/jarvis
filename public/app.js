@@ -3120,6 +3120,9 @@ async function askAI(text){
 
         if(final){
 
+            // Si quedó un marcador sin cerrar, no se lee.
+            speakBuf = speakBuf.replace(/\[\[\s*imagen[^\]]*$/i,"");
+
             if(speakBuf.trim())
                 speakPart(turn,speakBuf);
 
@@ -3133,10 +3136,14 @@ async function askAI(text){
         // trocear de más: mínimo ~30 caracteres por bloque.
         const re = /[.!?…]+(?=\s)|\n/g;
 
+        // Un marcador [[imagen: ...]] a medio llegar se espera completo.
+        const openMark = speakBuf.search(/\[\[?\s*(?:imagen[^\]]*)?$/i);
+        const readable = openMark >= 0 ? speakBuf.slice(0,openMark) : speakBuf;
+
         let cut = -1;
         let m;
 
-        while((m = re.exec(speakBuf)) !== null){
+        while((m = re.exec(readable)) !== null){
 
             cut = m.index + m[0].length;
 
@@ -3194,6 +3201,9 @@ async function askAI(text){
                 speakBuf += part;
 
         });
+
+        // El marcador [[imagen: ...]] (descripción en inglés) nunca se lee.
+        speakBuf = speakBuf.replace(/\[\[\s*imagen\s*:[^\]]*\]\]/gi,"");
 
         flushSpeech(false);
 
