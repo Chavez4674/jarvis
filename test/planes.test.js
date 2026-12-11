@@ -21,20 +21,20 @@ test("los beneficios usan los números reales de cada plan", () => {
     assert.ok(byId.premium.usageMultiplier > byId.pro.usageMultiplier);
 });
 
-test("modelos por plan: Pro tiene uno más y Ultra Max tiene todos", () => {
+test("modelos por plan: Pro tiene uno más que Gratis y Ultra Max tiene todos", () => {
     const old = { ...process.env };
-    process.env.AI_MODELS_PRO = "openai/gpt-oss-120b,qwen/qwen3.8-27b";
-    process.env.AI_MODELS_PREMIUM = "llama-3.3-70b-versatile";
+    process.env.AI_MODELS_PRO = "openai/gpt-oss-120b";
+    process.env.AI_MODELS_PREMIUM = "qwen/qwen3.8-27b";
     try {
         const def = "openai/gpt-oss-20b";
-        for (const m of [def, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile"]) {
+        for (const m of [def, "openai/gpt-oss-120b", "qwen/qwen3.8-27b"]) {
             assert.strictEqual(canUseModel("premium", m, def), true, "Ultra Max usa " + m);
         }
         assert.strictEqual(canUseModel("free", def, def), true);
         assert.strictEqual(canUseModel("free", "openai/gpt-oss-120b", def), false);
-        assert.strictEqual(canUseModel("pro", "qwen/qwen3.8-27b", def), true);
-        assert.strictEqual(canUseModel("pro", "llama-3.3-70b-versatile", def), false);
-        assert.strictEqual(requiredPlanForModel("llama-3.3-70b-versatile", def), "premium");
+        assert.strictEqual(canUseModel("pro", "openai/gpt-oss-120b", def), true);
+        assert.strictEqual(canUseModel("pro", "qwen/qwen3.8-27b", def), false);
+        assert.strictEqual(requiredPlanForModel("qwen/qwen3.8-27b", def), "premium");
     } finally {
         process.env = old;
     }
