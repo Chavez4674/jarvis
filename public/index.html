@@ -55,6 +55,17 @@
 
         <div id="loginMain">
 
+        <label class="consent" id="consentBox" for="termsCheck">
+            <input type="checkbox" id="termsCheck">
+            <span>
+                Acepto los <a href="/terminos.html" target="_blank" rel="noopener">Términos de uso</a>
+                y declaro conocer la <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad de JARVIS</a>
+                y la <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Política de privacidad de Groq</a>,
+                el proveedor de la IA.
+            </span>
+        </label>
+        <div id="consentHint" class="consentHint" role="alert" hidden>Marca la casilla para continuar con tu cuenta.</div>
+
         <a class="googleBtn" href="/auth/google">
 
             <svg viewBox="0 0 48 48">
@@ -110,10 +121,9 @@
         </button>
 
         <p class="loginLegal">
-            Al continuar, declara conocer la
-            <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Política de privacidad</a>
-            de Groq, el proveedor de la IA, y la
-            <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad de JARVIS</a>.
+            Usar JARVIS sin cuenta también implica aceptar los
+            <a href="/terminos.html" target="_blank" rel="noopener">Términos de uso</a> y la
+            <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>.
         </p>
 
         <div id="loginError" class="loginError">
@@ -410,6 +420,7 @@
 <script src="files.js"></script>
 <script src="galeria.js"></script>
 <script src="claude2.js"></script>
+<script src="consent.js"></script>
 <script src="account.js"></script>
 <script src="connectors.js"></script>
 

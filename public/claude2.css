@@ -469,3 +469,23 @@ body:not(.chat) .projChip{display:none}
     .loginScreen .brandLogos .jxLogo{height:46px}
     .loginHeading{font-size:20px}
 }
+
+/* ===== Login: casilla de aceptación ===== */
+.consent{
+    display:flex;align-items:flex-start;gap:12px;text-align:left;cursor:pointer;
+    margin:0 0 14px;padding:12px 14px;border-radius:14px;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);
+    font:400 13px/1.55 Inter,system-ui,sans-serif;color:var(--text-dim);
+    transition:border-color .15s,background .15s;
+}
+.consent:hover{border-color:rgba(110,225,245,.35)}
+.consent input{
+    flex:none;width:20px;height:20px;min-height:0;margin:1px 0 0;padding:0;
+    accent-color:var(--accent);cursor:pointer;border-radius:5px;
+}
+.consent a{color:var(--accent);text-underline-offset:2px}
+.consent.needs{border-color:#ff7a8e;background:rgba(255,90,120,.07);animation:consentShake .3s}
+.consentHint{margin:-6px 0 12px;text-align:left;font:500 13px Inter,system-ui,sans-serif;color:#ff7a8e}
+.consentHint[hidden]{display:none}
+@keyframes consentShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@media (prefers-reduced-motion:reduce){.consent.needs{animation:none}}
