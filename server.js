@@ -745,12 +745,50 @@ async function modelTierOf(model) {
     }
 }
 
+// El proveedor rechaza el mensaje por tamaño (contexto o tokens por minuto).
+function isTooLarge(error) {
+    const text = String((error && error.message) || "");
+    return Boolean(error) && (error.status === 413 ||
+        /too large|request_too_large|context.length|context window|maximum context|reduce the length|prompt is too long|tokens per minute|\bTPM\b/i.test(text));
+}
+
+// Achica la petición para reintentar: menos tokens de respuesta, documento
+// recortado, historial más corto y, si hace falta, menos fotos.
+function shrinkRequest(messages, extra, error, round, attempt) {
+    const m = String(error.message || "").match(/Limit\s*:?\s*(\d+)[^\d]+Requested\s*:?\s*(\d+)/i);
+    const ratio = m ? Math.max(0.2, Math.min(0.75, Number(m[1]) / Number(m[2]) * 0.8)) : 0.5;
+
+    for (const key of ["max_completion_tokens", "max_tokens"]) {
+        if (extra[key]) extra[key] = Math.max(1200, Math.floor(extra[key] * ratio));
+    }
+
+    const sys = messages[0];
+    if (sys && typeof sys.content === "string") {
+        sys.content = sys.content.replace(/(<<<INICIO_DOCUMENTO\n)([\s\S]*?)(\nFIN_DOCUMENTO>>>)/, (all, a, doc, c) =>
+            a + doc.slice(0, Math.floor(doc.length * ratio)) +
+            "\n[… recortado para caber en el límite del modelo de IA …]" + c);
+    }
+
+    // Historial: sin herramientas de por medio, se dejan solo los últimos mensajes.
+    if (round === 0 && messages.length > 3) {
+        messages.splice(1, messages.length - 3);
+    }
+
+    // Segundo intento: si había varias fotos, se manda solo la primera.
+    const last = messages[messages.length - 1];
+    if (attempt >= 1 && last && Array.isArray(last.content)) {
+        let kept = 0;
+        last.content = last.content.filter(p => p.type !== "image_url" || kept++ < 1);
+    }
+}
+
 // Motivo entendible cuando el proveedor de IA rechaza la llamada.
 function aiErrorText(error, model) {
     const status = error && error.status;
     if (status === 401 || status === 403) return "La API key de la IA no es válida o no tiene permiso. Revisa AI_API_KEY en el servidor.";
     if (status === 404) return "El modelo \"" + model + "\" no existe en tu proveedor de IA. Revisa AI_MODEL / AI_MODELS.";
     if (status === 429) return "El proveedor de IA está saturado o se acabó el saldo de tu API. Intenta en un momento.";
+    if (status === 413 || isTooLarge(error)) return "El mensaje con tus archivos es demasiado grande para el modelo de IA, incluso recortado. Prueba con menos archivos o fotos, o con una parte del .zip.";
     if (status === 400) return "El proveedor de IA rechazó el mensaje (400). Prueba con otro modelo o un mensaje más corto.";
     if (status >= 500) return "El proveedor de IA está fallando ahora mismo (" + status + "). Intenta en un momento.";
     if (error && /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed/i.test(String(error.message || error.code || ""))) {
@@ -1233,6 +1271,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         hasWeb: sources.length > 0,
         wantsFile: intent.wantsFile,
         wantsPage: intent.wantsPage,
+        canImage: Boolean(CF_ACCOUNT && CF_TOKEN),
         // La app avisa si el mensaje vino por voz o se escribió.
         inputMode: body.inputMode === "text" ? "text" : "voice"
     };
@@ -1316,7 +1355,22 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     // Pide una respuesta ofreciendo herramientas; si el modelo no las
     // admite (error 400), responde sin ellas.
+    // Si el proveedor dice que el mensaje es muy grande (archivos, .zip,
+    // fotos), se achica y se reintenta hasta 3 veces antes de rendirse.
     async function complete(stream, round) {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                return await completeOnce(stream, round);
+            } catch (error) {
+                if (attempt >= 3 || !isTooLarge(error) || controller.signal.aborted) throw error;
+                console.error("IA: mensaje muy grande, se recorta y reintenta (" + (attempt + 1) + "):", String(error.message || "").slice(0, 200));
+                shrinkRequest(messages, extra, error, round, attempt);
+                resetTimeout();
+            }
+        }
+    }
+
+    async function completeOnce(stream, round) {
         meter.inputChars += charsOf(messages);
         const base = { model, messages, stream };
         if (toolbox && round < MAX_TOOL_ROUNDS) {
@@ -1328,7 +1382,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                     { signal: controller.signal }
                 );
             } catch (error) {
-                if (error.status !== 400 || round > 0) throw error;
+                if (error.status !== 400 || round > 0 || isTooLarge(error)) throw error;
                 console.error("Herramientas no admitidas:", error.message);
             }
         }

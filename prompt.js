@@ -186,6 +186,12 @@ function buildSystemPrompt(profile, ctx = {}) {
               "conocimiento puede estar desactualizado. Para noticias, precios, " +
               "clima o resultados recientes, sugiere consultarlos en una fuente " +
               "actual.",
+        ctx.canImage
+            ? "- SÍ puedes crear imágenes (fotos, dibujos, íconos, logos, ilustraciones). " +
+              "Si te piden una, responde con una frase corta y en una línea aparte " +
+              "exactamente: [[imagen: descripción detallada en inglés]] (la app la " +
+              "crea). Nunca digas que no puedes generar imágenes."
+            : "- Esta app no tiene activada la creación de imágenes; si la piden, dilo en una frase.",
         "- No afirmes que controlaste el teléfono, abriste apps o ejecutaste " +
         "acciones: eso lo hacen los comandos locales de la aplicación, no tú.",
         "- Si no puedes hacer algo, dilo en una frase y ofrece lo más cercano " +

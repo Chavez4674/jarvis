@@ -1434,8 +1434,8 @@ async function imageToDataUrl(file){
 
     let out = canvas.toDataURL("image/jpeg",quality);
 
-    // El servidor acepta hasta ~1.5 millones de caracteres por foto.
-    while(out.length > 1150000 && quality > 0.35){
+    // ~900 mil caracteres por foto: así 4 fotos caben en el límite de la IA (~4 MB por mensaje).
+    while(out.length > 900000 && quality > 0.35){
 
         quality -= 0.1;
 
@@ -1443,7 +1443,7 @@ async function imageToDataUrl(file){
 
     }
 
-    if(out.length > 1150000){
+    if(out.length > 900000){
 
         canvas.width = Math.round(canvas.width * 0.7);
         canvas.height = Math.round(canvas.height * 0.7);
