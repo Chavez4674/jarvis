@@ -239,7 +239,7 @@ function printPdf(text) {
 
     // "genera una imagen de...", "quiero una foto de...", "necesito un logo de...",
     // "puedes dibujar un gato", "imagen de un perro".
-    const IMAGE_RE = /^\s*(?:jarvis[\s,]+)?(?:(?:por favor[\s,]+)?(?:puedes|podr[ií]as|quiero|quisiera|necesito|me\s+(?:haces|puedes\s+hacer|generas|creas))\s+(?:que\s+)?)?(?:genera(?:r|me)?|gen[eé]rame|crea(?:r|me)?|cr[eé]ame|haz(?:me)?|hacer|dibuja(?:r|me)?|dib[uú]jame|dise[nñ]a(?:r|me)?|una?)\s+(?:(?:una?\s+)?(?:imagen|foto|dibujo|ilustraci[oó]n|logo|logotipo|p[oó]ster|poster|wallpaper|fondo de pantalla)\b|(?<=dibuja\s|dibujar\s|dibújame\s|dibujame\s|diseña\s|diseñame\s))\s*(.*)$/i;
+    const IMAGE_RE = /^\s*(?:jarvis[\s,]+)?(?:(?:por favor[\s,]+)?(?:puedes|podr[ií]as|quiero|quisiera|necesito|me\s+(?:haces|puedes\s+hacer|generas|creas))\s+(?:que\s+)?)?(?:genera(?:r|me)?|gen[eé]rame|crea(?:r|me)?|cr[eé]ame|haz(?:me)?|hacer|dibuja(?:r|me)?|dib[uú]jame|dise[nñ]a(?:r|me)?|una?)\s+(?:(?:una?\s+)?(?:imagen|foto|fotograf[ií]a|dibujo|ilustraci[oó]n|logo|logotipo|[ií]cono|icon|avatar|banner|sticker|calcoman[ií]a|portada|caricatura|retrato|p[oó]ster|poster|wallpaper|fondo de pantalla|fondo)\b|(?<=dibuja\s|dibujar\s|dibújame\s|dibujame\s|diseña\s|diseñame\s))\s*(.*)$/i;
 
     async function createImage(command, prompt) {
         addMessage("user", command);
@@ -269,6 +269,97 @@ function printPdf(text) {
             speak(e.message);
         }
     }
+
+    // ---------- Imágenes pedidas a la IA en la conversación ----------
+    // La IA responde con [[imagen: descripción en inglés]] y aquí se crea.
+    const MARK_TEST = /\[\[\s*imagen\s*:/i;
+    const MARK_SPLIT = /(\[\[\s*imagen\s*:[^\]]{3,600}\]\])/i;
+    const genCache = new Map();
+    let askedAt = 0;
+
+    async function fetchImage(prompt) {
+        if (genCache.has(prompt)) return genCache.get(prompt);
+        const job = fetch("/api/image", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt })
+        }).then(async res => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.image) throw new Error(data.error || "No pude crear la imagen.");
+            return data.image;
+        });
+        genCache.set(prompt, job);
+        job.catch(() => genCache.delete(prompt));
+        return job;
+    }
+
+    function imageSlot(prompt) {
+        const box = node("div", "genSlot");
+        const run = async function () {
+            if (box.dataset.state === "busy" || box.dataset.state === "done") return;
+            box.dataset.state = "busy";
+            box.textContent = "";
+            box.append(node("div", "genWait", "Creando la imagen…"));
+            try {
+                const url = await fetchImage(prompt);
+                box.textContent = "";
+                const img = node("img", "genImage");
+                img.alt = prompt;
+                img.onload = () => typeof scrollMessages === "function" && scrollMessages();
+                img.src = url;
+                const link = node("a", "fileBtn", "⬇ Descargar imagen");
+                link.href = url;
+                link.download = "imagen-jarvis." + (/image\/png/.test(url) ? "png" : "jpg");
+                box.append(img, link);
+                box.dataset.state = "done";
+            } catch (e) {
+                box.dataset.state = "";
+                box.textContent = "";
+                box.append(node("small", "genErr", e.message), smallButton("Reintentar", run));
+            }
+        };
+        box._run = run;
+        box.append(smallButton("🎨 Crear imagen", run));
+        return box;
+    }
+
+    function mountImageSlots(body) {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        const found = [];
+        while (walker.nextNode()) if (MARK_TEST.test(walker.currentNode.nodeValue)) found.push(walker.currentNode);
+        found.forEach(function (n) {
+            const frag = document.createDocumentFragment();
+            n.nodeValue.split(MARK_SPLIT).forEach(function (part) {
+                const m = part.match(/^\[\[\s*imagen\s*:\s*([^\]]+)\]\]$/i);
+                frag.append(m ? imageSlot(m[1].trim()) : document.createTextNode(part));
+            });
+            n.replaceWith(frag);
+        });
+    }
+
+    const renderBase2 = renderMessageBody;
+    renderMessageBody = function (body, text) {
+        const out = renderBase2.apply(this, arguments);
+        if (body && MARK_TEST.test(String(text || ""))) mountImageSlots(body);
+        return out;
+    };
+
+    const askBase2 = askAI;
+    askAI = function () {
+        askedAt = Date.now();
+        return askBase2.apply(this, arguments);
+    };
+
+    const decorateBase2 = JX.decorate;
+    JX.decorate = function (body) {
+        if (decorateBase2) decorateBase2.apply(this, arguments);
+        // Solo en respuestas nuevas (no al abrir chats viejos) se crea sola.
+        const msgs = document.querySelectorAll("#messages .message");
+        const last = msgs[msgs.length - 1];
+        if (body && last && last.contains(body) && Date.now() - askedAt < 3 * 60 * 1000) {
+            body.querySelectorAll(".genSlot").forEach(s => s._run && s._run());
+        }
+    };
 
     const base = processCommand;
 

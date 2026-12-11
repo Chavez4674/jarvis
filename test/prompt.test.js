@@ -56,3 +56,8 @@ test("las páginas web reciben la guía de diseño e imágenes de IA", () => {
     assert.ok(t.length < 13000, "el prompt de páginas mide " + t.length + " caracteres");
     assert.doesNotMatch(P.buildSystemPrompt({}, { inputMode: "text", wantsFile: true }), /DISEÑO DE PÁGINAS WEB/);
 });
+
+test("con imágenes activadas la IA sabe crearlas con [[imagen: ...]]", () => {
+    assert.match(P.buildSystemPrompt({}, { inputMode: "text", canImage: true }), /\[\[imagen:/);
+    assert.doesNotMatch(P.buildSystemPrompt({}, { inputMode: "text" }), /\[\[imagen:/);
+});

@@ -257,6 +257,10 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .fileRow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .fileBtn{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12px;color:var(--text-dim);text-decoration:none;display:inline-block}
 .genImage{max-width:100%;border-radius:10px;display:block;margin-bottom:8px}
+.genSlot{display:block;margin:10px 0}
+.genWait{display:grid;place-items:center;width:min(100%,360px);aspect-ratio:1;border-radius:12px;font:500 14px Inter,system-ui,sans-serif;color:var(--text-dim);background:linear-gradient(110deg,var(--surface) 30%,#1b2430 50%,var(--surface) 70%);background-size:200% 100%;animation:genShine 1.4s linear infinite}
+.genErr{display:block;color:#f59e8b;margin-bottom:6px}
+@keyframes genShine{to{background-position:-200% 0}}
 .previewBox{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column;padding:8px;gap:8px}
 .previewBox iframe{flex:1;border:0;background:#fff;border-radius:8px}
 
