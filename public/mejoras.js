@@ -1,6 +1,6 @@
 /* =====================================================
    MEJORAS DE JARVIS
-   - Aviso "te quedan X mensajes hoy"
+   - Aviso de uso (porcentaje, ventana de 5 h) y ventana de límite
    - Memoria entre chats (ver, agregar y borrar datos)
    - Recordatorios con notificaciones push (app cerrada)
    - Esqueletos de carga
@@ -57,10 +57,13 @@
         box.appendChild(wrap);
     };
 
-    /* ---------- Aviso de mensajes restantes ---------- */
-    // - Chip siempre visible bajo el chat ("Te quedan X mensajes hoy").
-    // - Al llegar al 90%: aviso con lo que te queda y la hora de reinicio.
-    // - Al 100%: mensaje de límite con la hora exacta en que se restablece.
+    /* ---------- Aviso de uso (porcentaje, ventana de 5 h) ---------- */
+    // - El uso se mide por consumo (tamaño del mensaje, fotos, modelo), no por
+    //   número de mensajes. Solo se muestra el porcentaje.
+    // - Chip bajo el chat: "Uso: 42%" (resaltado desde el 80%).
+    // - Al 90%: aviso con la hora de reinicio.
+    // - Al 100%: ventana "Sigue con JARVIS" (estilo de la app) con cuenta atrás
+    //   y los planes para mejorar.
 
     const chip = $("quotaChip");
     const banner = el("div", "quotaBanner");
@@ -69,7 +72,7 @@
     banner.setAttribute("aria-live", "polite");
     if (chip && chip.parentNode) chip.parentNode.insertBefore(banner, chip);
 
-    let last = null;          // últimos datos de cuota (para repintar la cuenta atrás)
+    let last = null;          // { percent, limited, resetAt, plan, windowHours }
     let resetTimer = 0;
     let tickTimer = 0;
 
@@ -81,7 +84,7 @@
             .replace(/\s*([ap])\.?\s*m\.?/i, function (m, x) { return " " + x.toLowerCase() + ".m."; });
     }
 
-    // { when: "a las 8:00 p.m.", left: "en 5 h 20 min" }; null si no hay hora válida.
+    // { when: "a las 8:00 p.m.", left: "en 3 h 20 min" }; null si no hay hora válida.
     function resetParts(resetAt) {
         if (!Number.isFinite(resetAt) || resetAt <= 0) return null;
         const d = new Date(resetAt);
@@ -98,44 +101,188 @@
         return { when: when, left: left };
     }
 
-    // "a las 8:00 p.m. (en 5 h)"; "" si no hay hora válida.
     function resetText(resetAt) {
         const r = resetParts(resetAt);
         return r ? r.when + " (" + r.left + ")" : "";
     }
 
-    function dismissedKey(resetAt) { return "jx.quotaWarn"; }
-
     function wasDismissed(resetAt) {
-        try { return localStorage.getItem(dismissedKey()) === String(resetAt); } catch (e) { return false; }
+        try { return localStorage.getItem("jx.quotaWarn") === String(resetAt); } catch (e) { return false; }
     }
 
     function dismiss(resetAt) {
-        try { localStorage.setItem(dismissedKey(), String(resetAt)); } catch (e) { /* opcional */ }
+        try { localStorage.setItem("jx.quotaWarn", String(resetAt)); } catch (e) { /* opcional */ }
     }
+
+    function canUpgrade(plan) { return plan === "free" || plan === "pro"; }
+
+    /* --- Ventana de límite alcanzado --- */
+
+    const LM_PERKS = [
+        ["⚡", "Mucho más uso en cada ventana de 5 horas"],
+        ["🧠", "Acceso a los modelos de IA más potentes"],
+        ["🔎", "Más búsquedas web al día"],
+        ["🚀", "Prioridad cuando JARVIS está muy ocupado"]
+    ];
+
+    let lmOverlay = null;
+    let lmTimer = 0;
+
+    function buildLimitModal() {
+        const overlay = el("div", "lmOverlay");
+        overlay.hidden = true;
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
+        overlay.setAttribute("aria-labelledby", "lmTitle");
+
+        const box = el("div", "lmBox");
+        const close = el("button", "lmClose", "×");
+        close.type = "button";
+        close.setAttribute("aria-label", "Cerrar");
+        close.addEventListener("click", closeLimitModal);
+
+        const head = el("div", "lmHead");
+        const ring = el("div", "lmRing");
+        ring.appendChild(el("span", null, "100%"));
+        const title = el("h2", "lmTitle", "Sigue con JARVIS Pro");
+        title.id = "lmTitle";
+        head.append(ring, title, el("p", "lmSub", ""));
+
+        const perks = el("ul", "lmPerks");
+        LM_PERKS.forEach(function (p) {
+            const li = el("li");
+            li.append(el("span", "lmIco", p[0]), el("span", null, p[1]));
+            perks.appendChild(li);
+        });
+
+        const plans = el("div", "lmPlans");
+        const cta = el("button", "lmCta", "Mejorar plan");
+        cta.type = "button";
+
+        const links = el("div", "lmLinks");
+        const all = el("button", "lmLink", "Ver todos los planes");
+        all.type = "button";
+        all.addEventListener("click", function () {
+            closeLimitModal();
+            if (typeof window.openPlans === "function") window.openPlans();
+        });
+        const later = el("button", "lmLink", "Ahora no");
+        later.type = "button";
+        later.addEventListener("click", closeLimitModal);
+        links.append(all, el("span", "lmDot", "·"), later);
+
+        box.append(close, head, perks, plans, cta, links,
+            el("p", "lmFine", "Tu uso gratis se restablece cada 5 horas, contadas desde tu primer mensaje."));
+        overlay.appendChild(box);
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) closeLimitModal(); });
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !overlay.hidden) closeLimitModal();
+        });
+        document.body.appendChild(overlay);
+
+        lmOverlay = { overlay, sub: head.querySelector(".lmSub"), title, perks, plans, cta };
+        return lmOverlay;
+    }
+
+    function paintCountdown(resetAt) {
+        const parts = resetParts(resetAt);
+        lmOverlay.sub.textContent = parts
+            ? "Llegaste a tu límite de uso. Vuelve a estar disponible " + parts.when + " (" + parts.left + "), o continúa ahora con un plan mejor."
+            : "Llegaste a tu límite de uso. Se restablece en unas horas, o continúa ahora con un plan mejor.";
+        if (Number.isFinite(resetAt) && resetAt > 0 && resetAt <= Date.now()) closeLimitModal();
+    }
+
+    async function fillPlans(plan) {
+        const m = lmOverlay;
+        m.plans.textContent = "";
+        m.cta.hidden = true;
+        m.perks.hidden = !canUpgrade(plan);
+        m.title.textContent = canUpgrade(plan) ? "Sigue con JARVIS " + (plan === "pro" ? "Premium" : "Pro") : "Tomemos un respiro";
+        if (!canUpgrade(plan)) return;
+
+        let data;
+        try {
+            const res = await fetch("/api/plans");
+            data = await res.json();
+        } catch (e) { return; }
+        const options = (data.plans || []).filter(function (p) {
+            return p.priceUsd > 0 && (plan === "free" || p.id === "premium");
+        });
+        if (!options.length) return;
+
+        let chosen = options[0].id;
+        options.forEach(function (p, i) {
+            const label = el("label", "lmPlan");
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "lmPlan";
+            input.value = p.id;
+            input.checked = i === 0;
+            const info = el("div", "lmInfo");
+            const name = el("div", "lmName", p.name);
+            if (p.usageMultiplier > 1) name.appendChild(el("span", "lmBadge", p.usageMultiplier + "x uso"));
+            info.append(name, el("div", "lmDesc", "Se factura mensualmente"));
+            label.append(input, info, el("div", "lmPrice", "$" + p.priceUsd + "/mes"));
+            input.addEventListener("change", function () { chosen = p.id; paintCta(); });
+            m.plans.appendChild(label);
+        });
+
+        function paintCta() {
+            const p = options.find(function (o) { return o.id === chosen; });
+            m.cta.disabled = !data.checkout;
+            m.cta.textContent = data.checkout
+                ? "Mejorar a " + p.name + " por $" + p.priceUsd + "/mes"
+                : "Pagos en la próxima actualización";
+        }
+        m.cta.onclick = function () {
+            if (typeof window.jxStartCheckout === "function") window.jxStartCheckout(chosen, m.cta);
+            else if (typeof window.openPlans === "function") { closeLimitModal(); window.openPlans(); }
+        };
+        paintCta();
+        m.cta.hidden = false;
+    }
+
+    function openLimitModal(q) {
+        const m = lmOverlay || buildLimitModal();
+        const resetAt = Number(q && q.resetAt);
+        paintCountdown(resetAt);
+        clearInterval(lmTimer);
+        lmTimer = setInterval(function () { paintCountdown(resetAt); }, 30000);
+        fillPlans(q && q.plan || "free");
+        m.overlay.hidden = false;
+        document.body.classList.add("lmOpen");
+        const btn = m.overlay.querySelector(".lmClose");
+        if (btn) btn.focus();
+    }
+
+    function closeLimitModal() {
+        if (!lmOverlay) return;
+        lmOverlay.overlay.hidden = true;
+        document.body.classList.remove("lmOpen");
+        clearInterval(lmTimer);
+    }
+
+    /* --- Chip y aviso del 90% --- */
 
     function render() {
 
         if (!last) return;
-        const { left, max, resetAt, plan } = last;
+        const { percent, resetAt, plan } = last;
 
-        const used = Math.max(0, max - left);
-        const pct = Math.min(100, Math.floor(used * 100 / max));
-        const out = left <= 0;
-        const warn = !out && pct >= 90;
+        const out = last.limited || percent >= 100;
+        const warn = !out && percent >= 90;
         const when = resetText(resetAt);
 
         if (chip) {
             chip.hidden = false;
             chip.classList.toggle("out", out);
-            chip.classList.toggle("low", !out && (warn || left <= 5 || left <= max * 0.1));
+            chip.classList.toggle("low", !out && percent >= 80);
 
-            if (out) chip.textContent = "Llegaste al límite de mensajes de hoy";
-            else if (warn) chip.textContent = "Usaste el " + pct + "% de tus mensajes de hoy";
-            else if (left === 1) chip.textContent = "Te queda 1 mensaje hoy";
-            else chip.textContent = "Te quedan " + left + " mensajes hoy";
+            chip.textContent = out ? "Llegaste a tu límite de uso"
+                : "Uso: " + percent + "%";
 
-            chip.title = "Límite diario: " + max + " mensajes" + (when ? ". Se restablece " + when : "");
+            chip.title = "Tu uso se restablece cada " + (last.windowHours || 5) + " horas" +
+                (when ? ". Próximo reinicio " + when : ", contadas desde tu próximo mensaje");
         }
 
         banner.textContent = "";
@@ -147,15 +294,17 @@
         }
 
         const parts = resetParts(resetAt);
-        const text = (out ? "Llegaste a tu límite diario" : "Usaste más del 90% de tu límite diario") +
+        const text = (out ? "Llegaste a tu límite de uso" : "Usaste el " + percent + "% de tu uso disponible") +
             (parts ? " · Se restablece " + parts.when : "");
         banner.appendChild(el("span", "quotaText", text));
 
-        const canUpgrade = (plan === "free" || plan === "pro") && typeof window.openPlans === "function";
-        if (canUpgrade) {
+        if (canUpgrade(plan)) {
             const up = el("button", "quotaBtn", "Mejorar plan");
             up.type = "button";
-            up.addEventListener("click", function () { window.openPlans(); });
+            up.addEventListener("click", function () {
+                if (out) openLimitModal(last);
+                else if (typeof window.openPlans === "function") window.openPlans();
+            });
             banner.appendChild(up);
         }
 
@@ -173,13 +322,21 @@
         banner.hidden = false;
     }
 
-    function showQuota(left, max, resetAt, plan) {
-        if (!Number.isFinite(left) || !Number.isFinite(max) || max <= 0) return;
+    function showQuota(q) {
+        const percent = Number(q && q.percent);
+        if (!Number.isFinite(percent)) return;
 
-        last = { left, max, resetAt: Number.isFinite(resetAt) ? resetAt : 0, plan: plan || "" };
+        const resetAt = Number(q.resetAt);
+        last = {
+            percent: Math.max(0, Math.min(100, Math.round(percent))),
+            limited: q.limited === true || percent >= 100,
+            resetAt: Number.isFinite(resetAt) && resetAt > 0 ? resetAt : 0,
+            plan: q.plan || (last && last.plan) || "",
+            windowHours: Number(q.windowHours) || 5
+        };
         render();
 
-        // Al llegar la hora de reinicio se vuelve a consultar; mientras, la cuenta atrás se repinta.
+        // Al llegar la hora de reinicio se vuelve a consultar; mientras, se repinta la cuenta atrás.
         clearTimeout(resetTimer);
         clearInterval(tickTimer);
         if (last.resetAt > Date.now()) {
@@ -189,39 +346,47 @@
         }
     }
 
-    const toInt = v => parseInt(v, 10);
-
     window.JXQuota = {
-        // Lee los encabezados que manda /api/chat.
+        // Encabezados que manda /api/chat (uso ANTES de este mensaje).
         fromResponse: function (res) {
             try {
-                const left = toInt(res.headers.get("X-Messages-Left"));
-                const max = toInt(res.headers.get("X-Messages-Max"));
-                if (Number.isFinite(left) && Number.isFinite(max)) {
-                    showQuota(left, max, toInt(res.headers.get("X-Messages-Reset")), res.headers.get("X-Messages-Plan"));
+                const p = res.headers.get("X-Usage-Percent");
+                if (p !== null && p !== "") {
+                    showQuota({
+                        percent: Number(p),
+                        resetAt: Number(res.headers.get("X-Usage-Reset")),
+                        plan: res.headers.get("X-Usage-Plan"),
+                        windowHours: Number(res.headers.get("X-Usage-Window-Hours"))
+                    });
                 }
             } catch (e) { /* aviso opcional */ }
         },
-        // Lee el cuerpo de un error 429 por cuota.
+        // Uso actualizado DESPUÉS de la respuesta (evento "usage" o campo usage del JSON).
+        fromUsage: function (q) {
+            if (q) showQuota(q);
+        },
+        // Error 429 por límite: muestra la ventana de límite.
         fromError: function (data) {
             const q = data && data.quota;
-            if (q) showQuota(Number(q.left), Number(q.max) || last && last.max || 0, Number(q.resetAt), q.plan);
+            if (!q) return;
+            showQuota(q);
+            if (data.limitReached || q.limited) openLimitModal(q);
         },
-        // Texto para el chat cuando el servidor rechaza por límite: el motivo + la hora de reinicio.
+        // Texto para el chat cuando el servidor rechaza por límite.
         message: function (data) {
             const base = String((data && data.error) || "");
             const q = data && data.quota;
             const when = q ? resetText(Number(q.resetAt)) : "";
             if (!when) return base;
-            let head = base.replace(/\s*(?:o\s+)?vuelve mañana(?:\s+o\s+mejora tu plan)?\.?\s*$/i, "").trim();
+            let head = base.replace(/\s*(?:o\s+)?(?:espera a que se restablezca|vuelve mañana)(?:\s+o\s+mejora tu plan)?\.?\s*$/i, "").trim();
             if (head && !/[.!?]$/.test(head)) head += ".";
             return (head ? head + " " : "") + "Se restablece " + when + ".";
         },
+        openLimit: function () { openLimitModal(last || { plan: "free" }); },
         refresh: async function () {
             try {
                 const me = await api("/api/billing/me");
-                showQuota(me.usage.messagesMax - me.usage.messages, me.usage.messagesMax,
-                    Number(me.usage.resetAt), me.plan && me.plan.id);
+                showQuota(Object.assign({ plan: me.plan && me.plan.id }, me.usage));
             } catch (e) { /* sin sesión: no se muestra */ }
         }
     };

@@ -18,7 +18,10 @@
 // =====================================================
 
 const crypto = require("crypto");
-const { PLANS, PAID_PLAN_IDS, getPlan, effectivePlanId, publicPlans } = require("./plans");
+const {
+    PLANS, PAID_PLAN_IDS, getPlan, effectivePlanId, publicPlans,
+    WINDOW_HOURS, WINDOW_MS, usageCost
+} = require("./plans");
 
 const LS_API = "https://api.lemonsqueezy.com/v1";
 
@@ -95,16 +98,18 @@ function createBilling({ storage, env, appUrl }) {
         return { plan: getPlan(planId), subscription };
     }
 
+    // Uso por consumo con ventana de WINDOW_HOURS horas (ver plans.js).
     // Devuelve null si puede enviar un mensaje, o el texto del error.
     async function consumeMessage(user) {
         const email = String(user.email || "").toLowerCase();
         const { plan } = await resolvePlan(user);
 
-        const used = await storage.getUsage(email, "messages");
-        if (used >= plan.dailyMessages) {
+        // La ventana arranca con el primer mensaje tras el último reinicio.
+        const w = await storage.startWindow(email, WINDOW_MS);
+        if (w && w.used >= plan.usageBudget) {
             return plan.id === "free"
-                ? "Alcanzaste tu límite diario del plan Gratis. Mejora a Pro o vuelve mañana."
-                : "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
+                ? "Llegaste al límite de uso del plan Gratis. Mejora tu plan o espera a que se restablezca."
+                : "Llegaste a tu límite de uso. Espera a que se restablezca.";
         }
 
         // El tope global solo protege tu API de usuarios del plan Gratis.
@@ -113,21 +118,40 @@ function createBilling({ storage, env, appUrl }) {
             if (!ok) return "JARVIS alcanzó su límite diario de uso. Vuelve mañana o mejora tu plan.";
         }
 
-        const ok = await storage.consumeUsage(email, "messages", plan.dailyMessages);
-        return ok ? null : "Alcanzaste tu límite diario de mensajes. Vuelve mañana.";
+        // Contador de mensajes del día: solo estadística (panel de admin), no limita.
+        await storage.consumeUsage(email, "messages", Number.MAX_SAFE_INTEGER);
+        return null;
     }
 
-    // Mensajes usados / permitidos hoy (para el aviso "te quedan X").
-    async function messageQuota(user) {
-        const email = String(user.email || "").toLowerCase();
-        const { plan } = await resolvePlan(user);
-        const used = await storage.getUsage(email, "messages");
+    // Estado público del uso: solo porcentaje y hora de reinicio (nunca "te quedan X").
+    function quotaFrom(plan, w, now = Date.now()) {
+        const active = Boolean(w) && now - w.start < WINDOW_MS;
+        const used = active ? w.used : 0;
         return {
-            used, max: plan.dailyMessages, left: Math.max(0, plan.dailyMessages - used),
-            plan: plan.id, resetAt: storage.nextResetAt()
+            percent: Math.min(100, Math.round(used * 100 / plan.usageBudget)),
+            limited: used >= plan.usageBudget,
+            plan: plan.id,
+            resetAt: active ? w.start + WINDOW_MS : null,   // null: empieza con el próximo mensaje
+            windowHours: WINDOW_HOURS
         };
     }
 
+    async function messageQuota(user) {
+        const email = String(user.email || "").toLowerCase();
+        const { plan } = await resolvePlan(user);
+        return quotaFrom(plan, await storage.getWindow(email));
+    }
+
+    // Cobra lo que de verdad gastó el mensaje, ya con la respuesta.
+    // usage = { inputTokens, outputTokens, images, toolCalls, modelTier }
+    async function recordUsage(user, usage) {
+        const email = String(user.email || "").toLowerCase();
+        const { plan } = await resolvePlan(user);
+        const w = await storage.addWindowUsage(email, usageCost(usage), WINDOW_MS);
+        return quotaFrom(plan, w);
+    }
+
+    // La IA falló: no se cobró consumo, solo se devuelven los contadores del día.
     async function refundMessage(user) {
         const { plan } = await resolvePlan(user);
         if (plan.id === "free") await storage.refundUsage("__global__", "messages");
@@ -518,8 +542,8 @@ function createBilling({ storage, env, appUrl }) {
             try {
                 const email = req.user.email.toLowerCase();
                 const { plan, subscription } = await resolvePlan(req.user);
-                const [messages, searches, payments] = await Promise.all([
-                    storage.getUsage(email, "messages"),
+                const [win, searches, payments] = await Promise.all([
+                    storage.getWindow(email),
                     storage.getUsage(email, "searches"),
                     storage.listPayments(email, 10)
                 ]);
@@ -534,9 +558,9 @@ function createBilling({ storage, env, appUrl }) {
                         currentPeriodEnd: subscription.currentPeriodEnd
                     },
                     usage: {
-                        messages, messagesMax: plan.dailyMessages,
+                        ...quotaFrom(plan, win),
                         searches, searchesMax: plan.dailySearches,
-                        resetAt: storage.nextResetAt()
+                        searchesResetAt: storage.nextResetAt()
                     },
                     payments,
                     checkout: checkoutEnabled,
@@ -727,7 +751,10 @@ function createBilling({ storage, env, appUrl }) {
         });
     }
 
-    return { registerRoutes, resolvePlan, refundMessage, consumeMessage, consumeSearch, messageQuota, checkoutEnabled };
+    return {
+        registerRoutes, resolvePlan, refundMessage, consumeMessage, recordUsage,
+        consumeSearch, messageQuota, checkoutEnabled
+    };
 }
 
 module.exports = { createBilling };
