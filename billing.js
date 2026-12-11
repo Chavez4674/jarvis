@@ -106,7 +106,7 @@ function createBilling({ storage, env, appUrl }) {
 
         // La ventana arranca con el primer mensaje tras el último reinicio.
         const w = await storage.startWindow(email, WINDOW_MS);
-        if (w && w.used >= plan.usageBudget) {
+        if (!plan.unlimited && w && w.used >= plan.usageBudget) {
             return plan.id === "free"
                 ? "Llegaste al límite de uso del plan Gratis. Mejora tu plan o espera a que se restablezca."
                 : "Llegaste a tu límite de uso. Espera a que se restablezca.";
@@ -125,6 +125,11 @@ function createBilling({ storage, env, appUrl }) {
 
     // Estado público del uso: solo porcentaje y hora de reinicio (nunca "te quedan X").
     function quotaFrom(plan, w, now = Date.now()) {
+        // Plan ilimitado (Ultra Max): nunca se llena ni tiene hora de reinicio.
+        if (plan.unlimited) {
+            return { percent: 0, limited: false, plan: plan.id, resetAt: null,
+                     windowHours: WINDOW_HOURS, unlimited: true };
+        }
         const active = Boolean(w) && now - w.start < WINDOW_MS;
         const used = active ? w.used : 0;
         return {
@@ -147,6 +152,8 @@ function createBilling({ storage, env, appUrl }) {
     async function recordUsage(user, usage) {
         const email = String(user.email || "").toLowerCase();
         const { plan } = await resolvePlan(user);
+        // Ilimitado: no se acumula nada (y evita desbordar la columna INTEGER).
+        if (plan.unlimited) return quotaFrom(plan, null);
         const w = await storage.addWindowUsage(email, usageCost(usage), WINDOW_MS);
         return quotaFrom(plan, w);
     }
@@ -159,10 +166,34 @@ function createBilling({ storage, env, appUrl }) {
     }
 
     // true si todavía puede hacer una búsqueda web.
+    // El límite se reinicia cada WINDOW_HOURS horas desde la primera búsqueda
+    // (no a medianoche). El plan ilimitado nunca se bloquea.
     async function consumeSearch(user) {
         const email = String(user.email || "").toLowerCase();
         const { plan } = await resolvePlan(user);
-        return storage.consumeUsage(email, "searches", plan.dailySearches);
+
+        if (!plan.unlimited) {
+            const r = await storage.consumeSearchWindow(email, plan.windowSearches, WINDOW_MS);
+            if (!r.ok) return false;
+        }
+
+        // Contador del día: solo estadística (panel de admin), no limita.
+        await storage.consumeUsage(email, "searches", Number.MAX_SAFE_INTEGER);
+        return true;
+    }
+
+    // Estado de las búsquedas de la ventana vigente (para "Mi plan").
+    function searchStateFrom(plan, w, now = Date.now()) {
+        if (plan.unlimited) {
+            return { searches: 0, searchesMax: null, searchesUnlimited: true, searchesResetAt: null };
+        }
+        const active = Boolean(w) && now - w.start < WINDOW_MS;
+        return {
+            searches: active ? w.used : 0,
+            searchesMax: plan.windowSearches,
+            searchesUnlimited: false,
+            searchesResetAt: active ? w.start + WINDOW_MS : null
+        };
     }
 
     // ---------- Lemon Squeezy ----------
@@ -542,9 +573,9 @@ function createBilling({ storage, env, appUrl }) {
             try {
                 const email = req.user.email.toLowerCase();
                 const { plan, subscription } = await resolvePlan(req.user);
-                const [win, searches, payments] = await Promise.all([
+                const [win, searchWin, payments] = await Promise.all([
                     storage.getWindow(email),
-                    storage.getUsage(email, "searches"),
+                    storage.getSearchWindow(email),
                     storage.listPayments(email, 10)
                 ]);
                 res.json({
@@ -559,8 +590,7 @@ function createBilling({ storage, env, appUrl }) {
                     },
                     usage: {
                         ...quotaFrom(plan, win),
-                        searches, searchesMax: plan.dailySearches,
-                        searchesResetAt: storage.nextResetAt()
+                        ...searchStateFrom(plan, searchWin)
                     },
                     payments,
                     checkout: checkoutEnabled,

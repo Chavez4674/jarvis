@@ -11,6 +11,15 @@
 //   (ver usageCost): una pregunta corta casi nada, un documento largo,
 //   una foto o un modelo avanzado gastan mucho más. Al usuario solo se le
 //   muestra el porcentaje usado.
+//
+// BÚSQUEDAS WEB:
+//   También tienen su propia ventana de USAGE_WINDOW_HOURS horas (5 por
+//   defecto), contada desde la primera búsqueda tras el último reinicio.
+//   Ya no se reinician a medianoche.
+//
+// ILIMITADO:
+//   Jarvis Ultra Max no tiene tope de uso ni de búsquedas (Infinity).
+//   Cada plan tiene sus propios beneficios, ninguno "hereda" los de otro.
 // =====================================================
 
 function intEnv(name, fallback) {
@@ -27,17 +36,19 @@ const PLANS = {
         name: "Gratis",
         priceUsd: 0,
         usageBudget: intEnv("USAGE_BUDGET_FREE", 80000),   // unidades por ventana
-        dailySearches: intEnv("SEARCH_LIMIT_USER", 30),
+        windowSearches: intEnv("SEARCH_LIMIT_USER", 8),   // búsquedas web por ventana
+        unlimited: false,
         images: true,
         documents: true,
-        features: ["Chat con IA por voz y texto", "Historial de chats", "Fotos y documentos"]
+        features: []   // se generan abajo con los números reales del plan
     },
     pro: {
         id: "pro",
         name: "Jarvis Pro",
         priceUsd: Number(process.env.PRO_PRICE_USD) || 5,
         usageBudget: intEnv("USAGE_BUDGET_PRO", 320000),   // unidades por ventana
-        dailySearches: intEnv("PRO_DAILY_SEARCHES", 120),
+        windowSearches: intEnv("PRO_WINDOW_SEARCHES", 50),   // búsquedas web por ventana
+        unlimited: false,
         images: true,
         documents: true,
         features: []   // se generan abajo con los números reales del plan
@@ -46,8 +57,9 @@ const PLANS = {
         id: "premium",
         name: "Jarvis Ultra Max",
         priceUsd: Number(process.env.PREMIUM_PRICE_USD) || 12,
-        usageBudget: intEnv("USAGE_BUDGET_PREMIUM", 1000000),   // unidades por ventana
-        dailySearches: intEnv("PREMIUM_DAILY_SEARCHES", 400),
+        usageBudget: Infinity,       // sin tope de uso
+        windowSearches: Infinity,    // búsquedas web ilimitadas
+        unlimited: true,
         images: true,
         documents: true,
         features: []   // se generan abajo con los números reales del plan
@@ -57,7 +69,8 @@ const PLANS = {
         name: "Admin",
         priceUsd: 0,
         usageBudget: intEnv("USAGE_BUDGET_ADMIN", 600000),   // unidades por ventana
-        dailySearches: intEnv("SEARCH_LIMIT_ADMIN", 200),
+        windowSearches: intEnv("SEARCH_LIMIT_ADMIN", 100),   // búsquedas web por ventana
+        unlimited: false,
         images: true,
         documents: true,
         features: []
@@ -66,24 +79,38 @@ const PLANS = {
 
 // Beneficios que se muestran en "Mi plan". Los números salen del propio plan,
 // así que si cambias un límite (o su variable de entorno) el texto se actualiza solo.
+// Cada plan lista SUS beneficios; ninguno dice "todo lo del otro".
 function usageTimes(plan) {
+    if (!Number.isFinite(plan.usageBudget)) return null;
     return Math.max(1, Math.round(plan.usageBudget / PLANS.free.usageBudget));
 }
 
+function searchesText(plan) {
+    return Number.isFinite(plan.windowSearches)
+        ? plan.windowSearches + " búsquedas web cada " + WINDOW_HOURS + " horas"
+        : "Búsquedas web ilimitadas";
+}
+
+PLANS.free.features = [
+    "Chat con IA por voz y texto",
+    "Historial de chats, fotos y documentos",
+    "Uso base cada " + WINDOW_HOURS + " horas",
+    searchesText(PLANS.free),
+    "Modelo de IA estándar"
+];
+
 PLANS.pro.features = [
-    "Todo lo del plan Gratis",
-    usageTimes(PLANS.pro) + "x más uso cada " + WINDOW_HOURS + " horas",
-    PLANS.pro.dailySearches + " búsquedas web al día (Gratis: " + PLANS.free.dailySearches + ")",
+    usageTimes(PLANS.pro) + "x más uso que Gratis cada " + WINDOW_HOURS + " horas",
+    searchesText(PLANS.pro),
     "Modelos de IA más potentes",
     "Prioridad en la cuota global"
 ];
 
 PLANS.premium.features = [
-    "Todo lo de Jarvis Pro",
-    usageTimes(PLANS.premium) + "x más uso cada " + WINDOW_HOURS + " horas",
-    PLANS.premium.dailySearches + " búsquedas web al día",
+    "Uso ilimitado, sin esperas ni reinicios",
+    searchesText(PLANS.premium),
     "Todos los modelos de IA disponibles, incluidos los más avanzados",
-    "Prioridad en la cuota global"
+    "Máxima prioridad en la cuota global"
 ];
 
 const PAID_PLAN_IDS = ["pro", "premium"];
@@ -140,9 +167,10 @@ function publicPlans() {
             id: p.id,
             name: p.name,
             priceUsd: p.priceUsd,
-            usageMultiplier: Math.max(1, Math.round(p.usageBudget / PLANS.free.usageBudget)),
+            unlimited: p.unlimited === true,
+            usageMultiplier: usageTimes(p),               // null si es ilimitado
             windowHours: WINDOW_HOURS,
-            dailySearches: p.dailySearches,
+            windowSearches: Number.isFinite(p.windowSearches) ? p.windowSearches : null,   // null = ilimitadas
             features: p.features
         };
     }).sort((a, b) => a.priceUsd - b.priceUsd);

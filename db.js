@@ -910,6 +910,41 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         return rowWindow(r.rows[0]);
     }
 
+    // ---------- Búsquedas web por ventana de horas ----------
+    //
+    // Misma mecánica que el uso por consumo, pero contando búsquedas. Se guarda
+    // en la tabla usage_window con la clave "search:<correo>" (no mezcla con la
+    // ventana de consumo del mismo usuario).
+
+    function searchKey(email) {
+        return "search:" + email;
+    }
+
+    // Ventana de búsquedas vigente o null (no la reinicia).
+    async function getSearchWindow(email) {
+        return getWindow(searchKey(email));
+    }
+
+    // Suma 1 búsqueda solo si no supera "max" en la ventana vigente (la abre si
+    // venció). Atómico en Postgres. Devuelve { ok, start, used }.
+    async function consumeSearchWindow(email, max, windowMs, now = Date.now()) {
+        const key = searchKey(email);
+        max = Number(max) || 0;
+        const w = await startWindow(key, windowMs, now);
+        if (!usePg()) {
+            const m = mem.windows.get(key);
+            if (m.used >= max) return { ok: false, start: m.start, used: m.used };
+            m.used += 1;
+            return { ok: true, start: m.start, used: m.used };
+        }
+        const r = await pool.query(
+            `UPDATE usage_window SET used = used + 1
+             WHERE user_email = $1 AND used < $2
+             RETURNING window_start, used`, [key, Math.min(max, 2147483647)]);
+        if (!r.rowCount) return { ok: false, start: w.start, used: w.used };
+        return { ok: true, start: Number(r.rows[0].window_start), used: Number(r.rows[0].used) };
+    }
+
     // ---------- Memoria del usuario (datos que JARVIS recuerda) ----------
 
     async function listMemory(email) {
@@ -1331,6 +1366,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         getUsage,
         nextResetAt,
         getWindow, startWindow, addWindowUsage,
+        getSearchWindow, consumeSearchWindow,
         consumeUsage,
         listMemory, setMemory, deleteMemory, clearMemory,
         getConnector, listConnectors, saveConnector, setConnectorEnabled, touchConnector,
