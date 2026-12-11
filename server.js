@@ -14,7 +14,8 @@ const { createStorage } = require("./db");
 const { createSearch } = require("./search");
 const { extractPdfText } = require("./docs");
 const { createBilling } = require("./billing");
-const { requiredPlanForModel, canUseModel, estimateTokens } = require("./plans");
+const { requiredPlanForModel, canUseModel, estimateTokens, WINDOW_HOURS } = require("./plans");
+const WINDOW_HOURS_TXT = String(WINDOW_HOURS);
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
 const { createConnectors } = require("./connectors");
@@ -878,7 +879,7 @@ function buildContextBlocks({ sources, webNote, doc, hasImage }) {
 
 // --- Cuotas y límites ---
 // Por minuto: en memoria (basta con perderlo al reiniciar).
-// Diarios (mensajes y búsquedas): en la base de datos y según el plan,
+// Uso y búsquedas web (ventana de horas): en la base de datos y según el plan,
 // ver billing.js y plans.js.
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minuto
@@ -1174,7 +1175,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
         if (!(await billing.consumeSearch(req.user))) {
 
             webNote =
-                "Hoy se agotó el límite de búsquedas web del plan de este usuario: " +
+                "Se agotó el límite de búsquedas web del plan de este usuario (se restablece cada " + WINDOW_HOURS_TXT + " horas): " +
                 "responde con lo que sabes y avisa que no tienes datos en vivo.";
 
         } else {
@@ -1228,7 +1229,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     let toolbox = useTools && createToolbox({
         webSearch: canSearch && (async query => {
             if (!(await billing.consumeSearch(req.user))) {
-                return { error: "Se agotó el límite diario de búsquedas." };
+                return { error: "Se agotó el límite de búsquedas de tu plan; se restablece cada " + WINDOW_HOURS_TXT + " horas." };
             }
             const found = await search.run(query);
             for (const r of found) {

@@ -121,7 +121,7 @@
     const LM_PERKS = [
         ["⚡", "Mucho más uso en cada ventana de 5 horas"],
         ["🧠", "Acceso a los modelos de IA más potentes"],
-        ["🔎", "Más búsquedas web al día"],
+        ["🔎", "Más búsquedas web en cada ventana"],
         ["🚀", "Prioridad cuando JARVIS está muy ocupado"]
     ];
 
@@ -220,7 +220,8 @@
             input.checked = i === 0;
             const info = el("div", "lmInfo");
             const name = el("div", "lmName", p.name);
-            if (p.usageMultiplier > 1) name.appendChild(el("span", "lmBadge", p.usageMultiplier + "x uso"));
+            if (p.unlimited) name.appendChild(el("span", "lmBadge", "Ilimitado"));
+            else if (p.usageMultiplier > 1) name.appendChild(el("span", "lmBadge", p.usageMultiplier + "x uso"));
             info.append(name, el("div", "lmDesc", "Se factura mensualmente"));
             label.append(input, info, el("div", "lmPrice", "$" + p.priceUsd + "/mes"));
             input.addEventListener("change", function () { chosen = p.id; paintCta(); });

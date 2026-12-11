@@ -92,8 +92,18 @@
         const resetTxt = reset > Date.now()
             ? " · se restablece a las " + new Date(reset).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
             : "";
-        box.appendChild(bar("Uso (cada " + hours + " h)", pct, 100, pct + "%" + resetTxt));
-        box.appendChild(bar("Búsquedas web hoy", me.usage.searches, me.usage.searchesMax));
+        if (me.usage.unlimited) {
+            box.appendChild(bar("Uso", 0, 100, "ilimitado"));
+            box.appendChild(bar("Búsquedas web", 0, 100, "ilimitadas"));
+        } else {
+            box.appendChild(bar("Uso (cada " + hours + " h)", pct, 100, pct + "%" + resetTxt));
+            const sReset = Number(me.usage.searchesResetAt);
+            const sTxt = sReset > Date.now()
+                ? " · se restablecen a las " + new Date(sReset).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+                : "";
+            box.appendChild(bar("Búsquedas web (cada " + hours + " h)", me.usage.searches, me.usage.searchesMax,
+                me.usage.searches + " / " + me.usage.searchesMax + sTxt));
+        }
 
         const list = el("div", "bl-plans");
 
@@ -101,8 +111,10 @@
             const card = el("div", "bl-card" + (p.id === me.plan.id ? " current" : ""));
             card.appendChild(el("div", "bl-name", p.name));
             card.appendChild(el("div", "bl-price", p.priceUsd ? "$" + p.priceUsd + " / mes" : "Gratis"));
-            const usoTxt = p.usageMultiplier > 1 ? p.usageMultiplier + "x más uso" : "Uso base";
-            card.appendChild(el("div", "bl-dim", usoTxt + " cada " + (p.windowHours || 5) + " h · " + p.dailySearches + " búsquedas/día"));
+            const h = p.windowHours || 5;
+            const usoTxt = p.unlimited ? "Uso ilimitado" : (p.usageMultiplier > 1 ? p.usageMultiplier + "x más uso" : "Uso base") + " cada " + h + " h";
+            const busTxt = p.windowSearches == null ? "búsquedas ilimitadas" : p.windowSearches + " búsquedas cada " + h + " h";
+            card.appendChild(el("div", "bl-dim", usoTxt + " · " + busTxt));
             p.features.forEach(f => card.appendChild(el("div", "bl-feat", "✓ " + f)));
 
             if (p.id === me.plan.id) {

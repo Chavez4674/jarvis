@@ -79,8 +79,53 @@ test("una ventana vencida se ve como 0 % sin hora de reinicio", async () => {
     assert.strictEqual(await billing.consumeMessage(user), null);
 });
 
-test("el reinicio de búsquedas sigue siendo a medianoche de El Salvador", () => {
-    const { storage } = setup();
-    const now = Date.UTC(2026, 2, 14, 21, 30, 15, 250);
-    assert.strictEqual(new Date(storage.nextResetAt(now)).toISOString(), "2026-03-15T06:00:00.000Z");
+test("las búsquedas se limitan por ventana de 5 h y se reinician a las 5 h, no a medianoche", async () => {
+    const { billing, storage } = setup();
+    const max = PLANS.free.windowSearches;
+    const t0 = Date.now();
+    for (let i = 0; i < max; i++) assert.strictEqual(await billing.consumeSearch(user), true);
+    assert.strictEqual(await billing.consumeSearch(user), false);   // agotadas
+
+    // La ventana de búsquedas arrancó con la primera y dura WINDOW_MS.
+    const w = await storage.getSearchWindow(user.email);
+    assert.ok(w.start >= t0 && w.start <= Date.now());
+    assert.strictEqual(w.used, max);
+
+    // Pasadas 5 h se abre una ventana nueva y vuelve a dejar buscar.
+    const later = w.start + WINDOW_MS + 1000;
+    const r = await storage.consumeSearchWindow(user.email, max, WINDOW_MS, later);
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.used, 1);
+    assert.strictEqual(r.start, later);
+});
+
+test("la ventana de búsquedas es independiente de la de consumo", async () => {
+    const { billing, storage } = setup();
+    await billing.consumeMessage(user);
+    await billing.consumeSearch(user);
+    const a = await storage.getWindow(user.email);
+    const b = await storage.getSearchWindow(user.email);
+    assert.ok(a && b);
+    assert.strictEqual(a.used, 0);   // buscar no gasta el presupuesto de consumo
+    assert.strictEqual(b.used, 1);
+});
+
+test("Ultra Max: nunca se bloquea por uso ni por búsquedas", async () => {
+    const { billing, storage } = setup();
+    const email = "max@b.com";
+    await storage.setSubscription(email, {
+        plan: "premium", provider: "paddle", providerSubId: "s1", status: "active",
+        currentPeriodEnd: Date.now() + 86400000
+    });
+    const u = { email, role: "user" };
+    const { plan } = await billing.resolvePlan(u);
+    assert.strictEqual(plan.id, "premium");
+
+    for (let i = 0; i < 500; i++) assert.strictEqual(await billing.consumeSearch(u), true);
+    assert.strictEqual(await billing.consumeMessage(u), null);
+    const q = await billing.recordUsage(u, { inputTokens: 5000000, outputTokens: 5000000 });
+    assert.strictEqual(q.limited, false);
+    assert.strictEqual(q.percent, 0);
+    assert.strictEqual(q.unlimited, true);
+    assert.strictEqual(await billing.consumeMessage(u), null);
 });
