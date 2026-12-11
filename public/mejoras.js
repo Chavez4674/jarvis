@@ -144,7 +144,7 @@
         const head = el("div", "lmHead");
         const ring = el("div", "lmRing");
         ring.appendChild(el("span", null, "100%"));
-        const title = el("h2", "lmTitle", "Sigue con JARVIS Pro");
+        const title = el("h2", "lmTitle", "Sigue con Jarvis Pro");
         title.id = "lmTitle";
         head.append(ring, title, el("p", "lmSub", ""));
 
@@ -197,7 +197,7 @@
         m.plans.textContent = "";
         m.cta.hidden = true;
         m.perks.hidden = !canUpgrade(plan);
-        m.title.textContent = canUpgrade(plan) ? "Sigue con JARVIS " + (plan === "pro" ? "Premium" : "Pro") : "Tomemos un respiro";
+        m.title.textContent = canUpgrade(plan) ? "Sigue con " + (plan === "pro" ? "Jarvis Ultra Max" : "Jarvis Pro") : "Tomemos un respiro";
         if (!canUpgrade(plan)) return;
 
         let data;

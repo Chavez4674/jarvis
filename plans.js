@@ -18,6 +18,9 @@ function intEnv(name, fallback) {
     return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+const WINDOW_HOURS = intEnv("USAGE_WINDOW_HOURS", 5);
+const WINDOW_MS = WINDOW_HOURS * 60 * 60 * 1000;
+
 const PLANS = {
     free: {
         id: "free",
@@ -31,23 +34,23 @@ const PLANS = {
     },
     pro: {
         id: "pro",
-        name: "Pro",
+        name: "Jarvis Pro",
         priceUsd: Number(process.env.PRO_PRICE_USD) || 5,
         usageBudget: intEnv("USAGE_BUDGET_PRO", 320000),   // unidades por ventana
         dailySearches: intEnv("PRO_DAILY_SEARCHES", 120),
         images: true,
         documents: true,
-        features: ["4x más uso cada 5 horas", "Modelos de IA más potentes", "Más búsquedas web", "Prioridad en cuota global"]
+        features: []   // se generan abajo con los números reales del plan
     },
     premium: {
         id: "premium",
-        name: "Premium",
+        name: "Jarvis Ultra Max",
         priceUsd: Number(process.env.PREMIUM_PRICE_USD) || 12,
         usageBudget: intEnv("USAGE_BUDGET_PREMIUM", 1000000),   // unidades por ventana
         dailySearches: intEnv("PREMIUM_DAILY_SEARCHES", 400),
         images: true,
         documents: true,
-        features: ["Uso casi ilimitado", "Todos los modelos de IA, los más avanzados", "Máximas búsquedas web", "Prioridad en cuota global"]
+        features: []   // se generan abajo con los números reales del plan
     },
     admin: {
         id: "admin",
@@ -61,12 +64,31 @@ const PLANS = {
     }
 };
 
+// Beneficios que se muestran en "Mi plan". Los números salen del propio plan,
+// así que si cambias un límite (o su variable de entorno) el texto se actualiza solo.
+function usageTimes(plan) {
+    return Math.max(1, Math.round(plan.usageBudget / PLANS.free.usageBudget));
+}
+
+PLANS.pro.features = [
+    "Todo lo del plan Gratis",
+    usageTimes(PLANS.pro) + "x más uso cada " + WINDOW_HOURS + " horas",
+    PLANS.pro.dailySearches + " búsquedas web al día (Gratis: " + PLANS.free.dailySearches + ")",
+    "Modelos de IA más potentes",
+    "Prioridad en la cuota global"
+];
+
+PLANS.premium.features = [
+    "Todo lo de Jarvis Pro",
+    usageTimes(PLANS.premium) + "x más uso cada " + WINDOW_HOURS + " horas",
+    PLANS.premium.dailySearches + " búsquedas web al día",
+    "Todos los modelos de IA disponibles, incluidos los más avanzados",
+    "Prioridad en la cuota global"
+];
+
 const PAID_PLAN_IDS = ["pro", "premium"];
 
 // ---------- Ventana y costo de cada mensaje ----------
-
-const WINDOW_HOURS = intEnv("USAGE_WINDOW_HOURS", 5);
-const WINDOW_MS = WINDOW_HOURS * 60 * 60 * 1000;
 
 // Cuánto pesa cada cosa. La salida pesa más que la entrada porque cuesta más.
 const USAGE_WEIGHTS = {
@@ -130,8 +152,8 @@ function publicPlans() {
 //
 // Cada modelo exige un plan mínimo:
 //   - AI_MODELS_FREE    -> libres para todos (además del modelo por defecto)
-//   - AI_MODELS_PRO     -> desde Pro
-//   - AI_MODELS_PREMIUM -> solo Premium
+//   - AI_MODELS_PRO     -> desde Jarvis Pro
+//   - AI_MODELS_PREMIUM -> solo Jarvis Ultra Max
 // Un modelo que no esté en ninguna lista se considera "Pro": así los mejores
 // quedan bloqueados por defecto y solo el modelo por defecto es gratis.
 // El plan admin puede usar todos.

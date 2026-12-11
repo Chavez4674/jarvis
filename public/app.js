@@ -422,7 +422,7 @@ async function loadModels(){
         // El servidor dice cuáles permite el plan del usuario.
         const allowed = Array.isArray(data.allowed) ? data.allowed : data.models;
         const tiers = data.tiers || {};
-        const PLAN_NAME = { pro:"Pro", premium:"Premium" };
+        const PLAN_NAME = { pro:"Jarvis Pro", premium:"Jarvis Ultra Max" };
 
         // Primero los disponibles; después los bloqueados, con candado.
         data.models
@@ -438,7 +438,7 @@ async function loadModels(){
             .forEach(function(id){
 
                 const label = "🔒 " + id + " · " +
-                    (PLAN_NAME[tiers[id]] || "Pro");
+                    (PLAN_NAME[tiers[id]] || "Jarvis Pro");
 
                 const option = new Option(label,id);
 
