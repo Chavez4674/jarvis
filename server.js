@@ -21,6 +21,7 @@ const { createConnectors } = require("./connectors");
 const { createProjects } = require("./projects-api");
 const { createMailer } = require("./mailer");
 const { createEmailAuth } = require("./auth-email");
+const { LEGAL_VERSION } = require("./legal");
 const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
     createModelCatalog,
@@ -1881,6 +1882,47 @@ app.post("/api/page-images", ensureAuth, blockDuringMaintenance, async (req, res
     }));
 
     res.json({ ok: true, images, limited: allowed.length < prompts.length });
+
+});
+
+
+app.get("/api/consent", ensureAuth, async (req, res) => {
+
+    const email = chatOwner(req);
+    const list = await storage.listConsents(email);
+
+    res.set("Cache-Control", "no-store");
+    res.json({
+        ok: true,
+        current: LEGAL_VERSION,
+        accepted: list.some(c => c.version === LEGAL_VERSION),
+        history: list
+    });
+
+});
+
+// Registra que la persona aceptó los Términos y la Privacidad (casilla del login).
+// Solo se acepta la versión vigente; la fecha que cuenta es la del servidor.
+app.post("/api/consent", ensureAuth, jsonSmall, async (req, res) => {
+
+    const email = chatOwner(req);
+    const body = req.body || {};
+
+    if (String(body.version || "") !== LEGAL_VERSION) {
+        return res.status(409).json({ ok: false, current: LEGAL_VERSION,
+            error: "Los términos cambiaron. Vuelve a aceptarlos al iniciar sesión." });
+    }
+
+    // Fecha en que marcó la casilla en su dispositivo: solo informativa.
+    let clientAt = new Date(body.clientAt);
+    const now = Date.now();
+    if (isNaN(clientAt) || clientAt.getTime() > now + 5 * 60 * 1000 ||
+        clientAt.getTime() < now - 90 * 24 * 60 * 60 * 1000) {
+        clientAt = null;
+    }
+
+    const recorded = await storage.recordConsent(email, LEGAL_VERSION, clientAt);
+    res.json({ ok: true, recorded, version: LEGAL_VERSION });
 
 });
 
