@@ -3355,10 +3355,21 @@ async function askAI(text){
                         : data.error
                 );
 
+            }else if(data && data.error){
+
+                // Error del servidor con motivo (falta API key, plan, proveedor de IA caído...):
+                // se muestra el motivo real en vez del mensaje genérico.
+                console.log("IA:",response.status,data.error);
+
+                answer(
+                    "⚠️ " + data.error +
+                    " (código " + response.status + ")"
+                );
+
             }else{
 
                 throw new Error(
-                    "IA no disponible"
+                    "IA no disponible (HTTP " + response.status + ")"
                 );
 
             }

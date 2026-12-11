@@ -731,6 +731,20 @@ async function modelTierOf(model) {
     }
 }
 
+// Motivo entendible cuando el proveedor de IA rechaza la llamada.
+function aiErrorText(error, model) {
+    const status = error && error.status;
+    if (status === 401 || status === 403) return "La API key de la IA no es válida o no tiene permiso. Revisa AI_API_KEY en el servidor.";
+    if (status === 404) return "El modelo \"" + model + "\" no existe en tu proveedor de IA. Revisa AI_MODEL / AI_MODELS.";
+    if (status === 429) return "El proveedor de IA está saturado o se acabó el saldo de tu API. Intenta en un momento.";
+    if (status === 400) return "El proveedor de IA rechazó el mensaje (400). Prueba con otro modelo o un mensaje más corto.";
+    if (status >= 500) return "El proveedor de IA está fallando ahora mismo (" + status + "). Intenta en un momento.";
+    if (error && /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed/i.test(String(error.message || error.code || ""))) {
+        return "El servidor no pudo conectarse al proveedor de IA. Revisa AI_BASE_URL.";
+    }
+    return "Error conectando con la IA.";
+}
+
 // Caracteres de texto que se envían a la IA (para estimar tokens).
 function charsOf(messages) {
     let n = 0;
@@ -1507,7 +1521,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
         const message = aborted
             ? "La IA tardó demasiado en responder."
-            : "Error conectando con la IA.";
+            : aiErrorText(error, model);
 
         console.error(
             aborted ? "IA: timeout esperando respuesta"
