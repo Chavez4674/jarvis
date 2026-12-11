@@ -42,12 +42,14 @@
 
     <div class="loginCard">
 
-        <div class="brandLogos" aria-hidden="true">
-            <img class="jxLogo l1" src="logo-inu.png" alt="">
-            <img class="jxLogo l2" src="logo-2027.png" alt="">
+        <div class="brandLogos">
+            <img class="jxLogo l1" src="logo-inu.png" alt="Logo INU">
+            <span class="logoDivider" aria-hidden="true"></span>
+            <img class="jxLogo l2" src="logo-2027.png" alt="Logo 2027">
         </div>
 
         <span class="logo loginLogo">JARVIS</span>
+        <h1 class="loginHeading">Te damos la bienvenida</h1>
 
         <p id="loginIntro">Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
 
@@ -102,11 +104,17 @@
 
         <button
             type="button"
-            class="googleBtn"
-            style="background:transparent;color:var(--text-dim);border:1px solid rgba(0,234,255,.2);box-shadow:none;margin-top:9px"
+            class="googleBtn guestBtn"
             onclick="continueWithoutLogin()">
             Usar sin iniciar sesión
         </button>
+
+        <p class="loginLegal">
+            Al continuar, declara conocer la
+            <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Política de privacidad</a>
+            de Groq, el proveedor de la IA, y la
+            <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad de JARVIS</a>.
+        </p>
 
         <div id="loginError" class="loginError">
             Acceso denegado. Tu cuenta no está autorizada.
