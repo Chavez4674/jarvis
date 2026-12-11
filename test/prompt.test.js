@@ -40,6 +40,10 @@ test("la sección de archivos solo se manda cuando hace falta", () => {
 test("detectIntent separa archivos y herramientas", () => {
     assert.deepStrictEqual(P.detectIntent("hazme un documento de Word"), { wantsFile: true, wantsPage: false, wantsTools: false });
     assert.strictEqual(P.detectIntent("créame una página web para mi panadería").wantsPage, true);
+    // pedidos de páginas sin la palabra "página" o "web" también reciben la guía de diseño
+    assert.strictEqual(P.detectIntent("hazme un portafolio").wantsPage, true);
+    assert.strictEqual(P.detectIntent("crea una tienda en línea de ropa").wantsPage, true);
+    assert.strictEqual(P.detectIntent("necesito un panel solar").wantsPage, false);
     assert.strictEqual(P.detectIntent("calcula 12*8").wantsTools, true);
     assert.deepStrictEqual(P.detectIntent("hola, ¿cómo estás?"), { wantsFile: false, wantsPage: false, wantsTools: false });
 });
@@ -53,7 +57,10 @@ test("las páginas web reciben la guía de diseño e imágenes de IA", () => {
     const t = P.buildSystemPrompt({}, { inputMode: "text", wantsFile: true, wantsPage: true });
     assert.match(t, /DISEÑO DE PÁGINAS WEB/);
     assert.match(t, /src=\"ai:/);
-    assert.ok(t.length < 13000, "el prompt de páginas mide " + t.length + " caracteres");
+    assert.match(t, /--bg:/);
+    assert.match(t, /PROHIBIDO/);
+    assert.ok(!t.includes("\\n*,*::before"), "la base de CSS debe traer saltos de línea reales");
+    assert.ok(t.length < 15000, "el prompt de páginas mide " + t.length + " caracteres");
     assert.doesNotMatch(P.buildSystemPrompt({}, { inputMode: "text", wantsFile: true }), /DISEÑO DE PÁGINAS WEB/);
 });
 
