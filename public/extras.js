@@ -1137,101 +1137,205 @@ $("shareBtn").addEventListener("click",shareChat);
 
 
 /* =========================
-   ADJUNTOS: foto, PDF y texto
+   ADJUNTOS: varias fotos, PDF, Word, Excel, PowerPoint,
+   texto/código y archivos .zip (se leen en el navegador)
 ========================= */
 
-const pending = { image:null, doc:null, name:"" };
+const MAX_IMAGES = 4;
+const MAX_DOCS = 12;
+const MAX_DOC_TOTAL = 40000;     // caracteres que se mandan a la IA (igual que el servidor)
+const MAX_FILE_CHARS = 15000;    // por archivo
+const MAX_ZIP_BYTES = 30 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 3 * 1024 * 1024;
 
-const TEXT_EXT = /\.(txt|md|csv|json|js|ts|py|html|css|log|xml|yml|yaml|java|c|cpp|cs|sql)$/i;
+const pending = { images:[], docs:[] };
+
+const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonc|js|mjs|cjs|jsx|ts|tsx|py|html?|css|scss|sass|less|log|xml|svg|yml|yaml|toml|ini|cfg|conf|env\.example|java|kt|kts|swift|c|h|cpp|hpp|cc|cs|go|rs|rb|php|lua|dart|r|sql|sh|bash|bat|ps1|vue|svelte|astro|gradle|properties|gitignore|dockerfile|makefile|tex|srt|vtt)$/i;
+const SKIP_IN_ZIP = /(^|\/)(__MACOSX|node_modules|\.git|\.next|\.cache|dist|build|vendor|\.idea|\.vscode)\/|(^|\/)\.DS_Store$|\.(lock|map|min\.js|min\.css)$|package-lock\.json$/i;
+const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i;
+
+function fmtSize(bytes){
+    if(bytes < 1024) return bytes + " B";
+    if(bytes < 1048576) return Math.round(bytes / 1024) + " KB";
+    return (bytes / 1048576).toFixed(1) + " MB";
+}
+
+const ICONS = {
+    doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    zip:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 5h1M10 8h1M10 11h1M10 14h1v3h-1z"/>',
+    code:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M10 12l-2 2 2 2M14 12l2 2-2 2"/>'
+};
+
+function svgIcon(kind){
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox","0 0 24 24");
+    svg.setAttribute("class","ic");
+    svg.setAttribute("aria-hidden","true");
+    svg.innerHTML = ICONS[kind] || ICONS.doc;   // constantes fijas
+    return svg;
+}
 
 function renderChip(){
 
-    const chip = $("attachChip");
+    const tray = $("attachChip");
 
-    const has = pending.image || pending.doc;
-
-    chip.classList.toggle("hidden",!has);
-
-    if(!has)
+    if(!tray)
         return;
 
-    const thumb = $("attachThumb");
+    const total = pending.images.length + pending.docs.length;
 
-    if(pending.image){
+    tray.classList.toggle("hidden",total === 0);
+    tray.textContent = "";
 
-        thumb.src = pending.image;
-        thumb.hidden = false;
-        $("attachIcon").hidden = true;
+    if(!total)
+        return;
 
-    }else{
+    function chip(item,isImage,index){
 
-        thumb.hidden = true;
-        $("attachIcon").hidden = false;
+        const box = document.createElement("div");
+        box.className = "attachItem" + (isImage ? " isImage" : "") + (item.loading ? " loading" : "");
+
+        if(isImage){
+
+            const img = document.createElement("img");
+            img.src = item.url;
+            img.alt = item.name || "Foto";
+            box.appendChild(img);
+
+        }else{
+
+            const iconBox = document.createElement("span");
+            iconBox.className = "attachKind " + (item.kind || "doc");
+            iconBox.appendChild(svgIcon(item.kind));
+            box.appendChild(iconBox);
+
+            const info = document.createElement("span");
+            info.className = "attachInfo";
+
+            const name = document.createElement("strong");
+            name.textContent = item.name;
+
+            const meta = document.createElement("small");
+            meta.textContent = item.loading ? "Leyendo…" : item.meta || "";
+
+            info.append(name,meta);
+            box.appendChild(info);
+
+        }
+
+        const x = document.createElement("button");
+        x.type = "button";
+        x.className = "attachX";
+        x.setAttribute("aria-label","Quitar " + (item.name || "adjunto"));
+        x.textContent = "×";
+        x.addEventListener("click",function(){
+            (isImage ? pending.images : pending.docs).splice(index,1);
+            renderChip();
+        });
+        box.appendChild(x);
+
+        return box;
 
     }
 
-    $("attachName").textContent =
-        pending.image ? "Foto adjunta" : pending.doc.name;
+    pending.images.forEach((item,i) => tray.appendChild(chip(item,true,i)));
+    pending.docs.forEach((item,i) => tray.appendChild(chip(item,false,i)));
 
 }
 
 function clearAttachment(){
 
-    pending.image = null;
-    pending.doc = null;
+    pending.images = [];
+    pending.docs = [];
 
     renderChip();
 
 }
 
-$("attachClear").addEventListener("click",clearAttachment);
-
-JX.hasAttachment = () => Boolean(pending.image || pending.doc);
+JX.hasAttachment = () => pending.images.length > 0 || pending.docs.some(d => !d.loading);
 
 JX.fileToBase64 = file => fileToBase64(file);
 
 JX.projectId = () => chatProjectId;
 
-JX.defaultPrompt = () =>
-    pending.image ? "Describe esta imagen." : "Resume este documento.";
+JX.defaultPrompt = function(){
+
+    if(pending.images.length && !pending.docs.length)
+        return pending.images.length > 1 ? "Describe estas imágenes." : "Describe esta imagen.";
+
+    if(pending.docs.some(d => d.kind === "zip"))
+        return "Revisa el contenido de este archivo .zip y explícame qué es y cómo está organizado.";
+
+    return pending.docs.length > 1 ? "Resume estos archivos." : "Resume este documento.";
+
+};
+
+// Todos los documentos viajan juntos como uno solo (el servidor pone el tope).
+function combinedDocument(){
+
+    const docs = pending.docs.filter(d => !d.loading && d.text);
+
+    if(!docs.length)
+        return null;
+
+    if(docs.length === 1)
+        return { name:docs[0].name, text:docs[0].text.slice(0,MAX_DOC_TOTAL) };
+
+    let text = "";
+
+    docs.forEach(function(d){
+        text += "\n\n===== ARCHIVO: " + d.name + " =====\n" + d.text;
+    });
+
+    return {
+        name:docs.length + " archivos (" + docs.map(d => d.name).join(", ").slice(0,90) + ")",
+        text:text.trim().slice(0,MAX_DOC_TOTAL)
+    };
+
+}
 
 JX.getAttachment = function(){
 
     const out = {};
 
+    let images = [];
+
     if(regenImage){
 
-        out.image = regenImage;
-        lastSentImage = regenImage;
+        images = regenImage;
         regenImage = null;
-
-    }else if(pending.image){
-
-        out.image = pending.image;
-        lastSentImage = pending.image;
 
     }else{
 
-        lastSentImage = null;
+        images = pending.images.map(i => i.url);
 
     }
 
-    if(pending.doc){
+    lastSentImage = images.length ? images : null;
 
-        out.document = { name:pending.doc.name, text:pending.doc.text };
+    if(images.length){
+
+        out.images = images;
+        out.image = images[0];
 
     }
+
+    const doc = combinedDocument();
+
+    if(doc)
+        out.document = doc;
 
     return out;
 
 };
 
-// La foto se envía una sola vez; el documento se queda activo.
+// Las fotos se envían una sola vez; los documentos se quedan activos.
 JX.afterSend = function(){
 
-    if(pending.image){
+    if(pending.images.length){
 
-        pending.image = null;
+        pending.images = [];
 
         renderChip();
 
@@ -1239,7 +1343,7 @@ JX.afterSend = function(){
 
 };
 
-// Miniatura / etiqueta dentro de la burbuja del usuario.
+// Miniaturas / etiquetas dentro de la burbuja del usuario.
 JX.decorateUser = function(body){
 
     if(!body || !body.parentNode)
@@ -1247,28 +1351,33 @@ JX.decorateUser = function(body){
 
     pendingUserEl = body;
 
-    if(pending.image){
+    if(pending.images.length){
 
-        const img = document.createElement("img");
+        const grid = document.createElement("div");
+        grid.className = "msgImgs n" + pending.images.length;
 
-        img.className = "msgImg";
-        img.alt = "Foto enviada";
-        img.src = pending.image;
+        pending.images.forEach(function(item){
 
-        body.parentNode.appendChild(img);
+            const img = document.createElement("img");
+            img.className = "msgImg";
+            img.alt = item.name || "Foto enviada";
+            img.src = item.url;
+            grid.appendChild(img);
+
+        });
+
+        body.parentNode.appendChild(grid);
 
     }
 
-    if(pending.doc){
+    pending.docs.filter(d => !d.loading).forEach(function(d){
 
         const tag = document.createElement("div");
-
         tag.className = "msgDoc";
-        tag.textContent = pending.doc.name;
-
+        tag.textContent = (d.kind === "zip" ? "🗜 " : "📄 ") + d.name;
         body.parentNode.appendChild(tag);
 
-    }
+    });
 
 };
 
@@ -1285,35 +1394,33 @@ async function imageToDataUrl(file){
 
     }catch(e){
 
-        const url = await new Promise(function(resolve,reject){
+        const url = URL.createObjectURL(file);
 
-            const reader = new FileReader();
+        try{
 
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
+            const img = new Image();
+            img.src = url;
+            await img.decode();
+            bitmap = img;
 
-        });
+        }finally{
 
-        const img = new Image();
+            setTimeout(() => URL.revokeObjectURL(url),1000);
 
-        img.src = url;
-
-        await img.decode();
-
-        bitmap = img;
+        }
 
     }
 
     const width = bitmap.width || bitmap.naturalWidth;
     const height = bitmap.height || bitmap.naturalHeight;
 
-    const scale = Math.min(1,1024 / Math.max(width,height));
+    // 1568 px: suficiente para leer texto en capturas de pantalla.
+    const scale = Math.min(1,1568 / Math.max(width,height));
 
     const canvas = document.createElement("canvas");
 
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
+    canvas.width = Math.max(1,Math.round(width * scale));
+    canvas.height = Math.max(1,Math.round(height * scale));
 
     const ctx = canvas.getContext("2d");
 
@@ -1323,15 +1430,25 @@ async function imageToDataUrl(file){
 
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
 
-    let quality = 0.8;
+    let quality = 0.85;
 
     let out = canvas.toDataURL("image/jpeg",quality);
 
-    while(out.length > 1300000 && quality > 0.4){
+    // El servidor acepta hasta ~1.5 millones de caracteres por foto.
+    while(out.length > 1150000 && quality > 0.35){
 
         quality -= 0.1;
 
         out = canvas.toDataURL("image/jpeg",quality);
+
+    }
+
+    if(out.length > 1150000){
+
+        canvas.width = Math.round(canvas.width * 0.7);
+        canvas.height = Math.round(canvas.height * 0.7);
+        canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+        out = canvas.toDataURL("image/jpeg",0.7);
 
     }
 
@@ -1359,149 +1476,561 @@ function fileToBase64(file){
 
 }
 
-async function handleFile(file){
+/* ---------- Lector de .zip (sin librerías: DecompressionStream) ---------- */
 
-    if(!currentUser){
+async function inflateRaw(bytes,limit){
 
-        toast("Inicia sesión con Google para usar fotos y documentos.");
+    if(typeof DecompressionStream !== "function")
+        throw new Error("Tu navegador no puede abrir archivos .zip. Actualízalo.");
 
-        return;
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    const reader = stream.getReader();
+    const chunks = [];
+    let size = 0;
+
+    while(true){
+
+        const { done, value } = await reader.read();
+
+        if(done)
+            break;
+
+        size += value.length;
+
+        // Protección contra "bombas zip".
+        if(size > limit){
+            reader.cancel().catch(() => {});
+            throw new Error("too-big");
+        }
+
+        chunks.push(value);
 
     }
 
-    // --- Foto ---
-    if(file.type.startsWith("image/")){
+    const out = new Uint8Array(size);
+    let at = 0;
+    chunks.forEach(c => { out.set(c,at); at += c.length; });
 
-        if(JX.status && JX.status.vision === false){
+    return out;
 
-            toast("La lectura de fotos no está activada en este servidor.");
+}
 
-            return;
+async function readZip(file){
 
-        }
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const view = new DataView(buf.buffer);
 
-        try{
+    // Fin del directorio central (firma 0x06054b50), buscando desde el final.
+    let eocd = -1;
 
-            pending.image = await imageToDataUrl(file);
-            pending.doc = null;
+    for(let i = buf.length - 22; i >= Math.max(0,buf.length - 65557); i--){
+        if(view.getUint32(i,true) === 0x06054b50){ eocd = i; break; }
+    }
 
-            renderChip();
+    if(eocd < 0)
+        throw new Error("Ese .zip está dañado o no es un .zip.");
 
-            toast("Foto lista. Escribe qué quieres saber o toca enviar.");
+    const count = view.getUint16(eocd + 10,true);
+    let ptr = view.getUint32(eocd + 16,true);
+    const decoder = new TextDecoder("utf-8");
+    const entries = [];
 
-        }catch(e){
+    for(let n = 0; n < count && ptr + 46 <= buf.length; n++){
 
-            toast("No pude leer esa imagen.");
+        if(view.getUint32(ptr,true) !== 0x02014b50)
+            break;
 
-        }
+        const flags = view.getUint16(ptr + 8,true);
+        const method = view.getUint16(ptr + 10,true);
+        const compSize = view.getUint32(ptr + 20,true);
+        const size = view.getUint32(ptr + 24,true);
+        const nameLen = view.getUint16(ptr + 28,true);
+        const extraLen = view.getUint16(ptr + 30,true);
+        const commentLen = view.getUint16(ptr + 32,true);
+        const local = view.getUint32(ptr + 42,true);
+        const name = decoder.decode(buf.subarray(ptr + 46,ptr + 46 + nameLen));
 
-        return;
+        entries.push({ name, flags, method, compSize, size, local, dir:name.endsWith("/") });
+
+        ptr += 46 + nameLen + extraLen + commentLen;
 
     }
 
-    // --- PDF ---
-    if(file.type === "application/pdf" || /\.pdf$/i.test(file.name)){
+    async function data(entry,limit){
 
-        if(file.size > 5 * 1024 * 1024){
+        if(entry.flags & 1)
+            throw new Error("encrypted");
 
-            toast("El PDF es demasiado grande (máximo 5 MB).");
+        if(entry.size > limit)
+            throw new Error("too-big");
 
-            return;
+        const l = entry.local;
+        const start = l + 30 + view.getUint16(l + 26,true) + view.getUint16(l + 28,true);
+        const raw = buf.subarray(start,start + entry.compSize);
 
-        }
+        if(entry.method === 0)
+            return raw;
 
-        toast("Leyendo el PDF...");
+        if(entry.method === 8)
+            return inflateRaw(raw,limit);
 
-        try{
+        throw new Error("method");
 
-            const response = await fetch("/api/extract",{
-                method:"POST",
-                headers:JSON_HEADERS,
-                body:JSON.stringify({
-                    name:file.name,
-                    data:await fileToBase64(file)
-                })
+    }
+
+    return { entries, data };
+
+}
+
+function looksBinary(bytes){
+
+    const n = Math.min(bytes.length,8000);
+
+    for(let i = 0; i < n; i++)
+        if(bytes[i] === 0) return true;
+
+    return false;
+
+}
+
+function xmlText(xml,paragraphTag){
+
+    return xml
+        .replace(new RegExp("</" + paragraphTag + ">","g"),"\n")
+        .replace(/<w:tab\/>/g,"\t")
+        .replace(/<w:br\/>/g,"\n")
+        .replace(/<[^>]+>/g,"")
+        .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,"\"").replace(/&apos;/g,"'").replace(/&amp;/g,"&")
+        .replace(/\n{3,}/g,"\n\n")
+        .trim();
+
+}
+
+// Word, PowerPoint y Excel también son .zip por dentro.
+async function readOffice(file){
+
+    const zip = await readZip(file);
+    const dec = new TextDecoder("utf-8");
+    const get = async name => {
+        const e = zip.entries.find(x => x.name === name);
+        return e ? dec.decode(await zip.data(e,MAX_ENTRY_BYTES * 3)) : "";
+    };
+    const num = s => parseInt((s.match(/(\d+)\.xml$/) || [])[1] || "0",10);
+
+    if(/\.docx$/i.test(file.name))
+        return xmlText(await get("word/document.xml"),"w:p");
+
+    if(/\.pptx$/i.test(file.name)){
+
+        const slides = zip.entries
+            .filter(e => /^ppt\/slides\/slide\d+\.xml$/.test(e.name))
+            .sort((a,b) => num(a.name) - num(b.name));
+
+        let out = "";
+
+        for(const s of slides)
+            out += "\n\n--- Diapositiva " + num(s.name) + " ---\n" +
+                xmlText(dec.decode(await zip.data(s,MAX_ENTRY_BYTES)),"a:p");
+
+        return out.trim();
+
+    }
+
+    // .xlsx: celdas de cada hoja separadas por tabulaciones.
+    const shared = [];
+    const sst = await get("xl/sharedStrings.xml");
+
+    (sst.match(/<si>[\s\S]*?<\/si>/g) || []).forEach(si => shared.push(xmlText(si,"si")));
+
+    const sheets = zip.entries
+        .filter(e => /^xl\/worksheets\/sheet\d+\.xml$/.test(e.name))
+        .sort((a,b) => num(a.name) - num(b.name));
+
+    let out = "";
+
+    for(const s of sheets){
+
+        const xml = dec.decode(await zip.data(s,MAX_ENTRY_BYTES * 3));
+        const rows = xml.match(/<row[\s\S]*?<\/row>/g) || [];
+
+        out += "\n\n--- Hoja " + num(s.name) + " ---\n";
+
+        rows.slice(0,800).forEach(function(row){
+
+            const cells = (row.match(/<c [^>]*?(?:\/>|>[\s\S]*?<\/c>)/g) || []).map(function(c){
+
+                const v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+                const inline = (c.match(/<t[^>]*>([\s\S]*?)<\/t>/) || [])[1];
+
+                if(/t="s"/.test(c) && v !== undefined)
+                    return shared[parseInt(v,10)] || "";
+
+                return xmlText(v !== undefined ? v : inline || "","x");
+
             });
 
-            const data = await response.json();
+            out += cells.join("\t") + "\n";
 
-            if(!data.ok){
+        });
 
-                toast(data.error || "No pude leer ese PDF.");
+    }
 
-                return;
+    return out.trim();
+
+}
+
+async function readZipFile(file,item){
+
+    const zip = await readZip(file);
+    const dec = new TextDecoder("utf-8",{ fatal:false });
+    const files = zip.entries.filter(e => !e.dir && !SKIP_IN_ZIP.test(e.name));
+
+    const tree = files.slice(0,300).map(e => "- " + e.name + " (" + fmtSize(e.size) + ")").join("\n");
+
+    let text = "Archivo .zip \"" + file.name + "\" con " + files.length + " archivos" +
+        (zip.entries.length !== files.length ? " (se omitieron carpetas como node_modules o .git)" : "") +
+        ".\n\nESTRUCTURA:\n" + tree + (files.length > 300 ? "\n- …" : "") + "\n\nCONTENIDO:";
+
+    let read = 0;
+    let skipped = 0;
+    let imagesAdded = 0;
+
+    // Primero lo más útil: README, configuración y código fuente cortos.
+    const score = e => (/readme/i.test(e.name) ? 0 : /package\.json|requirements|\.(html?|py|js|ts)$/i.test(e.name) ? 1 : 2) * 1e7 + e.size;
+
+    for(const e of files.slice().sort((a,b) => score(a) - score(b))){
+
+        if(text.length >= MAX_DOC_TOTAL - 500){ skipped++; continue; }
+
+        try{
+
+            if(IMG_EXT.test(e.name) && pending.images.length < MAX_IMAGES && imagesAdded < 2 && e.size < 8 * 1024 * 1024){
+
+                const bytes = await zip.data(e,8 * 1024 * 1024);
+                const url = await imageToDataUrl(new Blob([bytes]));
+                pending.images.push({ url, name:e.name.split("/").pop() });
+                imagesAdded++;
+                continue;
 
             }
 
-            pending.doc = { name:file.name, text:data.text };
-            pending.image = null;
+            if(/\.(docx|pptx|xlsx)$/i.test(e.name) && e.size < MAX_ENTRY_BYTES * 3){
 
+                const bytes = await zip.data(e,MAX_ENTRY_BYTES * 3);
+                const inner = await readOffice(new File([bytes],e.name));
+                text += "\n\n===== " + e.name + " =====\n" + inner.slice(0,MAX_FILE_CHARS);
+                read++;
+                continue;
+
+            }
+
+            if(!TEXT_EXT.test(e.name) && !/(^|\/)(readme|license|dockerfile|makefile|procfile)[^/]*$/i.test(e.name)){
+                skipped++;
+                continue;
+            }
+
+            const bytes = await zip.data(e,MAX_ENTRY_BYTES);
+
+            if(looksBinary(bytes)){ skipped++; continue; }
+
+            let content = dec.decode(bytes);
+
+            if(content.length > MAX_FILE_CHARS)
+                content = content.slice(0,MAX_FILE_CHARS) + "\n[… archivo recortado …]";
+
+            text += "\n\n===== " + e.name + " =====\n" + content;
+            read++;
+
+        }catch(err){
+
+            skipped++;
+
+        }
+
+    }
+
+    item.meta = fmtSize(file.size) + " · " + files.length + " archivos · " + read + " leídos" +
+        (imagesAdded ? " · " + imagesAdded + " fotos" : "");
+
+    if(!read && !imagesAdded)
+        throw new Error("No encontré archivos de texto o código dentro del .zip.");
+
+    if(skipped)
+        text += "\n\n(Se omitieron " + skipped + " archivos binarios, muy grandes o por espacio.)";
+
+    return text.slice(0,MAX_DOC_TOTAL);
+
+}
+
+/* ---------- Agregar archivos ---------- */
+
+async function addDocument(file,kind,reader){
+
+    if(pending.docs.length >= MAX_DOCS){
+        toast("Máximo " + MAX_DOCS + " archivos por mensaje.");
+        return;
+    }
+
+    const item = { name:file.name, kind, loading:true, meta:fmtSize(file.size), text:"" };
+
+    pending.docs.push(item);
+    renderChip();
+
+    try{
+
+        item.text = String(await reader(item) || "").replace(/\u0000/g,"").trim();
+
+        if(!item.text)
+            throw new Error("No encontré texto en " + file.name + ".");
+
+        item.loading = false;
+
+    }catch(e){
+
+        pending.docs.splice(pending.docs.indexOf(item),1);
+        toast(e.message && e.message.length < 140 ? e.message : "No pude leer " + file.name + ".");
+
+    }
+
+    renderChip();
+
+}
+
+async function handleFile(file){
+
+    const name = file.name || "archivo";
+
+    // --- Foto ---
+    if((file.type || "").startsWith("image/") || IMG_EXT.test(name)){
+
+        if(JX.status && JX.status.vision === false){
+            toast("La lectura de fotos no está activada en este servidor.");
+            return;
+        }
+
+        if(pending.images.length >= MAX_IMAGES){
+            toast("Máximo " + MAX_IMAGES + " fotos por mensaje.");
+            return;
+        }
+
+        if(file.size > 25 * 1024 * 1024){
+            toast("La foto es demasiado grande (máximo 25 MB).");
+            return;
+        }
+
+        try{
+
+            pending.images.push({ url:await imageToDataUrl(file), name });
             renderChip();
-
-            toast(
-                data.truncated
-                    ? "PDF listo (usaré solo el inicio por su tamaño)."
-                    : "PDF listo. Pregúntame sobre él."
-            );
 
         }catch(e){
 
-            toast("No pude subir el PDF. Revisa tu conexión.");
+            toast("No pude leer la imagen " + name + ".");
 
         }
 
         return;
+
+    }
+
+    // --- ZIP ---
+    if(/\.zip$/i.test(name) || /zip/.test(file.type || "")){
+
+        if(file.size > MAX_ZIP_BYTES){
+            toast("El .zip es demasiado grande (máximo 30 MB).");
+            return;
+        }
+
+        return addDocument(file,"zip",item => readZipFile(file,item));
+
+    }
+
+    // --- Word / PowerPoint / Excel ---
+    if(/\.(docx|pptx|xlsx)$/i.test(name)){
+
+        if(file.size > 20 * 1024 * 1024){
+            toast("El archivo es demasiado grande (máximo 20 MB).");
+            return;
+        }
+
+        return addDocument(file,"doc",async item => {
+            const text = await readOffice(file);
+            return text.length > MAX_FILE_CHARS * 2 ? text.slice(0,MAX_FILE_CHARS * 2) + "\n[… recortado …]" : text;
+        });
+
+    }
+
+    // --- PDF (el texto se extrae en el servidor) ---
+    if(file.type === "application/pdf" || /\.pdf$/i.test(name)){
+
+        if(file.size > 5 * 1024 * 1024){
+            toast("El PDF es demasiado grande (máximo 5 MB).");
+            return;
+        }
+
+        return addDocument(file,"doc",async item => {
+
+            let response;
+
+            try{
+                response = await fetch("/api/extract",{
+                    method:"POST",
+                    headers:JSON_HEADERS,
+                    body:JSON.stringify({ name, data:await fileToBase64(file) })
+                });
+            }catch(e){
+                throw new Error("No pude subir el PDF. Revisa tu conexión.");
+            }
+
+            const data = await response.json().catch(() => ({}));
+
+            if(!data.ok)
+                throw new Error(data.error || "No pude leer ese PDF.");
+
+            item.meta = fmtSize(file.size) + (data.pages ? " · " + data.pages + " págs." : "") +
+                (data.truncated ? " · solo el inicio" : "");
+
+            return data.text;
+
+        });
 
     }
 
     // --- Texto / código ---
-    if(file.type.startsWith("text/") || TEXT_EXT.test(file.name)){
+    if((file.type || "").startsWith("text/") || TEXT_EXT.test(name) || /json|xml|javascript/.test(file.type || "")){
 
-        if(file.size > 300 * 1024){
-
-            toast("El archivo es demasiado grande (máximo 300 KB).");
-
+        if(file.size > 2 * 1024 * 1024){
+            toast("El archivo es demasiado grande (máximo 2 MB).");
             return;
-
         }
 
-        const text = await file.text();
+        return addDocument(file,"code",async () => {
 
-        if(text.includes("\u0000")){
+            const bytes = new Uint8Array(await file.arrayBuffer());
 
-            toast("Ese archivo no parece de texto.");
+            if(looksBinary(bytes))
+                throw new Error(name + " no parece un archivo de texto.");
 
-            return;
+            const text = new TextDecoder("utf-8").decode(bytes);
 
-        }
+            return text.length > MAX_FILE_CHARS * 2 ? text.slice(0,MAX_FILE_CHARS * 2) + "\n[… recortado …]" : text;
 
-        pending.doc = { name:file.name, text:text.slice(0,20000) };
-        pending.image = null;
-
-        renderChip();
-
-        toast("Archivo listo. Pregúntame sobre él.");
-
-        return;
+        });
 
     }
 
-    toast("Formato no compatible. Usa una foto, un PDF o un archivo de texto.");
+    toast("No puedo leer \"" + name + "\". Usa fotos, PDF, Word, Excel, PowerPoint, texto, código o .zip.");
 
 }
+
+async function handleFiles(list){
+
+    const files = Array.from(list || []).filter(Boolean);
+
+    if(!files.length)
+        return;
+
+    if(!currentUser){
+        toast("Inicia sesión con Google para usar fotos y archivos.");
+        return;
+    }
+
+    for(const file of files)
+        await handleFile(file);
+
+    if(pending.images.length || pending.docs.length){
+
+        toast(files.length > 1 ? files.length + " archivos listos. Escribe qué quieres hacer." : "Listo. Escribe qué quieres saber o toca enviar.");
+
+        // Abre la barra de texto para escribir la pregunta.
+        const write = $("writeRow");
+        if(write && !write.classList.contains("show") && typeof toggleWrite === "function")
+            toggleWrite();
+
+    }
+
+}
+
+JX.handleFiles = handleFiles;
 
 $("attachBtn").addEventListener("click",() => $("fileInput").click());
 
 $("fileInput").addEventListener("change",function(){
 
-    const file = this.files && this.files[0];
+    const files = Array.from(this.files || []);
 
     this.value = "";
 
-    if(file)
-        handleFile(file);
+    handleFiles(files);
 
 });
+
+// Pegar fotos o archivos (Ctrl+V / mantener presionado > Pegar).
+document.addEventListener("paste",function(e){
+
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+
+    if(!files.length)
+        return;
+
+    e.preventDefault();
+    handleFiles(files);
+
+});
+
+// Arrastrar y soltar en cualquier parte de la app.
+(function(){
+
+    let depth = 0;
+
+    const zone = document.createElement("div");
+    zone.className = "dropZone";
+    zone.setAttribute("aria-hidden","true");
+
+    const card = document.createElement("div");
+    card.className = "dropCard";
+    card.appendChild(svgIcon("zip"));
+
+    const title = document.createElement("strong");
+    title.textContent = "Suelta tus archivos aquí";
+
+    const sub = document.createElement("small");
+    sub.textContent = "Fotos, PDF, Word, Excel, PowerPoint, código o .zip";
+
+    card.append(title,sub);
+    zone.appendChild(card);
+    document.body.appendChild(zone);
+
+    const hasFiles = e => Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes("Files");
+
+    window.addEventListener("dragenter",function(e){
+        if(!hasFiles(e)) return;
+        e.preventDefault();
+        depth++;
+        zone.classList.add("show");
+    });
+
+    window.addEventListener("dragover",function(e){
+        if(!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+    });
+
+    window.addEventListener("dragleave",function(e){
+        if(!hasFiles(e)) return;
+        depth = Math.max(0,depth - 1);
+        if(!depth) zone.classList.remove("show");
+    });
+
+    window.addEventListener("drop",function(e){
+        if(!hasFiles(e)) return;
+        e.preventDefault();
+        depth = 0;
+        zone.classList.remove("show");
+        handleFiles(e.dataTransfer.files);
+    });
+
+})();
 
 
 /* =========================

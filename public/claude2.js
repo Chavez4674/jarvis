@@ -355,7 +355,16 @@ function renderPreview(a) {
         return page;
     }
 
-    // Aislada: ejecuta el JavaScript de la página, pero sin acceso a la app ni a tu sesión.
+    // Páginas: vista previa completa (JavaScript, fuentes, CDN e imágenes de IA),
+    // aislada en /sandbox.html, sin acceso a la app ni a tu sesión.
+    if (a.kind === "html" && window.JXPage) {
+        return JXPage.frame(a.content, {
+            className: "artFrame",
+            title: "Vista previa de " + a.title,
+            resolve: !a.live
+        });
+    }
+
     const frame = document.createElement("iframe");
     frame.className = "artFrame";
     frame.setAttribute("sandbox", "allow-scripts allow-modals allow-forms");
@@ -465,6 +474,16 @@ btnCopy.addEventListener("click", () => current && copyText(current.content, btn
 btnDown.addEventListener("click", function () {
     if (!current) return;
     const type = current.kind === "html" ? "text/html" : current.kind === "svg" ? "image/svg+xml" : "text/plain";
+    const a = current;
+    if (a.kind === "html" && window.JXPage && JXPage.prompts(a.content).length) {
+        // Con las imágenes de IA ya dentro del archivo.
+        btnDown.disabled = true;
+        JXPage.finalize(a.content)
+            .then(html => saveFile(fileName(a), html, type + ";charset=utf-8"))
+            .catch(() => saveFile(fileName(a), a.content, type + ";charset=utf-8"))
+            .finally(() => (btnDown.disabled = false));
+        return;
+    }
     saveFile(fileName(current), current.content, type + ";charset=utf-8");
 });
 document.addEventListener("keydown", function (e) {
