@@ -145,8 +145,36 @@
         return result;
     }
 
+    // Red de seguridad: si la IA entregó una página casi sin CSS (se cortó o se
+    // le olvidó), no se muestra blanca y fea: se le pone un estilo base. Usa
+    // :where() (especificidad 0), así que cualquier estilo de la página gana.
+    const BASE_CSS = [
+        ":where(html){color-scheme:dark}",
+        ":where(body){margin:0;background:#0a0f1f;color:#eef2ff;font:400 17px/1.65 Inter,system-ui,sans-serif}",
+        ":where(h1,h2,h3){line-height:1.1;letter-spacing:-.02em}",
+        ":where(h1){font-size:clamp(2.4rem,6vw,4.4rem)}:where(h2){font-size:clamp(1.8rem,4vw,2.8rem)}",
+        ":where(a){color:#7c9cff}:where(img){max-width:100%;height:auto}",
+        ":where(section,header,footer,main){padding:clamp(48px,8vw,96px) 5%}",
+        ":where(button,.btn,input[type=submit]){background:#7c9cff;color:#0a0f1f;border:0;border-radius:999px;padding:.8em 1.5em;font:inherit;font-weight:600;cursor:pointer}",
+        ":where(input,textarea,select){background:#121a33;color:#eef2ff;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 14px;font:inherit}"
+    ].join("");
+
+    function ensureStyled(html) {
+        const s = String(html || "");
+        if (!s.trim() || /tailwind|bootstrap|bulma/i.test(s)) return s;
+        let css = 0;
+        s.replace(/<style[^>]*>([\s\S]*?)<\/style>/gi, function (m, c) { css += c.length; return m; });
+        const sheets = (s.match(/<link[^>]+rel=["']?stylesheet[^>]*>/gi) || [])
+            .filter(l => !/fonts\.googleapis\.com/i.test(l));
+        if (css >= 700 || sheets.length) return s;
+        const tag = "<style>" + BASE_CSS + "</style>";
+        if (/<head[^>]*>/i.test(s)) return s.replace(/<head[^>]*>/i, m => m + tag);
+        return tag + s;
+    }
+
     // Si una imagen no carga, se ve un degradado en vez de un ícono roto.
     function withFallback(html) {
+        html = ensureStyled(html);
         const script = "<script>document.addEventListener('error',function(e){var t=e.target;" +
             "if(t&&t.tagName==='IMG'&&!t.dataset.jxf){t.dataset.jxf='1';t.src=" +
             JSON.stringify(placeholder("x", false)) + ";}},true);<\/script>";
@@ -214,6 +242,6 @@
         return f;
     }
 
-    window.JXPage = { prompts, frame, finalize, placeholder };
+    window.JXPage = { prompts, frame, finalize, placeholder, ensureStyled };
 
 })();

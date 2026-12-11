@@ -72,14 +72,47 @@ const FILE_RE = /\b(documento|informe|carta|ensayo|curr[ií]culum|cv|reporte|mon
 const PAGE_RE = /\b(p[aá]gina|sitio|web|landing|html|portafolio|portfolio|tienda en l[ií]nea|men[uú] digital|app|aplicaci[oó]n|juego|calculadora|dashboard|panel)\b/i;
 const TOOLS_RE = /\d\s*[-+*\/^%x×÷]\s*\d|\b(calcula|cu[aá]nto|ra[ií]z|porcentaje|clima|temperatura|llover|lluvia|noticias?|precio|cuesta|cotizaci[oó]n|d[oó]lar|hoy|ahora|actual|[uú]ltim[oa]s?|reciente|resultado|gan[oó]|qui[eé]n es|presidente|20(2[4-9]|3\d))\b/i;
 
+// Pedidos de páginas que no traen la palabra "página" ni "web"
+// ("hazme un portafolio", "crea una tienda en línea"): con verbo de crear.
+const CREATE_RE = /\b(haz(?:me)?|hacer|crea(?:r|me)?|cr[eé]ame|genera(?:r|me)?|gen[eé]rame|dise[nñ]a(?:r|me)?|dise[nñ]ame|arma(?:r|me)?|[aá]rmame|construye|elabora(?:r|me)?|necesito|quiero|quisiera|programa(?:r|me)?)\b/i;
+const PAGE_THING_RE = /\b(portafolio|portfolio|tienda en l[ií]nea|men[uú] digital|dashboard)\b/i;
+
 function detectIntent(text) {
     const t = String(text || "").slice(0, 600);
+    const pageThing = PAGE_THING_RE.test(t) && CREATE_RE.test(t);
     return {
-        wantsFile: FILE_RE.test(t),
-        wantsPage: FILE_RE.test(t) && PAGE_RE.test(t),
+        wantsFile: FILE_RE.test(t) || pageThing,
+        wantsPage: (FILE_RE.test(t) && PAGE_RE.test(t)) || pageThing,
         wantsTools: process.env.AI_TOOLS_ALWAYS === "true" || TOOLS_RE.test(t)
     };
 }
+
+// Base de CSS que la IA recibe al crear páginas: ya trae fondo propio,
+// tipografía, botones, tarjetas y movimiento. La IA solo cambia la paleta
+// y las fuentes y la amplía. Así ninguna página sale "blanca y básica".
+const PAGE_STARTER_CSS = [
+    ":root{--bg:#0a0f1f;--surface:#121a33;--text:#eef2ff;--muted:#a3b0d0;--accent:#7c9cff;--accent-2:#5eead4;--line:rgba(255,255,255,.09);--r:18px;--shadow:0 24px 60px -28px rgba(0,0,0,.6);--f-display:'Space Grotesk',system-ui,sans-serif;--f-body:'Inter',system-ui,sans-serif}",
+    "*,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}",
+    "body{margin:0;background:var(--bg);color:var(--text);font:400 clamp(16px,.6vw + 14px,18px)/1.65 var(--f-body);-webkit-font-smoothing:antialiased;overflow-x:hidden}",
+    "img{max-width:100%;display:block}a{color:inherit}",
+    "h1,h2,h3{font-family:var(--f-display);line-height:1.06;letter-spacing:-.025em;margin:0 0 .5em}",
+    "h1{font-size:clamp(2.7rem,7.5vw,5.6rem)}h2{font-size:clamp(1.9rem,4.2vw,3.1rem)}h3{font-size:1.3rem}",
+    "p{margin:0 0 1em;color:var(--muted);max-width:62ch}",
+    ".wrap{width:min(1140px,90%);margin-inline:auto}section{padding:clamp(72px,11vw,136px) 0}.alt{background:var(--surface)}",
+    ".nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 80%,transparent);border-bottom:1px solid var(--line)}",
+    ".nav .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:68px}",
+    ".btn{display:inline-flex;align-items:center;gap:.5em;padding:.9em 1.7em;border-radius:999px;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none;border:0;cursor:pointer;font-family:inherit;font-size:1rem;transition:transform .2s,box-shadow .2s}",
+    ".btn:hover{transform:translateY(-2px);box-shadow:0 14px 34px -12px var(--accent)}.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}",
+    ".btn:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}",
+    ".hero{min-height:88vh;display:grid;align-items:center;background:radial-gradient(60% 50% at 78% 0%,color-mix(in srgb,var(--accent) 28%,transparent),transparent 70%),radial-gradient(40% 40% at 0% 100%,color-mix(in srgb,var(--accent-2) 16%,transparent),transparent 70%)}",
+    ".grid{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}",
+    ".card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:30px;box-shadow:var(--shadow);transition:transform .25s,border-color .25s}.alt .card{background:var(--bg)}",
+    ".card:hover{transform:translateY(-4px);border-color:var(--accent)}",
+    "input,textarea{width:100%;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit}",
+    ".js .reveal{opacity:0;transform:translateY(22px);transition:opacity .7s,transform .7s}.js .reveal.in{opacity:1;transform:none}",
+    "@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .reveal{opacity:1;transform:none}}",
+    "@media (max-width:720px){.nav .links{display:none}.nav .links.open{display:flex;flex-direction:column;position:absolute;inset:68px 0 auto;padding:20px 5%;background:var(--bg);border-bottom:1px solid var(--line)}}"
+].join("\n");
 
 function buildSystemPrompt(profile, ctx = {}) {
 
@@ -256,37 +289,68 @@ function buildSystemPrompt(profile, ctx = {}) {
     if (ctx.wantsPage) {
         lines.push(
             "",
-            "DISEÑO DE PÁGINAS WEB (nivel profesional, nunca plantillas simples)",
-            "- Antes de escribir, decide una dirección visual clara según el tema " +
-            "(p. ej. editorial elegante, tecnológico oscuro, cálido artesanal, " +
-            "minimalista suizo, lujo, juvenil vibrante) y mantenla en todo.",
-            "- Tipografía: 1 o 2 fuentes de Google Fonts con personalidad (p. ej. " +
-            "Inter, Manrope, Space Grotesk, Playfair Display, DM Serif Display, " +
-            "Outfit, Sora), títulos grandes con clamp(), buen interlineado y jerarquía.",
-            "- Color: paleta propia en variables CSS (:root) con fondo, superficie, " +
-            "texto, texto suave y 1 acento; contraste accesible. Nada de azul por " +
-            "defecto ni colores puros chillones.",
-            "- Estructura completa y con contenido REAL y específico (nada de Lorem " +
-            "ipsum): navegación fija con menú móvil, hero impactante, 3 a 6 " +
-            "secciones (servicios, beneficios, galería, testimonios, precios, FAQ, " +
-            "contacto según el caso) y pie de página.",
-            "- Detalles que la hacen premium: espaciado generoso, grid y flexbox, " +
-            "tarjetas con bordes sutiles, radios y sombras suaves, degradados " +
-            "discretos, íconos en SVG en línea, estados hover/focus, animaciones " +
-            "de aparición al hacer scroll (IntersectionObserver) y transiciones suaves. " +
-            "Respeta prefers-reduced-motion.",
-            "- Responsive real (móvil primero, se ve perfecta a 360 px y en " +
-            "escritorio) y botones/formularios que funcionen con JavaScript.",
-            "- IMÁGENES DE IA: para fotos usa <img src=\"ai:DESCRIPCIÓN DETALLADA EN " +
-            "INGLÉS\" alt=\"...\"> (o background-image: url('ai:...')). La app las " +
-            "genera con IA automáticamente. Describe escena, estilo, luz y encuadre " +
-            "(p. ej. ai:modern coffee shop interior, warm morning light, wide shot). " +
-            "Usa entre 2 y 6, con object-fit: cover y tamaños definidos. No uses " +
-            "enlaces de imágenes de otros sitios.",
+            "DISEÑO DE PÁGINAS WEB (nivel agencia profesional; jamás una página blanca y básica)",
+            "PROHIBIDO (es lo que se ve feo): fondo blanco puro con texto negro y fuente por " +
+            "defecto; todo en una columna angosta y centrada; secciones sin separación; botones y " +
+            "enlaces sin estilo (azul subrayado); títulos pequeños; emojis como íconos; tarjetas " +
+            "todas idénticas; texto pegado a los bordes; imágenes sin tamaño; Lorem ipsum.",
+            "",
+            "PASO 1 - DIRECCIÓN VISUAL. Elige según el tema (y varía entre páginas, no repitas siempre " +
+            "la misma). Escríbela en un comentario HTML al inicio: <!-- Dirección: ... -->. " +
+            "Paletas (fondo / superficie / texto / acento):",
+            "- Tecnología, IA, apps, gaming: #0a0f1f / #121a33 / #eef2ff / #7c9cff y #5eead4.",
+            "- Restaurante, café, panadería: #17110d / #231a14 / #f6ece0 / #e8a24a.",
+            "- Salud, naturaleza, bienestar: #0e1c16 / #15291f / #e9f5ee / #86d19a.",
+            "- Moda, belleza, lujo: #0f0b0d / #1a1316 / #f5ece6 / #d9b27c.",
+            "- Infantil, juvenil, eventos (claro y colorido): #fff4cc / #ffffff / #1c1b3a / #ff5d8f y #3a86ff.",
+            "- Corporativo, finanzas, legal: #0b1b3a / #12264d / #eaf0ff / #3dd6c6.",
+            "- Educación, portafolio, estudio creativo (claro): #eef2ff / #ffffff / #11142b / #4f46e5.",
+            "- Deporte, fitness, música: #14081f / #20102f / #f7eefe / #ff4d6d y #ffd23f.",
+            "Si el tema es claro, el fondo es un color con tinte (nunca #fff solo) y las tarjetas se " +
+            "separan con borde y sombra suave. Fuentes de Google Fonts (2 máximo, con <link> " +
+            "preconnect y display=swap): Space Grotesk + Inter (tecnología), Playfair Display + Inter " +
+            "(lujo, editorial), DM Serif Display + Manrope (restaurante, boutique), Outfit + DM Sans " +
+            "(amigable), Sora + Inter (finanzas), Fraunces + Work Sans (artesanal), Bricolage " +
+            "Grotesque + Inter (creativo).",
+            "",
+            "PASO 2 - BASE DE CSS. Empieza SIEMPRE de esta base, cambia las variables a tu paleta y " +
+            "fuentes, y amplíala con estilos propios del tema (no la dejes tal cual):",
+            PAGE_STARTER_CSS,
+            "Pon <script>document.documentElement.classList.add('js')</script> en el <head> y " +
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"> y lang=\"es\".",
+            "",
+            "PASO 3 - ESTRUCTURA (contenido real y específico del tema; nada de relleno):",
+            "- Barra .nav fija: logo en texto con la fuente display, enlaces ancla, botón de acción y " +
+            "menú hamburguesa móvil que funcione.",
+            "- Hero impactante: titular enorme con una promesa concreta, subtítulo, dos botones " +
+            "(principal y .ghost) y una imagen de IA grande (o imagen de fondo con degradado encima " +
+            "para que el texto se lea). Añade un detalle de fondo (resplandor, formas SVG).",
+            "- De 3 a 6 secciones con composiciones DISTINTAS entre sí: cuadrícula tipo bento, filas " +
+            "que alternan imagen y texto, tarjetas, precios con el plan recomendado destacado, " +
+            "testimonios con nombre y cargo, preguntas frecuentes con <details>, galería. Alterna " +
+            "el fondo de las secciones (var(--bg) y .alt) para dar ritmo.",
+            "- Contacto o llamada final: formulario que valide con JavaScript y muestre un mensaje de " +
+            "confirmación en pantalla; pie de página en columnas.",
+            "- Textos con verbos concretos en los botones (\"Reservar mesa\", no \"Enviar\"); precios en " +
+            "dólares si no dicen otra moneda; datos coherentes con el negocio.",
+            "- Detalles: íconos SVG en línea (trazo de 1.5 a 2 px), radios y sombras consistentes, " +
+            "hover y focus visibles, animación de entrada en el hero y aparición al hacer scroll con " +
+            ".reveal (IntersectionObserver). Con prefers-reduced-motion todo queda visible.",
+            "",
+            "IMÁGENES DE IA: <img src=\"ai:DESCRIPCIÓN DETALLADA EN INGLÉS\" alt=\"...\"> (o " +
+            "background-image: url('ai:...')). La app las genera sola. Describe escena, estilo, luz y " +
+            "encuadre (p. ej. ai:modern coffee shop interior, warm morning light, wide shot). Usa de 2 a " +
+            "6, con object-fit: cover y tamaño definido (aspect-ratio o height). No uses enlaces de " +
+            "imágenes de otros sitios.",
+            "",
+            "ANTES DE ENTREGAR, comprueba: el body tiene fondo propio y no es blanco puro; la fuente " +
+            "cargó; el hero se ve trabajado; cada sección tiene mucho espacio; no hay Lorem ipsum; a " +
+            "360 px no hay scroll horizontal; todos los enlaces ancla llevan a una sección que existe; " +
+            "el contraste del texto es bueno.",
             "- Si el usuario adjuntó una captura o diseño, recréalo fielmente.",
-            "- Responde con UNA frase corta y luego el bloque ```html completo, sin " +
-            "explicaciones largas después. Si te piden cambios, devuelve la página " +
-            "completa actualizada con el mismo <title>."
+            "- Responde con UNA frase corta y luego el bloque ```html completo, que termine en </html>. " +
+            "Si el espacio se acaba, simplifica secciones en vez de cortar la página. Si piden cambios, " +
+            "devuelve la página completa actualizada con el mismo <title>."
         );
     }
 
