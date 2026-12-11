@@ -212,7 +212,7 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .sbUserInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
 .sbUserName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .sbUserRole{font-size:13px;color:var(--text-dim)}
-.sbGear{color:var(--text-dim);display:grid;place-items:center}
+
 
 /* Escritorio: el panel queda fijo y el contenido se centra en el resto */
 @media (min-width:900px){
@@ -304,7 +304,7 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .sbIcon .ic{width:20px;height:20px}
 .sbChatDel .ic{width:16px;height:16px}
-.sbGear .ic{width:18px;height:18px}
+
 .send .ic{width:22px;height:22px;stroke-width:2.2}
 
 /* ===== Barra inferior: adjuntar y web a la izquierda, microfono al centro ===== */
@@ -503,3 +503,44 @@ body.lmOpen{overflow:hidden}
 .lmDot{color:var(--text-dim)}
 .lmFine{margin-top:14px;text-align:center;font-size:12px;color:var(--text-dim);opacity:.8}
 @media (prefers-reduced-motion:reduce){.lmOverlay,.lmBox,.lmRing{animation:none}}
+
+/* ---------- Menú de la cuenta (al tocar tu foto en el menú lateral) ---------- */
+.sbUser.open{background:rgba(110,225,245,.1)}
+.pmMenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:5;padding:6px;border-radius:16px;
+    background:#151c25;border:1px solid rgba(110,225,245,.22);
+    box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px rgba(110,225,245,.04);
+    font-family:Inter,system-ui,sans-serif;animation:pmIn .16s ease both;max-height:70dvh;overflow-y:auto}
+.pmMenu[hidden]{display:none}
+@keyframes pmIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.pmEmail{padding:8px 10px 6px;font-size:13.5px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmItem,.pmBack{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border-radius:10px;text-align:left;
+    font-size:15px;color:var(--text);transition:background .12s}
+.pmItem:hover,.pmItem:focus-visible,.pmBack:hover{background:rgba(110,225,245,.09);outline:none}
+.pmIcon{width:20px;height:20px;display:grid;place-items:center;color:var(--text-dim);flex:none}
+.pmIcon .ic{width:19px;height:19px}
+.pmItem:hover .pmIcon{color:var(--accent)}
+.pmLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmHint{font-size:12.5px;color:var(--text-dim);white-space:nowrap}
+.pmChevron{display:grid;place-items:center;color:var(--text-dim)}
+.pmChevron .ic{width:16px;height:16px}
+.pmItem.on{color:var(--accent)}
+.pmItem.on .pmIcon{color:var(--accent)}
+.pmBack{color:var(--text-dim);font-size:14px;margin-bottom:2px}
+.pmBack .ic{width:16px;height:16px}
+.pmSep{height:1px;background:var(--line);margin:5px 4px}
+@media (hover:none){.pmHint{display:none}}
+
+.pmDialog{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;padding:16px;
+    background:rgba(4,6,9,.75);backdrop-filter:blur(5px)}
+.pmDialog[hidden]{display:none}
+.pmDialogBox{position:relative;width:100%;max-width:400px;padding:22px 22px 20px;border-radius:20px;
+    background:linear-gradient(180deg,#141b24,var(--surface));border:1px solid rgba(110,225,245,.25);
+    box-shadow:0 30px 80px rgba(0,0,0,.6);font-family:Inter,system-ui,sans-serif;animation:lmUp .2s ease both}
+.pmDialogClose{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--text-dim)}
+.pmDialogClose:hover{background:rgba(255,255,255,.06);color:var(--text)}
+.pmDialogTitle{font:700 17px Orbitron,sans-serif;letter-spacing:1px;margin:0 30px 14px 0}
+.pmDialogText{font-size:15px;line-height:1.5;color:var(--text-dim);margin-bottom:10px}
+.pmKeyRow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.pmKeyRow:last-child{border-bottom:0}
+.pmKeyRow kbd{font:600 12.5px Inter,sans-serif;padding:3px 8px;border-radius:7px;color:var(--accent);background:rgba(110,225,245,.1);border:1px solid rgba(110,225,245,.28);white-space:nowrap}
+.pmDialogBtn{width:100%;margin-top:6px;padding:13px;border-radius:13px;background:var(--accent);color:var(--bg);font:700 15px Inter,system-ui,sans-serif;box-shadow:0 0 20px rgba(110,225,245,.3)}

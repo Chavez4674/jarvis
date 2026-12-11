@@ -26,6 +26,17 @@
         gear:   '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
         plug:   '<path d="M9 2v6M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/>',
         close:  '<path d="M6 6l12 12M18 6L6 18"/>',
+        globe:  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+        help:   '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.4"/><path d="M12 17h.01"/>',
+        upgrade:'<circle cx="12" cy="12" r="9"/><path d="M12 16.5v-9M8 11l4-4 4 4"/>',
+        apps:   '<rect x="2.5" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h7"/><rect x="15.5" y="9" width="6" height="11" rx="1.5"/>',
+        logout: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M15 16l4-4-4-4M19 12H9"/>',
+        chevron:'<path d="M9 6l6 6-6 6"/>',
+        back:   '<path d="M15 6l-6 6 6 6"/>',
+        check:  '<path d="M5 12.5l4.5 4.5L19 7"/>',
+        keys:   '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/>',
+        shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',
+        info:   '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
         search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'
     };
 
@@ -235,6 +246,7 @@
 
     function renderFoot() {
 
+        closeMenu();
         foot.textContent = "";
 
         const user = typeof currentUser !== "undefined" ? currentUser : null;
@@ -245,13 +257,15 @@
             const uic = el("span", "sbIcon");
             uic.appendChild(icon("user"));
             a.append(uic, el("span", "sbLabel", "Iniciar sesión con Google"));
-            foot.appendChild(a);
+            foot.append(item("gear", "Configuración", function () { openSettings(); }), a);
             return;
         }
 
         const row = el("button", "sbUser");
         row.type = "button";
-        row.setAttribute("aria-label", "Cuenta y ajustes");
+        row.setAttribute("aria-label", "Menú de tu cuenta");
+        row.setAttribute("aria-haspopup", "menu");
+        row.setAttribute("aria-expanded", "false");
 
         if (user.photo) {
             const img = el("img");
@@ -269,12 +283,265 @@
             el("span", "sbUserRole", user.role === "admin" ? "ADMIN" : "Cuenta")
         );
         row.appendChild(info);
-        const gear = el("span", "sbGear");
-        gear.appendChild(icon("gear"));
-        row.appendChild(gear);
 
-        row.addEventListener("click", function () { closeIfMobile(); toggleSettings(); });
+        row.addEventListener("click", function (e) {
+            e.stopPropagation();
+            menuOpen() ? closeMenu() : openMenu(row, user);
+        });
         foot.appendChild(row);
+    }
+
+    // ---------- Menú de la cuenta (al tocar tu foto) ----------
+    //
+    // Correo · Configuración · Idioma › · Ayuda › · Mejorar plan ·
+    // Obtén apps y extensiones · Cerrar sesión
+
+    const VOICE_LANGS = [
+        ["es-SV", "Español (El Salvador)"],
+        ["es-MX", "Español (México)"],
+        ["es-ES", "Español (España)"],
+        ["es-US", "Español (Estados Unidos)"],
+        ["en-US", "English (US)"]
+    ];
+
+    function getLang() {
+        try { return localStorage.getItem("jx.voiceLang") || "es-SV"; } catch (e) { return "es-SV"; }
+    }
+
+    function setLang(code) {
+        try { localStorage.setItem("jx.voiceLang", code); } catch (e) { /* opcional */ }
+    }
+
+    function toast(text) {
+        if (window.JX && JX.toast) JX.toast(text);
+    }
+
+    const menu = el("div", "pmMenu");
+    menu.setAttribute("role", "menu");
+    menu.hidden = true;
+    foot.style.position = "relative";
+    let menuAnchor = null;
+
+    function menuOpen() { return !menu.hidden; }
+
+    function menuItem(iconName, label, onClick, opts) {
+        opts = opts || {};
+        const b = el("button", "pmItem" + (opts.cls ? " " + opts.cls : ""));
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        const ic = el("span", "pmIcon");
+        ic.appendChild(icon(iconName));
+        b.append(ic, el("span", "pmLabel", label));
+        if (opts.hint) b.appendChild(el("span", "pmHint", opts.hint));
+        if (opts.sub) {
+            const ch = el("span", "pmChevron");
+            ch.appendChild(icon("chevron"));
+            b.appendChild(ch);
+        }
+        b.addEventListener("click", function (e) { e.stopPropagation(); onClick(); });
+        return b;
+    }
+
+    function sep() { return el("div", "pmSep"); }
+
+    function showMain(user) {
+        menu.textContent = "";
+        menu.appendChild(el("div", "pmEmail", user.email || user.name || ""));
+        menu.append(
+            menuItem("gear", "Configuración", function () {
+                closeMenu(); closeIfMobile(); openSettings();
+            }, { hint: "Ctrl+,", cls: "hasHint" }),
+            menuItem("globe", "Idioma", function () { showLang(user); }, { sub: true }),
+            menuItem("help", "Ayuda", function () { showHelp(user); }, { sub: true }),
+            sep(),
+            menuItem("upgrade", user.role === "admin" ? "Mi plan" : "Mejorar plan", function () {
+                closeMenu(); closeIfMobile();
+                if (typeof window.openPlans === "function") window.openPlans();
+            }),
+            menuItem("apps", "Obtén apps y extensiones", function () {
+                closeMenu(); closeIfMobile(); showAppsDialog();
+            }),
+            sep(),
+            menuItem("logout", "Cerrar sesión", function () {
+                closeMenu();
+                if (typeof logout === "function") logout();
+            })
+        );
+    }
+
+    function subHeader(title, user) {
+        const b = el("button", "pmBack");
+        b.type = "button";
+        b.appendChild(icon("back"));
+        b.appendChild(el("span", null, title));
+        b.addEventListener("click", function (e) { e.stopPropagation(); showMain(user); focusFirst(); });
+        return b;
+    }
+
+    function showLang(user) {
+        menu.textContent = "";
+        menu.appendChild(subHeader("Idioma de voz", user));
+        const current = getLang();
+        VOICE_LANGS.forEach(function (l) {
+            const b = menuItem(l[0] === current ? "check" : "globe", l[1], function () {
+                setLang(l[0]);
+                toast("JARVIS te escuchará y hablará en " + l[1] + ".");
+                showLang(user);
+            }, { cls: l[0] === current ? "on" : "" });
+            b.setAttribute("role", "menuitemradio");
+            b.setAttribute("aria-checked", String(l[0] === current));
+            menu.appendChild(b);
+        });
+        focusFirst();
+    }
+
+    function showHelp(user) {
+        menu.textContent = "";
+        menu.append(
+            subHeader("Ayuda", user),
+            menuItem("keys", "Atajos de teclado", function () { closeMenu(); closeIfMobile(); showShortcuts(); }),
+            menuItem("shield", "Política de privacidad", function () {
+                closeMenu(); window.open("privacidad.html", "_blank", "noopener");
+            }),
+            menuItem("info", "Acerca de JARVIS", function () {
+                closeMenu(); closeIfMobile();
+                showDialog("Acerca de JARVIS", [
+                    "JARVIS 4.2 — asistente virtual con voz e IA.",
+                    "Habla con él diciendo \"Hola JARVIS\" o escribe tus órdenes."
+                ]);
+            })
+        );
+        focusFirst();
+    }
+
+    function focusFirst() {
+        const f = menu.querySelector("button");
+        if (f) f.focus();
+    }
+
+    function openMenu(anchor, user) {
+        menuAnchor = anchor;
+        showMain(user);
+        if (!menu.parentNode) foot.appendChild(menu);
+        menu.hidden = false;
+        anchor.setAttribute("aria-expanded", "true");
+        anchor.classList.add("open");
+        focusFirst();
+    }
+
+    function closeMenu() {
+        if (menu.hidden) return;
+        menu.hidden = true;
+        if (menuAnchor) {
+            menuAnchor.setAttribute("aria-expanded", "false");
+            menuAnchor.classList.remove("open");
+        }
+    }
+
+    document.addEventListener("click", function (e) {
+        if (menuOpen() && !menu.contains(e.target)) closeMenu();
+    });
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && menuOpen()) {
+            e.stopPropagation();
+            closeMenu();
+            if (menuAnchor) menuAnchor.focus();
+        }
+        // Ctrl+, (o Cmd+,) abre la configuración.
+        if (e.key === "," && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            closeMenu();
+            toggleSettings();
+        }
+    }, true);
+
+    function openSettings() {
+        const s = document.getElementById("settings");
+        if (!s || !s.classList.contains("show")) toggleSettings();
+    }
+
+    // ---------- Ventanitas (atajos, acerca de, apps) ----------
+
+    const dlg = el("div", "pmDialog");
+    dlg.hidden = true;
+    dlg.setAttribute("role", "dialog");
+    dlg.setAttribute("aria-modal", "true");
+    const dlgBox = el("div", "pmDialogBox");
+    dlg.appendChild(dlgBox);
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.hidden = true; });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") dlg.hidden = true; });
+    document.body.appendChild(dlg);
+
+    function showDialog(title, lines, extra) {
+        dlgBox.textContent = "";
+        const x = el("button", "pmDialogClose");
+        x.type = "button";
+        x.setAttribute("aria-label", "Cerrar");
+        x.appendChild(icon("close"));
+        x.addEventListener("click", function () { dlg.hidden = true; });
+        dlgBox.append(x, el("h3", "pmDialogTitle", title));
+        (lines || []).forEach(function (l) {
+            if (Array.isArray(l)) {
+                const row = el("div", "pmKeyRow");
+                row.append(el("span", null, l[1]), el("kbd", null, l[0]));
+                dlgBox.appendChild(row);
+            } else {
+                dlgBox.appendChild(el("p", "pmDialogText", l));
+            }
+        });
+        if (extra) dlgBox.appendChild(extra);
+        dlg.hidden = false;
+        x.focus();
+    }
+
+    function showShortcuts() {
+        showDialog("Atajos de teclado", [
+            ["Ctrl + ,", "Abrir configuración"],
+            ["Enter", "Enviar mensaje"],
+            ["Shift + Enter", "Nueva línea"],
+            ["Esc", "Cerrar menús y ventanas"]
+        ]);
+    }
+
+    // Instalar como app (PWA). Chrome/Edge/Android avisan con beforeinstallprompt.
+    let installPrompt = null;
+    window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installPrompt = e; });
+    window.addEventListener("appinstalled", function () { installPrompt = null; toast("JARVIS quedó instalado."); });
+
+    function isInstalled() {
+        return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+            window.navigator.standalone === true;
+    }
+
+    function showAppsDialog() {
+        if (isInstalled()) {
+            showDialog("Obtén apps y extensiones", ["Ya estás usando la app de JARVIS en este dispositivo. ✅"]);
+            return;
+        }
+        const ua = navigator.userAgent || "";
+        const ios = /iPhone|iPad|iPod/i.test(ua);
+        const android = /Android/i.test(ua);
+
+        const lines = ["Instala JARVIS como app: abre más rápido, en pantalla completa y con notificaciones."];
+        let extra = null;
+
+        if (installPrompt) {
+            extra = el("button", "pmDialogBtn", "Instalar JARVIS");
+            extra.type = "button";
+            extra.addEventListener("click", async function () {
+                const p = installPrompt;
+                installPrompt = null;
+                dlg.hidden = true;
+                try { await p.prompt(); } catch (e) { /* el usuario lo cerró */ }
+            });
+        } else if (ios) {
+            lines.push("En iPhone/iPad (Safari): toca Compartir ⬆️ y luego «Agregar a inicio».");
+        } else if (android) {
+            lines.push("En Android (Chrome): toca el menú ⋮ y luego «Instalar app» o «Agregar a la pantalla principal».");
+        } else {
+            lines.push("En la computadora (Chrome o Edge): haz clic en el ícono de instalar ⊕ de la barra de direcciones, o en el menú ⋮ → «Instalar JARVIS».");
+        }
+        showDialog("Obtén apps y extensiones", lines, extra);
     }
 
     async function refresh() {
