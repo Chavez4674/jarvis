@@ -240,6 +240,11 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .sbUserInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
 .sbUserName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .sbUserRole{font-size:13px;color:var(--text-dim)}
+.sbUserPlan{font-size:13px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbUserCaret{flex:none;width:18px;height:18px;display:grid;place-items:center;color:var(--text-dim);
+    transform:rotate(90deg);transition:transform .16s ease}
+.sbUserCaret .ic{width:16px;height:16px}
+.sbUser.open .sbUserCaret{transform:rotate(-90deg)}
 
 
 /* Escritorio: el panel queda fijo y el contenido se centra en el resto */

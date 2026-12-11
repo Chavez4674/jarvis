@@ -254,6 +254,7 @@
         const user = typeof currentUser !== "undefined" ? currentUser : null;
 
         if (!user) {
+            userPlanId = null;
             const a = el("a", "sbItem sbLogin");
             a.href = "/auth/google";
             const uic = el("span", "sbIcon");
@@ -279,18 +280,47 @@
             row.appendChild(el("span", "sbAvatar", (user.name || "?").charAt(0).toUpperCase()));
         }
 
+        // Nombre · Plan ⌄ (el plan llega de /api/billing/me)
         const info = el("span", "sbUserInfo");
+        const planTag = el("span", "sbUserPlan", planLabel(user.role === "admin" ? "admin" : (userPlanId || "free")));
         info.append(
             el("span", "sbUserName", user.name || user.email || ""),
-            el("span", "sbUserRole", user.role === "admin" ? "ADMIN" : "Cuenta")
+            planTag
         );
-        row.appendChild(info);
+        const caret = el("span", "sbUserCaret");
+        caret.appendChild(icon("chevron"));
+        row.append(info, caret);
+        loadPlan(planTag);
 
         row.addEventListener("click", function (e) {
             e.stopPropagation();
             menuOpen() ? closeMenu() : openMenu(row, user);
         });
         foot.appendChild(row);
+    }
+
+    // ---------- Plan activo (junto a tu nombre) ----------
+
+    const PLAN_LABELS = { free: "Gratis", pro: "Pro", premium: "Ultra Max", admin: "Admin" };
+    let userPlanId = null;
+
+    function planLabel(id) { return PLAN_LABELS[id] || "Gratis"; }
+
+    let planFetchedAt = 0;
+
+    async function loadPlan(tag) {
+        // El panel se repinta seguido; el plan se consulta como mucho cada minuto.
+        if (userPlanId && Date.now() - planFetchedAt < 60000) return;
+        planFetchedAt = Date.now();
+        try {
+            const res = await fetch("/api/billing/me", { credentials: "same-origin" });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data || !data.plan || !data.plan.id) return;
+            userPlanId = data.plan.id;
+            tag.textContent = planLabel(userPlanId);
+            tag.title = data.plan.name || "";
+        } catch (e) { /* sin conexión: se queda la etiqueta por defecto */ }
     }
 
     // ---------- Menú de la cuenta (al tocar tu foto) ----------
@@ -356,7 +386,7 @@
             menuItem("globe", "Idioma", function () { showLang(user); }, { sub: true }),
             menuItem("help", "Ayuda", function () { showHelp(user); }, { sub: true }),
             sep(),
-            menuItem("upgrade", user.role === "admin" ? "Mi plan" : "Mejorar plan", function () {
+            menuItem("upgrade", (user.role === "admin" || userPlanId === "premium") ? "Mi plan" : "Mejorar plan", function () {
                 closeMenu(); closeIfMobile();
                 if (typeof window.openPlans === "function") window.openPlans();
             }),
