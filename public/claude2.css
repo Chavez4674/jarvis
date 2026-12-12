@@ -489,3 +489,60 @@ body:not(.chat) .projChip{display:none}
 .consentHint[hidden]{display:none}
 @keyframes consentShake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @media (prefers-reduced-motion:reduce){.consent.needs{animation:none}}
+
+
+/* =====================================================
+   ANIMACIONES (solo transform/opacity/sombras; se apagan con "reducir movimiento")
+===================================================== */
+
+/* "Pensando": el destello lanza ondas suaves, como un orbe que respira */
+.typingIndicator .spark{position:relative}
+.typingIndicator .spark::before{content:"";position:absolute;inset:2px;border-radius:50%;pointer-events:none;
+    animation:c2Ripple 1.9s ease-out infinite}
+@keyframes c2Ripple{0%{box-shadow:0 0 0 0 rgba(110,225,245,.45)}100%{box-shadow:0 0 0 15px rgba(110,225,245,0)}}
+
+/* Menús: entran con un deslizamiento corto */
+@keyframes menuIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+.modelMenu:not([hidden]){transform-origin:bottom right;animation:menuIn .18s cubic-bezier(.2,.8,.2,1) both}
+@media (min-width:561px){
+    .settings.show{transform-origin:top right;animation:menuIn .2s cubic-bezier(.2,.8,.2,1) both}
+}
+.setBackdrop{animation:c2Fade .2s ease both}
+
+/* Barra de dictado: aparece con un salto corto y brilla con el volumen de la voz */
+.composerBar.dictating{--lvl:0;animation:dictBarIn .22s cubic-bezier(.2,.8,.2,1) backwards;
+    transition:border-color .2s,box-shadow .12s linear;
+    box-shadow:0 2px 14px rgba(0,0,0,.25),0 0 calc(6px + var(--lvl) * 30px) rgba(110,225,245,calc(.1 + var(--lvl) * .45))}
+.composerBar.dictating :is(.dictText,.dictWave,.dictBtn){animation:dictItemIn .26s .04s ease backwards}
+.composerBar.dictating #dictOk{transform:scale(calc(1 + var(--lvl) * .16));transition:transform .12s linear,box-shadow .12s linear;
+    box-shadow:0 0 calc(var(--lvl) * 18px) rgba(110,225,245,calc(var(--lvl) * .7))}
+/* Al terminar, los controles normales vuelven con la misma suavidad */
+.composerBar.dictBack > *{animation:dictItemIn .22s ease backwards}
+@keyframes dictBarIn{from{transform:scale(.97);opacity:.6}to{transform:none;opacity:1}}
+@keyframes dictItemIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Resplandor de fondo (muy suave) */
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+    background:radial-gradient(38% 34% at 28% 30%,rgba(110,225,245,.075),transparent 70%),
+               radial-gradient(34% 30% at 76% 68%,rgba(90,140,255,.055),transparent 70%);
+    animation:bgDrift 30s ease-in-out infinite alternate;transition:opacity .6s}
+body.chat::before{opacity:.5}
+@keyframes bgDrift{to{transform:translate3d(5%,4%,0) scale(1.08)}}
+
+/* Anillo HUD alrededor de la esfera */
+.orbWrap{position:relative;display:grid;place-items:center;width:fit-content}
+.orbRing{position:absolute;inset:-5%;border-radius:50%;pointer-events:none;
+    border:1px solid rgba(110,225,245,.14);
+    -webkit-mask:conic-gradient(#000 0 22%,transparent 22% 30%,#000 30% 58%,transparent 58% 64%,#000 64% 90%,transparent 90%);
+            mask:conic-gradient(#000 0 22%,transparent 22% 30%,#000 30% 58%,transparent 58% 64%,#000 64% 90%,transparent 90%);
+    animation:hudSpin 26s linear infinite}
+.orbRing.r2{inset:-12%;border-color:rgba(110,225,245,.09);border-style:dashed;animation-duration:42s;animation-direction:reverse}
+@keyframes hudSpin{to{transform:rotate(360deg)}}
+body.thinking .orbRing{animation-duration:6s;border-color:rgba(110,225,245,.28)}
+body.thinking .orbRing.r2{animation-duration:11s}
+body.chat .orbRing.r2{display:none}
+
+@media (prefers-reduced-motion:reduce){
+    .typingIndicator .spark::before,.modelMenu,.settings.show,.setBackdrop,
+    .composerBar.dictating,.composerBar.dictating *,.composerBar.dictBack > *,body::before,.orbRing{animation:none!important;transition:none!important}
+}

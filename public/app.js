@@ -1860,6 +1860,14 @@ function waveFrame(now){
 
     wave.samples.push(waveLevel(now));
 
+    // El volumen de la voz mueve el brillo de la barra y del botón ✓ (variable CSS --lvl).
+    const cur = wave.samples[wave.samples.length - 1] || 0;
+    wave.lvl = Math.max(cur, (wave.lvl || 0) * 0.6);
+
+    const dictBar = $("composerBar");
+
+    if(dictBar) dictBar.style.setProperty("--lvl", wave.lvl.toFixed(2));
+
     if(wave.samples.length > cols)
         wave.samples.splice(0, wave.samples.length - cols);
 
@@ -2436,6 +2444,7 @@ function startDictation(){
         try{ recognition.abort(); }catch(e){}
     }
 
+    $("composerBar").classList.remove("dictBack");
     $("composerBar").classList.add("dictating");
 
     if(useServer){
@@ -2521,7 +2530,15 @@ function dictCommit(){
 
     waveStop();
 
-    $("composerBar").classList.remove("dictating");
+    const dictBar = $("composerBar");
+
+    dictBar.classList.remove("dictating");
+    dictBar.style.removeProperty("--lvl");
+    wave.lvl = 0;
+
+    // Los controles normales vuelven con una entrada suave.
+    dictBar.classList.add("dictBack");
+    setTimeout(function(){ dictBar.classList.remove("dictBack"); }, 320);
 
     if(accept && text){
 
