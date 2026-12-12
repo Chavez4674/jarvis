@@ -2766,9 +2766,9 @@ let speechToken = 0;
    MANOS LIBRES: "JARVIS" E INTERRUPCIÓN
 ========================= */
 
-// Manos libres: activado salvo que el usuario lo apague.
-let wakeOn = true;
-try{ wakeOn = localStorage.getItem("jarvis_handsfree") !== "false"; }catch(e){}
+// Manos libres: apagado por defecto; solo se enciende si el usuario lo activa.
+let wakeOn = false;
+try{ wakeOn = localStorage.getItem("jarvis_handsfree") === "true"; }catch(e){}
 let micBlocked = false;   // permiso del micrófono negado
 
 // Sonido corto cuando ya te está escuchando.
@@ -2831,6 +2831,14 @@ function setupHandsFree(){
         button.title = label;
         button.setAttribute("aria-pressed",String(wakeOn));
         button.classList.toggle("on",wakeOn);
+
+        // La ayuda del inicio no debe prometer "Hola JARVIS" si el manos libres está apagado.
+        const sub = $("stateSub");
+
+        if(sub && /Hola JARVIS|toca el micr/i.test(sub.textContent))
+            sub.textContent = wakeOn
+                ? 'Di "Hola JARVIS" para comenzar'
+                : "Escribe o toca el micrófono para comenzar";
     }
 
     button.addEventListener("click",function(){
@@ -4034,6 +4042,11 @@ function processVoice(text){
 
     armedUntil = 0;
 
+    // El micrófono que tocó el usuario escucha una sola orden. Al terminar
+    // de responder no se reabre solo (eso es el modo manos libres).
+    if(!wakeOn)
+        autoListen = false;
+
     // Quita la llamada del principio de la orden.
     text = text.replace(/^\s*(?:(?:hola|oye|hey)[\s,]+)?jarvis[\s,.:!]*/i,"") || text;
 
@@ -4068,7 +4081,9 @@ function sendText(){
     $("input").value = "";
     growInput();
 
-    autoListen = true;
+    // Escribir no activa el micrófono: solo se abre si el usuario lo toca o
+    // tiene el modo manos libres encendido.
+    autoListen = false;
 
     inputVia = "text";
 
