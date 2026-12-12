@@ -211,8 +211,41 @@ function canUseModel(planId, modelId, defaultModel) {
     return planRank(planId) >= planRank(requiredPlanForModel(modelId, defaultModel));
 }
 
+// Esfuerzo "Alto": gasta más tokens y tarda más, así que se reserva a planes de
+// pago. HIGH_EFFORT_MIN_PLAN (free|pro|premium, por defecto pro) lo ajusta.
+function canUseEffort(planId, effort) {
+    if (effort !== "high") return true;
+    const min = String(process.env.HIGH_EFFORT_MIN_PLAN || "pro").trim().toLowerCase();
+    return planRank(planId) >= planRank(PLAN_RANK[min] !== undefined ? min : "pro");
+}
+
+// Si el plan no permite el esfuerzo pedido, baja al más alto permitido.
+function clampEffort(planId, effort) {
+    return effort === "high" && !canUseEffort(planId, "high") ? "medium" : effort;
+}
+
+// Textos del menú de modelos. MODEL_DESCRIPTIONS es un JSON { "id-del-modelo": "texto" }.
+// Si está mal formado se ignora (el menú usa los textos genéricos).
+function modelDescriptions(env = process.env) {
+    const raw = String(env.MODEL_DESCRIPTIONS || "").trim();
+    if (!raw) return {};
+    try {
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+        const out = {};
+        for (const [id, text] of Object.entries(data)) {
+            if (typeof text === "string" && text.trim()) out[id] = text.trim().slice(0, 120);
+        }
+        return out;
+    } catch (e) {
+        console.error("MODEL_DESCRIPTIONS no es un JSON válido:", e.message);
+        return {};
+    }
+}
+
 module.exports = {
     PLANS, PAID_PLAN_IDS, getPlan, effectivePlanId, publicPlans,
     WINDOW_HOURS, WINDOW_MS, USAGE_WEIGHTS, usageCost, estimateTokens,
-    planRank, requiredPlanForModel, canUseModel
+    planRank, requiredPlanForModel, canUseModel,
+    canUseEffort, clampEffort, modelDescriptions
 };

@@ -29,8 +29,22 @@ Asistente virtual con voz e IA (web, PWA y app Android).
 
 - **Herramientas**: la IA decide sola cuándo calcular, consultar el clima (Open-Meteo)
   o buscar en internet (esto último envía la consulta a Tavily o Brave).
-- **Manos libres**: decir "Jarvis"; para callarlo y que te escuche, toca el micrófono (se activan en la pantalla
-  principal; vienen activadas y solo funcionan con la app abierta).
+- **Dos modos de voz**:
+  - **Dictar con el micrófono**: toca el micrófono del cuadro de escribir, habla, y con ✓ el texto pasa al
+    cuadro (sin enviarse, para que lo revises); con ✕ se descarta. Por defecto usa el reconocimiento del
+    navegador (mejor en Chrome). Si configuras `STT_API_KEY`, el audio se graba y se transcribe en tu servidor:
+    onda de voz real, mejor precisión y también funciona en Firefox y Safari (ver `.env.example`).
+  - **Manos libres**: di "Jarvis" y habla con él por voz; responde hablando. Se activan en la pantalla principal
+    (vienen activadas y solo funcionan con la app abierta). Mientras dictas, el modo manos libres se pausa y se
+    reanuda al terminar.
+- **Cuadro de escribir de varias líneas**: crece solo con el texto (hasta unas 6 líneas). En computadora,
+  **Enter** envía y **Shift+Enter** hace salto de línea; en el celular, Enter hace salto de línea y se envía con la flecha.
+- **Esfuerzo "Alto"**: reservado a planes de pago (gasta más y tarda más). El servidor lo valida, así que no se
+  puede saltar desde la app. `HIGH_EFFORT_MIN_PLAN` cambia el plan mínimo.
+- **Descripciones de modelos**: en el menú de modelos puedes mostrar textos propios con `MODEL_DESCRIPTIONS`
+  (un JSON por modelo, ver `.env.example`).
+- **Límites por minuto en la base de datos**: el control de frecuencia ya no se pierde al reiniciar y funciona con
+  varias instancias del servidor (tabla `rate_limits`; sin base de datos usa la memoria).
 - **Voz neuronal** opcional y de pago (`TTS_API_KEY`).
 
 - **Límite de uso cada 5 horas**: el uso se mide por consumo (un mensaje largo, una foto o un modelo potente gastan más) y solo se muestra el porcentaje ("Uso: 42%"). Al llegar al 100% aparece la ventana "Sigue con JARVIS" con la hora de reinicio y los planes.

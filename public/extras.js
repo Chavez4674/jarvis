@@ -2256,6 +2256,7 @@ $("clearHistoryBtn").addEventListener("click",async function(){
         $("writeRow").classList.add("show");
 
         $("input").value = shared;
+        $("input").dispatchEvent(new Event("input"));
 
         setTimeout(() => $("input").focus(),600);
 

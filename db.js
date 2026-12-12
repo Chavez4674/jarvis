@@ -42,6 +42,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         payments: [],         // historial de pagos
         usage: new Map(),     // "email|día|tipo" -> contador
         windows: new Map(),   // email -> { start, used } (uso por ventana de horas)
+        rates: new Map(),     // clave -> { start, count } (peticiones por minuto)
         memory: new Map(),    // email -> Map(clave -> valor)
         push: new Map(),      // endpoint -> suscripción push
         reminders: new Map(), // email -> Map(id -> recordatorio)
@@ -158,6 +159,13 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     user_email   TEXT PRIMARY KEY,
                     window_start BIGINT NOT NULL,
                     used         INTEGER NOT NULL DEFAULT 0
+                );
+
+                -- Control de frecuencia (peticiones por minuto): compartido entre instancias.
+                CREATE TABLE IF NOT EXISTS rate_limits (
+                    key          TEXT PRIMARY KEY,
+                    window_start BIGINT NOT NULL,
+                    count        INTEGER NOT NULL DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS user_memory (
@@ -1005,6 +1013,43 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         return { ok: true, start: Number(r.rows[0].window_start), used: Number(r.rows[0].used) };
     }
 
+    // ---------- Control de frecuencia (peticiones por ventana corta) ----------
+    //
+    // Suma 1 a la clave y devuelve cuántas peticiones lleva en la ventana vigente.
+    // Si la ventana venció, empieza otra en 1. Atómico en Postgres, así que vale
+    // con varias instancias del servidor y no se pierde al reiniciar.
+    async function hitRateLimit(key, windowMs, now = Date.now()) {
+        key = String(key).slice(0, 200);
+        if (!usePg()) {
+            const e = mem.rates.get(key);
+            if (!e || now - e.start >= windowMs) {
+                mem.rates.set(key, { start: now, count: 1 });
+                return 1;
+            }
+            e.count += 1;
+            return e.count;
+        }
+        const r = await pool.query(
+            `INSERT INTO rate_limits (key, window_start, count) VALUES ($1, $2, 1)
+             ON CONFLICT (key) DO UPDATE SET
+                window_start = CASE WHEN rate_limits.window_start <= $3
+                                    THEN EXCLUDED.window_start ELSE rate_limits.window_start END,
+                count = CASE WHEN rate_limits.window_start <= $3
+                             THEN 1 ELSE rate_limits.count + 1 END
+             RETURNING count`,
+            [key, now, now - windowMs]);
+        return Number(r.rows[0].count);
+    }
+
+    // Borra las ventanas vencidas (llamar de vez en cuando).
+    async function purgeRateLimits(windowMs, now = Date.now()) {
+        if (!usePg()) {
+            for (const [k, e] of mem.rates) if (now - e.start >= windowMs) mem.rates.delete(k);
+            return;
+        }
+        await pool.query("DELETE FROM rate_limits WHERE window_start <= $1", [now - windowMs]);
+    }
+
     // ---------- Memoria del usuario (datos que JARVIS recuerda) ----------
 
     async function listMemory(email) {
@@ -1429,6 +1474,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         nextResetAt,
         getWindow, startWindow, addWindowUsage,
         getSearchWindow, consumeSearchWindow,
+        hitRateLimit, purgeRateLimits,
         consumeUsage,
         listMemory, setMemory, deleteMemory, clearMemory,
         getConnector, listConnectors, saveConnector, setConnectorEnabled, touchConnector,

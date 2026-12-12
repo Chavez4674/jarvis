@@ -218,6 +218,7 @@ async function checkMaintenance(){
             !!data.maintenance;
 
         neuralVoice = data.tts === true;
+        serverStt = data.transcribe === true;
 
         if(
             typeof data.creator === "string" &&
@@ -419,7 +420,7 @@ function showModelInfo(){
 
 
 /* Estado del selector de modelo (el menú junto al cuadro de escritura). */
-let modelCatalog = { models:[], allowed:[], tiers:{}, def:"", reasoning:[], defaultEffort:"low" };
+let modelCatalog = { models:[], allowed:[], tiers:{}, def:"", reasoning:[], defaultEffort:"low", descriptions:{}, highEffort:true };
 
 const EFFORT_LABEL = { low:"Bajo", medium:"Medio", high:"Alto" };
 
@@ -444,6 +445,11 @@ function displayModelName(id){
 
 function modelDesc(id){
 
+    // Texto propio del modelo (MODEL_DESCRIPTIONS en el servidor); si no hay, uno genérico.
+    const own = modelCatalog.descriptions && modelCatalog.descriptions[id];
+
+    if(typeof own === "string" && own) return own;
+
     return modelSupportsEffort(id)
         ? "Razona antes de responder"
         : "Respuestas rápidas";
@@ -459,15 +465,25 @@ function modelSupportsEffort(id){
 
 function currentEffort(){
 
-    return EFFORT_LABEL[settings.effort]
+    let level = EFFORT_LABEL[settings.effort]
         ? settings.effort
         : (EFFORT_LABEL[modelCatalog.defaultEffort] ? modelCatalog.defaultEffort : "low");
+
+    // "Alto" es solo para planes de pago: si el plan bajó, se muestra y usa "Medio".
+    if(level === "high" && !modelCatalog.highEffort) level = "medium";
+
+    return level;
 
 }
 
 function selectEffort(level){
 
     if(!EFFORT_LABEL[level]) return;
+
+    if(level === "high" && !modelCatalog.highEffort){
+        openPlansFromMenu();
+        return;
+    }
 
     settings.effort = level;
 
@@ -683,14 +699,18 @@ function renderModelMenu(){
         Object.keys(EFFORT_LABEL).forEach(function(level){
 
             const active = level === currentEffort();
+            const locked = level === "high" && !modelCatalog.highEffort;
 
             menu.appendChild(mEl("div","modelSep"));
 
             menu.appendChild(mItem({
-                title:EFFORT_LABEL[level],
+                title:(locked ? "🔒 " : "") + EFFORT_LABEL[level],
                 desc:EFFORT_DESC[level],
+                locked,
                 active,
-                right:active ? mIcon(ICON_CHECK,"modelTick") : null,
+                right:locked
+                    ? mRight("", mEl("span","modelTag","Jarvis Pro"))
+                    : active ? mIcon(ICON_CHECK,"modelTick") : null,
                 onClick:function(){ selectEffort(level); }
             }));
 
@@ -810,7 +830,9 @@ async function loadModels(){
             tiers:data.tiers || {},
             def:data.default,
             reasoning:Array.isArray(data.reasoning) ? data.reasoning : [],
-            defaultEffort:data.defaultEffort || "low"
+            defaultEffort:data.defaultEffort || "low",
+            descriptions:(data.descriptions && typeof data.descriptions === "object") ? data.descriptions : {},
+            highEffort:data.highEffort !== false
         };
 
         settings.model =
@@ -1368,6 +1390,7 @@ let listening = false;
 
 // Dictado del cuadro de escritura activo: pausa el modo "Jarvis" / manos libres.
 let dictating = false;
+let serverStt = false;   // el servidor transcribe el dictado (STT_API_KEY)
 
 let autoListen = false;
 
@@ -1689,6 +1712,8 @@ let dictTimer = null;
 let dictTries = 0;
 let dictFast = 0;           // sesiones que se cierran al instante (algo falla)
 let dictStartedAt = 0;
+let dictStatus = "";        // mensaje mientras no hay texto (dictado en el servidor)
+const dictSrv = { on:false, rec:null, chunks:[], mime:"", stream:null, timer:0 };
 
 
 function dictToast(message){
@@ -1729,7 +1754,7 @@ function dictRender(){
 
     if(!box) return;
 
-    box.textContent = dictText;
+    box.textContent = dictText || dictStatus;
     box.scrollTop = box.scrollHeight;
 
 }
@@ -1842,7 +1867,7 @@ function waveFrame(now){
 
 }
 
-async function waveStart(){
+async function waveStart(given){
 
     const c = $("dictWave");
 
@@ -1865,12 +1890,13 @@ async function waveStart(){
     // suele romper el reconocimiento de voz.
     const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
 
-    if(mobile || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    // Con dictado en el servidor la app ya abrió el micrófono y lo comparte (también en móvil).
+    if(!given && (mobile || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia))
         return;
 
     try{
 
-        const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+        const stream = given || await navigator.mediaDevices.getUserMedia({ audio:true });
 
         if(!dictating){
             stream.getTracks().forEach(t => t.stop());
@@ -2022,13 +2048,195 @@ function dictBegin(){
 }
 
 
+/* ---- dictado con transcripción en el servidor ----
+   Graba con MediaRecorder y, al tocar ✓, manda el audio a /api/transcribe.
+   Da onda real también en móvil y funciona en navegadores sin
+   SpeechRecognition (Firefox, Safari...). Solo se usa si el servidor lo ofrece. */
+
+const DICT_SRV_MAX_MS = 120000;   // tope de grabación: 2 minutos
+
+function dictSrvSupported(){
+
+    return serverStt &&
+        typeof window.MediaRecorder === "function" &&
+        !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+}
+
+function dictSrvMime(){
+
+    const list = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+
+    for(const m of list){
+        try{ if(MediaRecorder.isTypeSupported(m)) return m; }catch(e){}
+    }
+
+    return "";
+
+}
+
+async function dictSrvBegin(){
+
+    let stream;
+
+    try{
+
+        stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+
+    }catch(e){
+
+        micBlocked = true;
+        dictToast(e && e.name === "NotFoundError"
+            ? "No se detecta ningún micrófono."
+            : "Permite el micrófono para poder dictar.");
+        dictClose(false);
+        return;
+
+    }
+
+    // Se canceló mientras se pedía el permiso.
+    if(!dictating || !dictSrv.on){
+        stream.getTracks().forEach(t => t.stop());
+        return;
+    }
+
+    try{
+
+        dictSrv.mime = dictSrvMime();
+        dictSrv.chunks = [];
+        dictSrv.stream = stream;
+        dictSrv.rec = dictSrv.mime
+            ? new MediaRecorder(stream, { mimeType:dictSrv.mime })
+            : new MediaRecorder(stream);
+
+        dictSrv.rec.ondataavailable = function(ev){
+            if(ev.data && ev.data.size) dictSrv.chunks.push(ev.data);
+        };
+
+        dictSrv.rec.start(1000);
+
+    }catch(e){
+
+        stream.getTracks().forEach(t => t.stop());
+        dictToast("No se pudo usar el micrófono.");
+        dictClose(false);
+        return;
+
+    }
+
+    dictStatus = "Escuchando…";
+    dictRender();
+
+    // La onda usa este mismo micrófono.
+    waveStart(stream);
+
+    wave.active = true;
+
+    clearTimeout(dictSrv.timer);
+    dictSrv.timer = setTimeout(function(){ dictClose(true); }, DICT_SRV_MAX_MS);
+
+}
+
+// accept=true: transcribe y conserva el texto; false: descarta la grabación.
+function dictSrvClose(accept){
+
+    clearTimeout(dictSrv.timer);
+
+    const rec = dictSrv.rec;
+
+    const finish = async function(){
+
+        if(!accept){
+            dictText = "";
+            dictSrvReset();
+            dictCommit();
+            return;
+        }
+
+        const blob = new Blob(dictSrv.chunks, { type:dictSrv.mime || "audio/webm" });
+
+        dictStatus = "Transcribiendo…";
+        dictRender();
+
+        try{
+
+            if(blob.size < 800) throw new Error("vacío");
+
+            const lang = String(voiceLang() || "es").slice(0, 2);
+
+            const response = await fetch("/api/transcribe?lang=" + encodeURIComponent(lang), {
+                method:"POST",
+                headers:{ "Content-Type":blob.type || "audio/webm" },
+                body:blob
+            });
+
+            const data = await response.json().catch(() => ({}));
+
+            if(!response.ok || !data.ok){
+                dictToast(response.status === 429
+                    ? (data.error || "Límite de dictado alcanzado.")
+                    : "No se pudo transcribir. Inténtalo de nuevo.");
+                dictText = "";
+            }else{
+                dictText = String(data.text || "").trim();
+                if(!dictText) dictToast("No se entendió nada. Inténtalo de nuevo.");
+            }
+
+        }catch(e){
+
+            dictToast("No se pudo transcribir. Inténtalo de nuevo.");
+            dictText = "";
+
+        }
+
+        dictSrvReset();
+        dictCommit();
+
+    };
+
+    if(rec && rec.state !== "inactive"){
+
+        rec.onstop = finish;
+
+        try{ rec.stop(); }catch(e){ finish(); }
+
+    }else{
+
+        finish();
+
+    }
+
+}
+
+function dictSrvReset(){
+
+    clearTimeout(dictSrv.timer);
+
+    if(dictSrv.rec){
+        dictSrv.rec.ondataavailable = dictSrv.rec.onstop = null;
+    }
+
+    if(dictSrv.stream){
+        dictSrv.stream.getTracks().forEach(t => t.stop());
+    }
+
+    dictSrv.on = false;
+    dictSrv.rec = null;
+    dictSrv.stream = null;
+    dictSrv.chunks = [];
+    dictStatus = "";
+
+}
+
+
 function startDictation(){
 
     if(dictating) return;
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const useServer = dictSrvSupported();
 
-    if(!SR){
+    if(!SR && !useServer){
 
         dictToast("El dictado por voz no está disponible en este navegador.");
         return;
@@ -2059,6 +2267,16 @@ function startDictation(){
 
     $("composerBar").classList.add("dictating");
 
+    if(useServer){
+
+        dictSrv.on = true;
+        dictStatus = "Abriendo micrófono…";
+        dictRender();
+        dictSrvBegin();
+        return;
+
+    }
+
     dictRender();
     waveStart();
 
@@ -2076,6 +2294,11 @@ function dictClose(accept){
     dictFinishing = accept ? "accept" : "cancel";
 
     clearTimeout(dictTimer);
+
+    if(dictSrv.on){
+        dictSrvClose(accept);
+        return;
+    }
 
     const r = dictRec;
 
@@ -2135,6 +2358,7 @@ function dictCommit(){
         const current = input.value.trim();
 
         input.value = current ? current + " " + text : text;
+        growInput();
         input.focus();
 
         try{ input.setSelectionRange(input.value.length, input.value.length); }catch(e){}
@@ -3654,6 +3878,7 @@ function sendText(){
         return;
 
     $("input").value = "";
+    growInput();
 
     autoListen = true;
 
@@ -3664,18 +3889,40 @@ function sendText(){
 }
 
 
+// El cuadro de escribir crece solo con el texto (hasta unas 6 líneas).
+function growInput(){
+
+    const el = $("input");
+
+    if(!el) return;
+
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 176) + "px";
+
+}
+
+$("input").addEventListener("input", growInput);
+
+// En el celular Enter hace salto de línea (se envía con la flecha); en
+// computadora Enter envía y Shift+Enter hace salto de línea.
+const touchKeyboard = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+
+if(touchKeyboard) $("input").setAttribute("enterkeyhint", "enter");
+
 $("input").addEventListener(
     "keydown",
     function(event){
 
-        if(event.key === "Enter"){
+        if(event.key !== "Enter" || event.shiftKey || event.isComposing || touchKeyboard)
+            return;
 
-            sendText();
+        event.preventDefault();
 
-        }
+        sendText();
 
     }
 );
+
 
 
 /* =====================================================
