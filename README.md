@@ -35,9 +35,12 @@ Asistente virtual con voz e IA (web, PWA y app Android).
     navegador (mejor en Chrome). Si configuras `STT_API_KEY`, el audio se graba y se transcribe en tu servidor:
     onda de voz real, texto en vivo mientras hablas (se transcribe por frases), mejor precisión y también
     funciona en Firefox y Safari (ver `.env.example`).
-  - **Manos libres**: di "Jarvis" y habla con él por voz; responde hablando. Se activan en la pantalla principal
-    (vienen activadas y solo funcionan con la app abierta). Mientras dictas, el modo manos libres se pausa y se
+  - **Manos libres**: es un modo aparte, **apagado por defecto**; se enciende con su botón junto al cuadro de
+    escribir (y se acuerda de tu elección). Encendido, di "Jarvis" y habla con él por voz; responde hablando y
+    sigue escuchando. Solo funciona con la app abierta. Mientras dictas, el modo manos libres se pausa y se
     reanuda al terminar.
+  - El micrófono **nunca se abre solo**: si el manos libres está apagado, escribir y enviar no lo activa, y al
+    tocarlo escucha una sola orden (no se reabre cuando Jarvis termina de responder).
 - **Cuadro de escribir de varias líneas**: crece solo con el texto (hasta unas 6 líneas). En computadora,
   **Enter** envía y **Shift+Enter** hace salto de línea; en el celular, Enter hace salto de línea y se envía con la flecha.
 - **Esfuerzo "Alto"**: reservado a planes de pago (gasta más y tarda más). El servidor lo valida, así que no se
