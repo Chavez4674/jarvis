@@ -199,6 +199,13 @@
             <input id="input" placeholder="Escribe una orden..." aria-label="Escribe una orden" autocomplete="off">
             <button class="send" aria-label="Enviar" onclick="sendText()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         </div>
+        <div class="modelRow">
+            <button id="modelBtn" class="modelBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelMenu" title="Elegir modelo de IA" hidden>
+                <span id="modelBtnLabel">Modelo</span>
+                <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+            </button>
+            <div id="modelMenu" class="modelMenu" role="listbox" aria-label="Modelo de IA" hidden></div>
+        </div>
         <div class="dock">
             <div class="dockSide left">
                 <button id="attachBtn" class="dockBtn" type="button" aria-label="Adjuntar fotos, documentos o .zip" title="Adjuntar archivos (también puedes arrastrarlos o pegarlos)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
@@ -285,21 +292,6 @@
         <input
             id="name"
             placeholder="Tu nombre">
-
-    </div>
-
-    <div class="setting">
-
-        <label for="model">Modelo de IA</label>
-
-        <select id="model">
-            <option value="">Predeterminado</option>
-        </select>
-
-        <div id="modelHint" class="modelHint" hidden>
-            Los modelos con candado se desbloquean con un plan de pago.
-            <button type="button" class="linkBtn" onclick="toggleSettings();window.openPlans && window.openPlans()">Ver planes</button>
-        </div>
 
     </div>
 

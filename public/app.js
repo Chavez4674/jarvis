@@ -394,10 +394,173 @@ function continueWithoutLogin(){
 
 function showModelInfo(){
 
-    $("modelInfo").textContent =
-        (settings.model || "COMMAND ENGINE");
+    const name = settings.model || "COMMAND ENGINE";
+
+    $("modelInfo").textContent = name;
+
+    const label = $("modelBtnLabel");
+
+    if(label)
+        label.textContent = settings.model || "Modelo";
 
 }
+
+
+/* Estado del selector de modelo (el menú junto al cuadro de escritura). */
+let modelCatalog = { models:[], allowed:[], tiers:{}, def:"" };
+
+const MODEL_PLAN_NAME = { pro:"Jarvis Pro", premium:"Jarvis Ultra Max" };
+
+
+function closeModelMenu(){
+
+    const menu = $("modelMenu");
+    const btn  = $("modelBtn");
+
+    if(menu) menu.hidden = true;
+    if(btn)  btn.setAttribute("aria-expanded","false");
+
+}
+
+
+function toggleModelMenu(){
+
+    const menu = $("modelMenu");
+    const btn  = $("modelBtn");
+
+    if(!menu || !btn) return;
+
+    const open = menu.hidden;
+
+    if(open) renderModelMenu();
+
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+
+}
+
+
+// Elige un modelo permitido y lo guarda al instante (ya no hace falta ir a Configuración).
+function selectModel(id){
+
+    if(!modelCatalog.allowed.includes(id)) return;
+
+    settings.model = id;
+
+    safeSet("jarvis_settings", settings);
+
+    showModelInfo();
+    closeModelMenu();
+
+}
+
+
+function renderModelMenu(){
+
+    const menu = $("modelMenu");
+
+    if(!menu) return;
+
+    menu.textContent = "";
+
+    const { models, allowed, tiers } = modelCatalog;
+
+    // Primero los disponibles; después los bloqueados, con candado.
+    const ordered = models.filter(id => allowed.includes(id))
+        .concat(models.filter(id => !allowed.includes(id)));
+
+    ordered.forEach(function(id){
+
+        const locked = !allowed.includes(id);
+        const active = !locked && id === settings.model;
+
+        const item = document.createElement("button");
+
+        item.type = "button";
+        item.className = "modelItem" + (locked ? " locked" : "") + (active ? " active" : "");
+        item.setAttribute("role","option");
+        item.setAttribute("aria-selected", String(active));
+
+        const name = document.createElement("span");
+        name.className = "modelName";
+        name.textContent = (locked ? "🔒 " : "") + id;
+        item.appendChild(name);
+
+        if(locked){
+
+            const tag = document.createElement("span");
+            tag.className = "modelTag";
+            tag.textContent = MODEL_PLAN_NAME[tiers[id]] || "Jarvis Pro";
+            item.appendChild(tag);
+
+        }else if(active){
+
+            const tick = document.createElement("span");
+            tick.className = "modelTick";
+            tick.textContent = "✓";
+            tick.setAttribute("aria-hidden","true");
+            item.appendChild(tick);
+
+        }
+
+        item.addEventListener("click", function(){
+
+            if(locked){
+
+                closeModelMenu();
+
+                if(typeof window.openPlans === "function")
+                    window.openPlans();
+
+                return;
+
+            }
+
+            selectModel(id);
+
+        });
+
+        menu.appendChild(item);
+
+    });
+
+    if(ordered.some(id => !allowed.includes(id))){
+
+        const hint = document.createElement("p");
+        hint.className = "modelHint";
+        hint.textContent = "Los modelos con candado se desbloquean con un plan de pago.";
+        menu.appendChild(hint);
+
+    }
+
+}
+
+
+// Cierra el menú al tocar fuera o con Escape.
+document.addEventListener("click", function(e){
+
+    const menu = $("modelMenu");
+
+    if(!menu || menu.hidden) return;
+
+    if(!menu.contains(e.target) && !$("modelBtn").contains(e.target))
+        closeModelMenu();
+
+});
+
+document.addEventListener("keydown", function(e){
+
+    if(e.key === "Escape") closeModelMenu();
+
+});
+
+document.addEventListener("DOMContentLoaded", function(){
+
+    const btn = $("modelBtn");
+
+    if(btn) btn.addEventListener("click", toggleModelMenu);
+
+});
 
 
 // Pide al servidor los modelos de la API conectada.
@@ -414,54 +577,26 @@ async function loadModels(){
         if(!data.ok || !data.models.length)
             return;
 
-        const select =
-            $("model");
-
-        select.textContent = "";
-
         // El servidor dice cuáles permite el plan del usuario.
         const allowed = Array.isArray(data.allowed) ? data.allowed : data.models;
-        const tiers = data.tiers || {};
-        const PLAN_NAME = { pro:"Jarvis Pro", premium:"Jarvis Ultra Max" };
 
-        // Primero los disponibles; después los bloqueados, con candado.
-        data.models
-            .filter(id => allowed.includes(id))
-            .forEach(function(id){
-                select.appendChild(new Option(id,id));
-            });
+        modelCatalog = {
+            models:data.models,
+            allowed,
+            tiers:data.tiers || {},
+            def:data.default
+        };
 
-        let locked = 0;
-
-        data.models
-            .filter(id => !allowed.includes(id))
-            .forEach(function(id){
-
-                const label = "🔒 " + id + " · " +
-                    (PLAN_NAME[tiers[id]] || "Jarvis Pro");
-
-                const option = new Option(label,id);
-
-                option.disabled = true;
-
-                select.appendChild(option);
-
-                locked++;
-
-            });
-
-        const hint = $("modelHint");
-
-        if(hint)
-            hint.hidden = locked === 0;
-
-        select.value =
+        settings.model =
             allowed.includes(settings.model)
             ? settings.model
             : data.default;
 
-        settings.model =
-            select.value;
+        safeSet("jarvis_settings", settings);
+
+        const btn = $("modelBtn");
+
+        if(btn) btn.hidden = false;
 
         showModelInfo();
 
@@ -3653,8 +3788,8 @@ function saveSettings(){
         $("personality")
         .value;
 
+    // El modelo se elige en el menú junto al cuadro de escritura.
     const model =
-        $("model").value ||
         settings.model ||
         "";
 
