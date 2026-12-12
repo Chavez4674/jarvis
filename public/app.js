@@ -1366,6 +1366,9 @@ let recognition = null;
 
 let listening = false;
 
+// Dictado del cuadro de escritura activo: pausa el modo "Jarvis" / manos libres.
+let dictating = false;
+
 let autoListen = false;
 
 let ttsSpeaking = false;
@@ -1576,7 +1579,7 @@ function startListening(){
        funcionar realmente).
     */
 
-    if(listening || ttsSpeaking)
+    if(listening || ttsSpeaking || dictating)
         return;
 
     // Con la app en segundo plano no se escucha.
@@ -1662,6 +1665,529 @@ function toggleListening(){
     }
 
 }
+
+
+
+/* =========================
+   DICTADO (micrófono del cuadro de escritura)
+========================= */
+
+/*
+   Al tocar el micrófono, la barra pasa a modo dictado: arriba se ve lo que se
+   va entendiendo, en medio una onda con el nivel de la voz, y a la derecha
+   ✕ cancela y ✓ pasa el texto al cuadro de escribir (sin enviarlo).
+
+   Usa su propio reconocimiento (continuo y con resultados parciales) y pausa
+   el modo "Jarvis" / manos libres mientras dura; al terminar lo reanuda.
+*/
+
+let dictRec = null;
+let dictBase = "";          // texto de sesiones anteriores (el navegador cierra la sesión tras un silencio)
+let dictText = "";          // todo lo dictado hasta ahora
+let dictFinishing = null;   // null | "accept" | "cancel" mientras se cierra
+let dictTimer = null;
+let dictTries = 0;
+let dictFast = 0;           // sesiones que se cierran al instante (algo falla)
+let dictStartedAt = 0;
+
+
+function dictToast(message){
+
+    if(window.JX && JX.toast)
+        JX.toast(message);
+
+}
+
+// Une los resultados de una sesión. Android a veces entrega resultados
+// acumulados ("hola", "hola qué", "hola qué tal"): se queda con el más largo.
+function dictSessionText(results){
+
+    let out = "";
+
+    for(let i = 0; i < results.length; i++){
+
+        const part = String(results[i][0].transcript || "").trim();
+
+        if(!part) continue;
+
+        const a = out.toLowerCase();
+        const b = part.toLowerCase();
+
+        if(out && b.startsWith(a))      out = part;
+        else if(out && a.startsWith(b)) continue;
+        else                            out += (out ? " " : "") + part;
+
+    }
+
+    return out;
+
+}
+
+function dictRender(){
+
+    const box = $("dictText");
+
+    if(!box) return;
+
+    box.textContent = dictText;
+    box.scrollTop = box.scrollHeight;
+
+}
+
+
+/* ---- onda de voz ---- */
+
+const WAVE_STEP_MS = 55;   // una muestra nueva cada 55 ms
+const WAVE_COL = 6;        // px por muestra
+
+const wave = {
+    raf:0, last:0, samples:[], active:false, until:0,
+    ctx:null, color:"#8493a1", dpr:1, w:0, h:0,
+    stream:null, ac:null, an:null, buf:null
+};
+
+function waveSize(){
+
+    const c = $("dictWave");
+
+    if(!c) return;
+
+    const r = c.getBoundingClientRect();
+
+    wave.dpr = window.devicePixelRatio || 1;
+    wave.w = Math.max(1, Math.round(r.width));
+    wave.h = Math.max(1, Math.round(r.height));
+
+    c.width = wave.w * wave.dpr;
+    c.height = wave.h * wave.dpr;
+
+}
+
+// Nivel 0..1 de la voz en este instante.
+function waveLevel(now){
+
+    if(wave.an){
+
+        wave.an.getByteTimeDomainData(wave.buf);
+
+        let sum = 0;
+
+        for(let i = 0; i < wave.buf.length; i++){
+            const v = (wave.buf[i] - 128) / 128;
+            sum += v * v;
+        }
+
+        const rms = Math.sqrt(sum / wave.buf.length);
+
+        return rms < 0.015 ? 0 : Math.min(1, rms * 6);
+
+    }
+
+    // Sin acceso directo al audio (móviles): la onda se anima según lo que
+    // el navegador va reconociendo.
+    return (wave.active || now < wave.until) ? 0.3 + Math.random() * 0.7 : 0;
+
+}
+
+function waveDraw(){
+
+    const g = wave.ctx;
+
+    if(!g) return;
+
+    g.setTransform(wave.dpr, 0, 0, wave.dpr, 0, 0);
+    g.clearRect(0, 0, wave.w, wave.h);
+
+    g.strokeStyle = wave.color;
+    g.lineCap = "round";
+    g.lineWidth = 2;
+
+    const cols = Math.max(1, Math.floor((wave.w - 4) / WAVE_COL));
+    const n = wave.samples.length;
+    const cy = wave.h / 2;
+
+    // La muestra más nueva va a la derecha; lo que aún no se ha hablado son puntos.
+    for(let k = 0; k < cols; k++){
+
+        const idx = n - 1 - k;
+        const level = idx >= 0 ? wave.samples[idx] : 0;
+        const h = Math.max(1.5, level * (wave.h - 4));
+        const x = wave.w - 3 - k * WAVE_COL;
+
+        g.beginPath();
+        g.moveTo(x, cy - h / 2);
+        g.lineTo(x, cy + h / 2);
+        g.stroke();
+
+    }
+
+}
+
+function waveFrame(now){
+
+    wave.raf = requestAnimationFrame(waveFrame);
+
+    if(now - wave.last < WAVE_STEP_MS) return;
+
+    wave.last = now;
+
+    const cols = Math.max(1, Math.floor((wave.w - 4) / WAVE_COL));
+
+    wave.samples.push(waveLevel(now));
+
+    if(wave.samples.length > cols)
+        wave.samples.splice(0, wave.samples.length - cols);
+
+    waveDraw();
+
+}
+
+async function waveStart(){
+
+    const c = $("dictWave");
+
+    if(!c) return;
+
+    wave.ctx = c.getContext ? c.getContext("2d") : null;
+    wave.color = getComputedStyle(c).color || wave.color;
+    wave.samples = [];
+    wave.last = 0;
+    wave.active = false;
+    wave.until = 0;
+
+    waveSize();
+    waveDraw();
+
+    cancelAnimationFrame(wave.raf);
+    wave.raf = requestAnimationFrame(waveFrame);
+
+    // Solo en escritorio: en móviles abrir el micrófono por segunda vez
+    // suele romper el reconocimiento de voz.
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+
+    if(mobile || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+        return;
+
+    try{
+
+        const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+
+        if(!dictating){
+            stream.getTracks().forEach(t => t.stop());
+            return;
+        }
+
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ac = new AC();
+        const an = ac.createAnalyser();
+
+        an.fftSize = 512;
+        ac.createMediaStreamSource(stream).connect(an);
+
+        wave.stream = stream;
+        wave.ac = ac;
+        wave.an = an;
+        wave.buf = new Uint8Array(an.fftSize);
+
+    }catch(e){
+
+        // Sin onda real: se queda la animada.
+
+    }
+
+}
+
+function waveStop(){
+
+    cancelAnimationFrame(wave.raf);
+    wave.raf = 0;
+
+    if(wave.stream)
+        wave.stream.getTracks().forEach(t => t.stop());
+
+    if(wave.ac){
+        try{ wave.ac.close(); }catch(e){}
+    }
+
+    wave.stream = wave.ac = wave.an = wave.buf = null;
+
+}
+
+
+/* ---- reconocimiento del dictado ---- */
+
+function dictBegin(){
+
+    if(!dictating) return;
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if(!SR) return;
+
+    const r = new SR();
+
+    r.lang = voiceLang();
+    r.continuous = true;
+    r.interimResults = true;
+    r.maxAlternatives = 1;
+
+    dictRec = r;
+    dictStartedAt = Date.now();
+
+    r.onresult = function(event){
+
+        if(dictRec !== r) return;
+
+        dictText = (dictBase + " " + dictSessionText(event.results)).trim();
+
+        dictRender();
+
+        wave.until = performance.now() + 700;
+
+    };
+
+    r.onspeechstart = function(){ wave.active = true; };
+    r.onspeechend   = function(){ wave.active = false; };
+
+    r.onerror = function(event){
+
+        if(dictRec !== r) return;
+
+        console.log("Dictado:", event.error);
+
+        if(event.error === "not-allowed" || event.error === "service-not-allowed"){
+
+            micBlocked = true;
+            dictToast("Permite el micrófono para poder dictar.");
+            dictClose(false);
+
+        }else if(event.error === "audio-capture"){
+
+            dictToast("No se detecta ningún micrófono.");
+            dictClose(false);
+
+        }else if(event.error === "network"){
+
+            dictToast("Sin conexión: el dictado necesita internet.");
+            dictClose(true);
+
+        }
+
+        // "no-speech" y "aborted": lo resuelve onend.
+
+    };
+
+    r.onend = function(){
+
+        if(dictRec !== r) return;
+
+        if(dictFinishing){
+            dictCommit();
+            return;
+        }
+
+        if(!dictating) return;
+
+        // El navegador cierra la sesión tras un silencio largo: se reabre conservando el texto.
+        dictFast = (Date.now() - dictStartedAt < 1000) ? dictFast + 1 : 0;
+
+        if(dictFast >= 5){
+            dictToast("No se pudo usar el micrófono.");
+            dictClose(true);
+            return;
+        }
+
+        dictBase = dictText;
+
+        clearTimeout(dictTimer);
+        dictTimer = setTimeout(dictBegin, 250);
+
+    };
+
+    try{
+
+        r.start();
+
+    }catch(e){
+
+        if(dictTries++ < 3){
+            dictTimer = setTimeout(dictBegin, 300);
+        }else{
+            dictToast("No se pudo usar el micrófono.");
+            dictClose(false);
+        }
+
+    }
+
+}
+
+
+function startDictation(){
+
+    if(dictating) return;
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if(!SR){
+
+        dictToast("El dictado por voz no está disponible en este navegador.");
+        return;
+
+    }
+
+    // Si Jarvis está hablando, se calla para no captar su propia voz.
+    if(ttsSpeaking)
+        interruptSpeech();
+
+    dictating = true;
+    micBlocked = false;
+    autoListen = false;
+    dictBase = "";
+    dictText = "";
+    dictFinishing = null;
+    dictTries = 0;
+    dictFast = 0;
+
+    clearTimeout(restartTimer);
+
+    // Solo puede haber un reconocimiento activo: se pausa el modo "Jarvis".
+    const wasListening = !!(recognition && listening);
+
+    if(recognition){
+        try{ recognition.abort(); }catch(e){}
+    }
+
+    $("composerBar").classList.add("dictating");
+
+    dictRender();
+    waveStart();
+
+    clearTimeout(dictTimer);
+    dictTimer = setTimeout(dictBegin, wasListening ? 350 : 0);
+
+}
+
+
+// accept=true: conserva lo dictado; false: lo descarta.
+function dictClose(accept){
+
+    if(!dictating || dictFinishing) return;
+
+    dictFinishing = accept ? "accept" : "cancel";
+
+    clearTimeout(dictTimer);
+
+    const r = dictRec;
+
+    if(!r){
+        dictCommit();
+        return;
+    }
+
+    try{
+
+        if(accept) r.stop();   // entrega lo último que alcanzó a oír
+        else       r.abort();
+
+    }catch(e){
+
+        dictCommit();
+        return;
+
+    }
+
+    // onend suele llegar en menos de medio segundo; si no, se cierra igual.
+    dictTimer = setTimeout(dictCommit, accept ? 900 : 300);
+
+}
+
+
+function dictCommit(){
+
+    if(!dictating) return;
+
+    clearTimeout(dictTimer);
+
+    const accept = dictFinishing === "accept";
+    const text = dictText.trim();
+
+    if(dictRec){
+
+        dictRec.onresult = dictRec.onend = dictRec.onerror = null;
+        dictRec.onspeechstart = dictRec.onspeechend = null;
+
+        try{ dictRec.abort(); }catch(e){}
+
+        dictRec = null;
+
+    }
+
+    dictating = false;
+    dictFinishing = null;
+
+    waveStop();
+
+    $("composerBar").classList.remove("dictating");
+
+    if(accept && text){
+
+        const input = $("input");
+        const current = input.value.trim();
+
+        input.value = current ? current + " " + text : text;
+        input.focus();
+
+        try{ input.setSelectionRange(input.value.length, input.value.length); }catch(e){}
+
+    }
+
+    // Se reanuda el modo "Jarvis" / manos libres si estaba activo.
+    setTimeout(function(){
+
+        if(keepListening())
+            startListening();
+
+    }, 500);
+
+}
+
+
+(function setupDictation(){
+
+    const cancel = $("dictCancel");
+    const ok = $("dictOk");
+
+    if(cancel) cancel.addEventListener("click", function(){ dictClose(false); });
+    if(ok)     ok.addEventListener("click", function(){ dictClose(true); });
+
+    document.addEventListener("keydown", function(e){
+
+        if(!dictating) return;
+
+        if(e.key === "Escape"){
+            e.preventDefault();
+            dictClose(false);
+        }else if(e.key === "Enter"){
+            e.preventDefault();
+            dictClose(true);
+        }
+
+    });
+
+    // Con la app en segundo plano el micrófono se corta: se conserva lo dictado.
+    document.addEventListener("visibilitychange", function(){
+
+        if(document.hidden) dictClose(true);
+
+    });
+
+    window.addEventListener("resize", function(){
+
+        if(dictating){ waveSize(); waveDraw(); }
+
+    });
+
+})();
 
 
 /* =========================
@@ -1869,7 +2395,7 @@ function fixName(text){
 let armedUntil = 0;       // tras decir solo "Jarvis"
 
 function keepListening(){
-    return !micBlocked && (autoListen || wakeOn);
+    return !micBlocked && !dictating && (autoListen || wakeOn);
 }
 
 const STOP_RE = /^(jarvis )?(para|detente|silencio|callate|basta|alto)( jarvis)?$/;

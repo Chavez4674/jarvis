@@ -438,6 +438,17 @@ body:has(#settings.show) .setBackdrop{display:block}
 /* "Enviar" solo aparece si hay texto o adjuntos */
 .composerBar:has(#input:placeholder-shown) .send{display:none}
 .controls:has(#attachChip:not(.hidden)) .composerBar .send{display:grid}
+/* Dictado: texto arriba, onda en medio, ✕ y ✓ a la derecha */
+.composerBar:not(.dictating) :is(.dictText,.dictWave,.dictBtn){display:none}
+.composerBar.dictating{flex-wrap:wrap;border-radius:24px;padding:10px 10px 8px 8px;border-color:rgba(110,225,245,.45)}
+.composerBar.dictating :is(#input,#webToggle,#wakeToggle,#mic,.send){display:none!important}
+.composerBar.dictating #attachBtn{order:-1}
+.dictText{order:-2;flex:0 0 100%;max-height:7.5em;overflow-y:auto;padding:2px 8px 12px;font-size:16px;font-style:italic;line-height:1.45;color:var(--text);overflow-wrap:anywhere}
+.dictText:empty::before{content:"Escuchando…";color:var(--text-dim)}
+.dictWave{order:1;flex:1 1 0;width:0;min-width:0;height:34px;margin:0 10px;color:var(--text-dim)}
+.dictBtn{order:2;flex:none;width:42px;height:36px;margin-left:6px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--text);transition:background .2s}
+.dictBtn:hover,.dictBtn:active{background:rgba(255,255,255,.14)}
+.dictBtn .ic{width:22px;height:22px}
 .composerFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0 6px}
 .composerFoot .aiNotice{flex:1;min-width:0;text-align:left;padding:0}
 .modelRow{position:relative;flex:none;display:flex;justify-content:flex-end;max-width:55%}

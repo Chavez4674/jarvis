@@ -196,14 +196,18 @@
             <input id="fileInput" type="file" hidden
                    multiple
                    accept="image/*,.pdf,application/pdf,.zip,application/zip,application/x-zip-compressed,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.js,.jsx,.ts,.tsx,.py,.html,.htm,.css,.scss,.log,.xml,.svg,.yml,.yaml,.toml,.ini,.java,.kt,.swift,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.lua,.dart,.sql,.sh,.bat,.vue,.svelte">
-            <div class="composerBar">
+            <div class="composerBar" id="composerBar">
+                <div id="dictText" class="dictText" role="status" aria-live="polite"></div>
                 <button id="attachBtn" class="dockBtn" type="button" aria-label="Adjuntar fotos, documentos o .zip" title="Adjuntar archivos (también puedes arrastrarlos o pegarlos)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                 <input id="input" placeholder="Escribe un mensaje…" aria-label="Escribe un mensaje" autocomplete="off" enterkeyhint="send">
                 <button id="webToggle" class="dockBtn webToggle" type="button" aria-label="Búsqueda web apagada" title="Búsqueda web" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></button>
                 <button id="wakeToggle" class="dockBtn webToggle" type="button" aria-label="Manos libres" title="Manos libres" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a6 6 0 0 1 12 0c0 3-2 4-3 6-.8 1.6-.5 3.5-2.5 4.5a2.8 2.8 0 0 1-4-1.8"/><path d="M9 9a3 3 0 0 1 6 0c0 1.6-1.4 2-2 3"/></svg></button>
-                <button id="mic" class="mic" aria-label="Activar micrófono" title="Hablar" onclick="toggleListening()">
+                <button id="mic" class="mic" aria-label="Dictar por voz" title="Dictar por voz" onclick="startDictation()">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
                 </button>
+                <canvas id="dictWave" class="dictWave" aria-hidden="true"></canvas>
+                <button id="dictCancel" class="dictBtn" type="button" aria-label="Cancelar dictado" title="Cancelar"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                <button id="dictOk" class="dictBtn" type="button" aria-label="Terminar dictado y usar el texto" title="Usar el texto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button>
                 <button class="send" aria-label="Enviar" title="Enviar" onclick="sendText()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
             </div>
         </div>
