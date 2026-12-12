@@ -786,6 +786,7 @@ function prefill(text) {
     if (!row || !input) return;
     row.classList.add("show");
     input.value = text;
+    input.dispatchEvent(new Event("input"));
     input.focus();
     input.setSelectionRange(text.length, text.length);
 }

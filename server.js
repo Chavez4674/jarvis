@@ -14,7 +14,7 @@ const { createStorage } = require("./db");
 const { createSearch } = require("./search");
 const { extractPdfText } = require("./docs");
 const { createBilling } = require("./billing");
-const { requiredPlanForModel, canUseModel, estimateTokens, WINDOW_HOURS } = require("./plans");
+const { requiredPlanForModel, canUseModel, canUseEffort, clampEffort, modelDescriptions, estimateTokens, WINDOW_HOURS } = require("./plans");
 const WINDOW_HOURS_TXT = String(WINDOW_HOURS);
 const { createExtras } = require("./extras-api");
 const { createToolbox } = require("./tools");
@@ -135,6 +135,7 @@ app.use((req, res, next) => {
     if (
         req.path === "/api/chat" ||
         req.path === "/api/extract" ||
+        req.path === "/api/transcribe" ||
         req.path === "/api/billing/webhook" ||
         req.path.startsWith("/api/chats") ||
         req.path.startsWith("/api/projects")
@@ -562,6 +563,7 @@ app.get("/api/status", (req, res) => {
         version: APP_VERSION,
         search: search.enabled,
         tts: Boolean(TTS_API_KEY),
+        transcribe: Boolean(STT_API_KEY),
         vision: VISION_ENABLED,
         persistent: storage.persistent
     });
@@ -664,6 +666,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const AI_API_KEY = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
 const TTS_API_KEY = process.env.TTS_API_KEY;
+const STT_API_KEY = process.env.STT_API_KEY;   // dictado en el servidor (opcional, de pago)
 
 const client = new OpenAI({
     // El SDK exige un valor; si falta la clave, /api/chat avisa.
@@ -757,7 +760,12 @@ app.get("/api/models", ensureAuth, async (req, res) => {
     // Modelos que aceptan "Esfuerzo" y el valor por defecto del servidor.
     const reasoning = models.filter(supportsEffort);
 
-    res.json({ ok: true, models, default: def, fromApi, plan: planId, tiers, allowed, reasoning, defaultEffort: defaultEffort(process.env) });
+    res.json({
+        ok: true, models, default: def, fromApi, plan: planId, tiers, allowed, reasoning,
+        defaultEffort: defaultEffort(process.env),
+        highEffort: canUseEffort(planId, "high"),
+        descriptions: modelDescriptions(process.env)
+    });
 
 });
 
@@ -918,17 +926,19 @@ function buildContextBlocks({ sources, webNote, doc, hasImage, boundary }) {
 }
 
 // --- Cuotas y límites ---
-// Por minuto: en memoria (basta con perderlo al reiniciar).
-// Uso y búsquedas web (ventana de horas): en la base de datos y según el plan,
-// ver billing.js y plans.js.
+// Por minuto: en la base de datos (tabla rate_limits), así se conserva al
+// reiniciar y vale con varias instancias. Si la base falla en ese momento, se
+// cae al contador en memoria para no dejar la app sin límite ni tumbarla.
+// Uso y búsquedas web (ventana de horas): también en la base de datos y según
+// el plan, ver billing.js y plans.js.
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 minuto
 const RATE_LIMIT_MAX_USER = parsePositiveInt(process.env.RATE_LIMIT_USER, 15);
 const RATE_LIMIT_MAX_ADMIN = parsePositiveInt(process.env.RATE_LIMIT_ADMIN, 60);
 
-const rateLimitMap = new Map();
+const rateLimitMap = new Map(); // respaldo si la base no responde
 
-function isRateLimited(key, max) {
+function isRateLimitedMemory(key, max) {
     const now = Date.now();
     const entry = rateLimitMap.get(key);
 
@@ -939,6 +949,16 @@ function isRateLimited(key, max) {
 
     entry.count++;
     return entry.count > max;
+}
+
+async function isRateLimited(key, max) {
+    try {
+        const count = await storage.hitRateLimit(key, RATE_LIMIT_WINDOW_MS);
+        return count > max;
+    } catch (e) {
+        console.error("Límite de frecuencia (base de datos):", e.message || e);
+        return isRateLimitedMemory(key, max);
+    }
 }
 
 function adminOnly(req, res, next) {
@@ -966,6 +986,9 @@ setInterval(() => {
             rateLimitMap.delete(key);
         }
     }
+    storage.purgeRateLimits(RATE_LIMIT_WINDOW_MS * 5).catch(e => {
+        console.error("Limpieza de límites:", e.message || e);
+    });
 }, RATE_LIMIT_WINDOW_MS).unref();
 
 
@@ -1130,7 +1153,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     const isAdmin = req.user.role === "admin";
     const max = isAdmin ? RATE_LIMIT_MAX_ADMIN : RATE_LIMIT_MAX_USER;
 
-    if (isRateLimited(req.user.email, max)) {
+    if (await isRateLimited(req.user.email, max)) {
         return res.status(429).json({
             ok: false,
             error: "Demasiadas solicitudes. Espera un momento."
@@ -1381,7 +1404,18 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             : parsePositiveInt(process.env.AI_MAX_TOKENS_VOICE, 900);
 
     // Esfuerzo de razonamiento elegido en la app (se valida; si no, manda el .env).
-    const effort = ["low", "medium", "high"].includes(body.effort) ? body.effort : undefined;
+    let effort = ["low", "medium", "high"].includes(body.effort) ? body.effort : undefined;
+
+    // "Alto" gasta más: el servidor lo reserva a planes de pago (no confía en la app).
+    if (effort === "high") {
+        let effortPlan = "free";
+        try {
+            effortPlan = (await billing.resolvePlan(req.user)).plan.id;
+        } catch (e) {
+            console.error("Plan (esfuerzo):", e.message || e);
+        }
+        effort = clampEffort(effortPlan, effort);
+    }
 
     const extra = modelParams(model, profile.personality, process.env, { maxTokens, effort });
 
@@ -1722,7 +1756,7 @@ app.post("/api/tts", ensureAuth, blockDuringMaintenance, async (req, res) => {
 
     // Cada frase es una petición: tope por minuto y por día (cuesta dinero).
     if (
-        isRateLimited("tts:" + req.user.email, 30) ||
+        (await isRateLimited("tts:" + req.user.email, 30)) ||
         !(await storage.consumeUsage(chatOwner(req), "tts", TTS_DAILY_LIMIT))
     ) {
         return res.status(429).json({ ok: false, error: "Límite de voz alcanzado." });
@@ -1754,6 +1788,77 @@ app.post("/api/tts", ensureAuth, blockDuringMaintenance, async (req, res) => {
     } catch (error) {
         console.error("Voz:", error.message || error);
         res.status(502).json({ ok: false, error: "No se pudo generar la voz." });
+    }
+
+});
+
+
+// =====================================================
+// DICTADO EN EL SERVIDOR (opcional, de pago): API compatible con OpenAI
+// La app graba con MediaRecorder y manda el audio aquí; el servidor lo pasa a
+// /audio/transcriptions (OpenAI, Groq, etc.). Sin STT_API_KEY la app sigue usando
+// el reconocimiento de voz del navegador.
+// =====================================================
+
+const STT_DAILY_LIMIT = parsePositiveInt(process.env.STT_DAILY_LIMIT, 200);
+const STT_MAX_BYTES = 10 * 1024 * 1024;
+const rawAudio = express.raw({ type: () => true, limit: STT_MAX_BYTES });
+
+app.post("/api/transcribe", ensureAuth, blockDuringMaintenance, rawAudio, async (req, res) => {
+
+    if (!STT_API_KEY) {
+        return res.status(404).json({ ok: false, error: "Dictado en el servidor no configurado." });
+    }
+
+    const audio = Buffer.isBuffer(req.body) ? req.body : null;
+
+    if (!audio || audio.length < 800) {
+        return res.status(400).json({ ok: false, error: "No se recibió audio." });
+    }
+
+    const mime = String(req.headers["content-type"] || "audio/webm").split(";")[0].trim();
+
+    if (!/^audio\/|^video\/webm$|^application\/octet-stream$/i.test(mime)) {
+        return res.status(415).json({ ok: false, error: "Formato de audio no válido." });
+    }
+
+    // Cada fragmento es una petición: tope por minuto y por día (cuesta dinero).
+    if (
+        (await isRateLimited("stt:" + req.user.email, 20)) ||
+        !(await storage.consumeUsage(chatOwner(req), "stt", STT_DAILY_LIMIT))
+    ) {
+        return res.status(429).json({ ok: false, error: "Límite de dictado alcanzado." });
+    }
+
+    try {
+
+        const base = (process.env.STT_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+        const ext = /mp4|m4a|aac/i.test(mime) ? "mp4" : /ogg/i.test(mime) ? "ogg" : /wav/i.test(mime) ? "wav" : "webm";
+
+        const form = new FormData();
+        form.append("file", new Blob([audio], { type: mime }), "dictado." + ext);
+        form.append("model", process.env.STT_MODEL || "whisper-1");
+        form.append("response_format", "json");
+
+        const lang = String(req.query.lang || "").slice(0, 2).toLowerCase();
+        if (/^[a-z]{2}$/.test(lang)) form.append("language", lang);
+
+        const out = await fetch(base + "/audio/transcriptions", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + STT_API_KEY },
+            body: form,
+            signal: AbortSignal.timeout(30000)
+        });
+
+        if (!out.ok) throw new Error("HTTP " + out.status);
+
+        const data = await out.json();
+
+        res.json({ ok: true, text: String((data && data.text) || "").trim() });
+
+    } catch (error) {
+        console.error("Dictado:", error.message || error);
+        res.status(502).json({ ok: false, error: "No se pudo transcribir el audio." });
     }
 
 });
@@ -1850,7 +1955,7 @@ app.post("/api/image", ensureAuth, blockDuringMaintenance, async (req, res) => {
     const email = chatOwner(req);
 
     try {
-        if (isRateLimited("image:" + email, 5) ||
+        if ((await isRateLimited("image:" + email, 5)) ||
             !(await storage.consumeUsage(email, "images", IMAGE_DAILY_LIMIT))) {
             return res.status(429).json({ ok: false, error: "Llegaste al límite de imágenes. Intenta más tarde." });
         }
@@ -1917,7 +2022,7 @@ app.post("/api/page-images", ensureAuth, blockDuringMaintenance, async (req, res
 
     const email = chatOwner(req);
 
-    if (isRateLimited("page-images:" + email, 4)) {
+    if (await isRateLimited("page-images:" + email, 4)) {
         return res.status(429).json({ ok: false, fallback: true, error: "Espera un momento." });
     }
 
@@ -2077,7 +2182,7 @@ app.post("/api/title", ensureAuth, async (req, res) => {
     if (!AI_API_KEY) return res.status(500).json({ ok: false });
 
     // No cuenta para el límite diario, pero sí tiene su propio tope por minuto.
-    if (isRateLimited("title:" + req.user.email, 6)) {
+    if (await isRateLimited("title:" + req.user.email, 6)) {
         return res.status(429).json({ ok: false });
     }
 
@@ -2240,7 +2345,7 @@ const MAX_PDF_BYTES = 5 * 1024 * 1024;
 
 app.post("/api/extract", ensureAuth, jsonUpload, async (req, res) => {
 
-    if (isRateLimited("extract:" + req.user.email, 6)) {
+    if (await isRateLimited("extract:" + req.user.email, 6)) {
         return res.status(429).json({
             ok: false,
             error: "Demasiados archivos seguidos. Espera un momento."
