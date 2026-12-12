@@ -345,10 +345,6 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .send .ic{width:22px;height:22px;stroke-width:2.2}
 
 /* ===== Barra inferior: adjuntar y web a la izquierda, microfono al centro ===== */
-.dock{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}
-.dockSide{flex:1;display:flex;align-items:center;gap:4px;min-width:0}
-.dockSide.left{justify-content:flex-end}
-.dockSide.right{justify-content:flex-start}
 .dockBtn{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:var(--text-dim);border:1px solid transparent;transition:background .2s,color .2s,border-color .2s}
 .dockBtn:hover,.dockBtn:active{background:rgba(255,255,255,.06);color:var(--text)}
 .dockBtn.on{color:var(--accent);background:rgba(110,225,245,.1);border-color:rgba(110,225,245,.35)}
@@ -424,22 +420,55 @@ body:has(#settings.show) .setBackdrop{display:block}
 .fileCardIcon .ic{width:28px;height:28px}
 
 /* ===== Modelos bloqueados por plan ===== */
-.modelHint{margin:6px 10px 4px;font-size:13px;color:var(--text-dim)}
-.modelRow{position:relative;display:flex;justify-content:center;width:100%}
-.modelBtn{display:inline-flex;align-items:center;gap:6px;max-width:min(260px,78vw);padding:6px 12px;border-radius:99px;font-size:14px;color:var(--text-dim);background:rgba(255,255,255,.045);border:1px solid transparent;transition:background .2s,color .2s,border-color .2s}
-.modelBtn:hover,.modelBtn[aria-expanded="true"]{color:var(--text);background:rgba(255,255,255,.08)}
-.modelBtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.modelBtn .chev{width:14px;height:14px;flex:none;transition:transform .2s}
-.modelBtn[aria-expanded="true"] .chev{transform:rotate(180deg)}
-.modelMenu{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:30;width:min(320px,92vw);max-height:min(60vh,380px);overflow-y:auto;padding:6px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.45)}
-.modelMenu[hidden]{display:none}
-.modelItem{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border-radius:10px;text-align:left;font-size:15px;color:var(--text)}
-.modelItem:hover,.modelItem:focus-visible{background:rgba(255,255,255,.06)}
-.modelItem.active{color:var(--accent)}
-.modelItem.locked{color:#6b7886}
-.modelName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.modelTag{flex:none;font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(110,225,245,.1);color:var(--accent)}
-.modelTick{flex:none}
+/* ===== Compositor (estilo Claude) ===== */
+.controls{width:100%;gap:6px}
+.writeRow{width:100%}
+.composerBar{display:flex;align-items:center;gap:2px;width:100%;min-height:56px;padding:8px 8px 8px 8px;border-radius:28px;background:var(--surface);border:1px solid var(--line);box-shadow:0 2px 14px rgba(0,0,0,.25);transition:border-color .2s}
+.composerBar:focus-within{border-color:rgba(110,225,245,.45)}
+.composerBar #input{flex:1;min-width:0;width:auto;background:none;border:0;border-radius:0;padding:8px 6px;font-size:16px;outline:none}
+.composerBar #input:focus-visible{outline:none}
+.composerBar .dockBtn,.composerBar .mic,.composerBar .send{width:40px;height:40px;flex:none;border-radius:50%}
+.composerBar .dockBtn .ic{width:24px;height:24px}
+.composerBar .mic{background:none;box-shadow:none;color:var(--text-dim);transition:background .2s,color .2s}
+.composerBar .mic svg{width:22px;height:22px;stroke:currentColor}
+.composerBar .mic:hover{color:var(--text);background:rgba(255,255,255,.06)}
+.composerBar .mic.active{color:var(--bg);background:var(--accent)}
+.composerBar .send{margin-left:2px}
+.composerBar .send .ic{width:20px;height:20px;stroke-width:2.4}
+/* "Enviar" solo aparece si hay texto o adjuntos */
+.composerBar:has(#input:placeholder-shown) .send{display:none}
+.controls:has(#attachChip:not(.hidden)) .composerBar .send{display:grid}
+.composerFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:0 6px}
+.composerFoot .aiNotice{flex:1;min-width:0;text-align:left;padding:0}
+.modelRow{position:relative;flex:none;display:flex;justify-content:flex-end;max-width:55%}
+.modelBtn{display:inline-flex;align-items:baseline;gap:6px;max-width:100%;padding:3px 9px;border-radius:9px;font-size:14px;color:var(--text);white-space:nowrap;transition:background .2s}
+.modelBtn:hover,.modelBtn[aria-expanded="true"]{background:rgba(255,255,255,.08)}
+.modelBtn #modelBtnLabel{overflow:hidden;text-overflow:ellipsis}
+.modelBtnEffort{flex:none;color:var(--text-dim)}
+@media (max-width:520px){
+    .composerFoot{flex-direction:column-reverse;align-items:stretch;gap:2px}
+    .composerFoot .aiNotice{text-align:center}
+    .modelRow{max-width:none;align-self:flex-end}
+}
+
+/* ===== Menú de modelo y esfuerzo ===== */
+.modelMenu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;width:min(340px,calc(100vw - 24px));max-height:min(70vh,460px);overflow-y:auto;padding:6px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.45)}
+.modelItem{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 0;text-align:left;color:var(--text)}
+.modelItem:hover .modelName{color:var(--accent)}
+.modelText{min-width:0;display:flex;flex-direction:column}
+.modelName{font-size:17px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modelDesc{font-size:14px;line-height:1.3;color:var(--text-dim)}
+.modelItem.locked{opacity:.6}
+.modelRight{flex:none;display:flex;align-items:center;gap:4px;color:var(--text-dim);font-size:15px}
+.modelTag{font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(110,225,245,.1);color:var(--accent)}
+.modelTick{width:22px;height:22px;flex:none;fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.modelChev{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.modelSep{height:1px;background:var(--line)}
+.modelBack{display:flex;align-items:center;gap:6px;width:100%;padding:12px 0;text-align:left;font-size:17px;font-weight:600;color:var(--text)}
+.modelBack .modelChev{color:var(--text-dim)}
+.modelNote{padding:12px 0 8px;font-size:14px;line-height:1.4;color:var(--text-dim)}
+.modelNote button{display:inline;padding:0;color:var(--text-dim);text-decoration:underline}
+.modelNote button:hover{color:var(--accent)}
 .linkBtn{color:var(--accent);text-decoration:underline;text-underline-offset:3px;padding:0 2px}
 
 /* Conectores */

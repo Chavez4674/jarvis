@@ -192,34 +192,30 @@
         <div id="attachChip" class="attachTray hidden" aria-label="Archivos adjuntos"></div>
         <button id="stopBtn" class="stopBtn" type="button">■ Detener</button>
         <div id="quotaChip" class="quotaChip" role="status" aria-live="polite" hidden></div>
-        <div id="writeRow" class="writeRow">
+        <div id="writeRow" class="writeRow show">
             <input id="fileInput" type="file" hidden
                    multiple
                    accept="image/*,.pdf,application/pdf,.zip,application/zip,application/x-zip-compressed,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.js,.jsx,.ts,.tsx,.py,.html,.htm,.css,.scss,.log,.xml,.svg,.yml,.yaml,.toml,.ini,.java,.kt,.swift,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.lua,.dart,.sql,.sh,.bat,.vue,.svelte">
-            <input id="input" placeholder="Escribe una orden..." aria-label="Escribe una orden" autocomplete="off">
-            <button class="send" aria-label="Enviar" onclick="sendText()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-        </div>
-        <div class="modelRow">
-            <button id="modelBtn" class="modelBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelMenu" title="Elegir modelo de IA" hidden>
-                <span id="modelBtnLabel">Modelo</span>
-                <svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
-            </button>
-            <div id="modelMenu" class="modelMenu" role="listbox" aria-label="Modelo de IA" hidden></div>
-        </div>
-        <div class="dock">
-            <div class="dockSide left">
-                <button id="attachBtn" class="dockBtn" type="button" aria-label="Adjuntar fotos, documentos o .zip" title="Adjuntar archivos (también puedes arrastrarlos o pegarlos)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
+            <div class="composerBar">
+                <button id="attachBtn" class="dockBtn" type="button" aria-label="Adjuntar fotos, documentos o .zip" title="Adjuntar archivos (también puedes arrastrarlos o pegarlos)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                <input id="input" placeholder="Escribe un mensaje…" aria-label="Escribe un mensaje" autocomplete="off" enterkeyhint="send">
                 <button id="webToggle" class="dockBtn webToggle" type="button" aria-label="Búsqueda web apagada" title="Búsqueda web" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></button>
-            </div>
-            <button id="mic" class="mic" aria-label="Activar micrófono" onclick="toggleListening()">
-                <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-            </button>
-            <div class="dockSide right">
                 <button id="wakeToggle" class="dockBtn webToggle" type="button" aria-label="Manos libres" title="Manos libres" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8.5a6 6 0 0 1 12 0c0 3-2 4-3 6-.8 1.6-.5 3.5-2.5 4.5a2.8 2.8 0 0 1-4-1.8"/><path d="M9 9a3 3 0 0 1 6 0c0 1.6-1.4 2-2 3"/></svg></button>
-                <button class="dockBtn write" type="button" aria-label="Escribir un mensaje" title="Escribir" onclick="toggleWrite()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7 14h10"/></svg></button>
+                <button id="mic" class="mic" aria-label="Activar micrófono" title="Hablar" onclick="toggleListening()">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                </button>
+                <button class="send" aria-label="Enviar" title="Enviar" onclick="sendText()"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
             </div>
         </div>
-        <p class="aiNotice">Jarvis es una IA y puede cometer errores. Comprueba las respuestas.</p>
+        <div class="composerFoot">
+            <p class="aiNotice">Jarvis es una IA y puede cometer errores. Comprueba las respuestas.</p>
+            <div class="modelRow">
+                <button id="modelBtn" class="modelBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="modelMenu" title="Elegir modelo y esfuerzo" hidden>
+                    <span id="modelBtnLabel">Modelo</span><span id="modelBtnEffort" class="modelBtnEffort" hidden></span>
+                </button>
+                <div id="modelMenu" class="modelMenu" role="dialog" aria-label="Modelo de IA" hidden></div>
+            </div>
+        </div>
     </div>
 
 </section>
