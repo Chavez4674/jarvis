@@ -403,16 +403,64 @@ function showModelInfo(){
     if(label)
         label.textContent = settings.model || "Modelo";
 
+    // Junto al nombre se muestra el esfuerzo (si el modelo lo soporta).
+    const eff = $("modelBtnEffort");
+
+    if(eff){
+
+        const on = modelSupportsEffort(settings.model);
+
+        eff.hidden = !on;
+        eff.textContent = on ? EFFORT_LABEL[currentEffort()] : "";
+
+    }
+
 }
 
 
 /* Estado del selector de modelo (el menú junto al cuadro de escritura). */
-let modelCatalog = { models:[], allowed:[], tiers:{}, def:"" };
+let modelCatalog = { models:[], allowed:[], tiers:{}, def:"", reasoning:[], defaultEffort:"low" };
+
+const EFFORT_LABEL = { low:"Bajo", medium:"Medio", high:"Alto" };
+
+
+// "Esfuerzo" (cuánto razona el modelo) solo existe en modelos de razonamiento.
+function modelSupportsEffort(id){
+
+    return !!id && modelCatalog.reasoning.includes(id);
+
+}
+
+function currentEffort(){
+
+    return EFFORT_LABEL[settings.effort]
+        ? settings.effort
+        : (EFFORT_LABEL[modelCatalog.defaultEffort] ? modelCatalog.defaultEffort : "low");
+
+}
+
+function selectEffort(level){
+
+    if(!EFFORT_LABEL[level]) return;
+
+    settings.effort = level;
+
+    safeSet("jarvis_settings", settings);
+
+    showModelInfo();
+    renderModelMenu();
+
+}
 
 const MODEL_PLAN_NAME = { pro:"Jarvis Pro", premium:"Jarvis Ultra Max" };
 
 
+let effortOpen = false;   // sub-lista de Esfuerzo desplegada
+
+
 function closeModelMenu(){
+
+    effortOpen = false;
 
     const menu = $("modelMenu");
     const btn  = $("modelBtn");
@@ -524,6 +572,71 @@ function renderModelMenu(){
 
     });
 
+    if(modelSupportsEffort(settings.model)){
+
+        const sep = document.createElement("div");
+        sep.className = "modelSep";
+        menu.appendChild(sep);
+
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "modelItem effortRow";
+        row.setAttribute("aria-expanded", String(effortOpen));
+
+        const t = document.createElement("span");
+        t.className = "modelName";
+        t.textContent = "Esfuerzo";
+        row.appendChild(t);
+
+        const v = document.createElement("span");
+        v.className = "modelTag effortVal";
+        v.textContent = EFFORT_LABEL[currentEffort()] + (effortOpen ? " ▴" : " ▾");
+        row.appendChild(v);
+
+        row.addEventListener("click", function(){
+
+            effortOpen = !effortOpen;
+            renderModelMenu();
+
+        });
+
+        menu.appendChild(row);
+
+        if(effortOpen){
+
+            Object.keys(EFFORT_LABEL).forEach(function(level){
+
+                const opt = document.createElement("button");
+                opt.type = "button";
+                opt.className = "modelItem effortOpt" + (level === currentEffort() ? " active" : "");
+                opt.setAttribute("role","option");
+                opt.setAttribute("aria-selected", String(level === currentEffort()));
+
+                const n = document.createElement("span");
+                n.className = "modelName";
+                n.textContent = EFFORT_LABEL[level];
+                opt.appendChild(n);
+
+                if(level === currentEffort()){
+
+                    const tick = document.createElement("span");
+                    tick.className = "modelTick";
+                    tick.textContent = "✓";
+                    tick.setAttribute("aria-hidden","true");
+                    opt.appendChild(tick);
+
+                }
+
+                opt.addEventListener("click", function(){ selectEffort(level); });
+
+                menu.appendChild(opt);
+
+            });
+
+        }
+
+    }
+
     if(ordered.some(id => !allowed.includes(id))){
 
         const hint = document.createElement("p");
@@ -584,7 +697,9 @@ async function loadModels(){
             models:data.models,
             allowed,
             tiers:data.tiers || {},
-            def:data.default
+            def:data.default,
+            reasoning:Array.isArray(data.reasoning) ? data.reasoning : [],
+            defaultEffort:data.defaultEffort || "low"
         };
 
         settings.model =
@@ -3395,6 +3510,7 @@ async function askAI(text){
                             ]),
                         stream:true,
                         model:settings.model || "",
+                        effort:modelSupportsEffort(settings.model) ? currentEffort() : undefined,
                         profile:getProfile(),
                         inputMode:inputVia,
                         image:att.images ? undefined : att.image || undefined,
@@ -3804,7 +3920,8 @@ function saveSettings(){
         personality,
         model,
         custom,
-        web:settings.web
+        web:settings.web,
+        effort:settings.effort
     };
 
     showModelInfo();

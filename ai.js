@@ -61,7 +61,20 @@ function createModelCatalog({ client, defaultModel, allowed = [] }) {
     return { list, resolve, pickDefault };
 }
 
+const EFFORTS = ["low", "medium", "high"];
+
+// reasoning_effort solo existe en modelos de razonamiento.
+function supportsEffort(model) {
+    return /gpt-oss|^o\d|gpt-5/i.test(String(model || ""));
+}
+
+// Esfuerzo por defecto del servidor (.env); "low" gasta bastantes menos tokens.
+function defaultEffort(env) {
+    return EFFORTS.includes(env.AI_REASONING_EFFORT) ? env.AI_REASONING_EFFORT : "low";
+}
+
 // Parámetros según el modelo y el modo.
+// options.effort (low|medium|high) lo elige el usuario en la app y manda sobre el .env.
 function modelParams(model, mode, env, options = {}) {
 
     const params = {};
@@ -72,14 +85,10 @@ function modelParams(model, mode, env, options = {}) {
         params.temperature = Number.isFinite(t) && t >= 0 && t <= 2 ? t : 0.6;
     }
 
-    // reasoning_effort solo existe en modelos de razonamiento. Por defecto
-    // "low": razonar menos gasta bastantes menos tokens.
-    const effort = ["low", "medium", "high"].includes(env.AI_REASONING_EFFORT)
-        ? env.AI_REASONING_EFFORT
-        : "low";
-
-    if (/gpt-oss|^o\d|gpt-5/i.test(model)) {
-        params.reasoning_effort = effort;
+    if (supportsEffort(model)) {
+        params.reasoning_effort = EFFORTS.includes(options.effort)
+            ? options.effort
+            : defaultEffort(env);
     }
 
     // Tope de tokens de salida (incluye el razonamiento en esos modelos).
@@ -168,6 +177,8 @@ function stripThinking(text) {
 module.exports = {
     createModelCatalog,
     modelParams,
+    supportsEffort,
+    defaultEffort,
     createCompletion,
     createThinkFilter,
     stripThinking

@@ -30,6 +30,8 @@ const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
     createModelCatalog,
     modelParams,
+    supportsEffort,
+    defaultEffort,
     createCompletion,
     createThinkFilter,
     stripThinking
@@ -752,7 +754,10 @@ app.get("/api/models", ensureAuth, async (req, res) => {
         if (canUseModel(planId, id, def)) allowed.push(id);
     });
 
-    res.json({ ok: true, models, default: def, fromApi, plan: planId, tiers, allowed });
+    // Modelos que aceptan "Esfuerzo" y el valor por defecto del servidor.
+    const reasoning = models.filter(supportsEffort);
+
+    res.json({ ok: true, models, default: def, fromApi, plan: planId, tiers, allowed, reasoning, defaultEffort: defaultEffort(process.env) });
 
 });
 
@@ -1375,7 +1380,10 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             ? parsePositiveInt(process.env.AI_MAX_TOKENS, 2000)
             : parsePositiveInt(process.env.AI_MAX_TOKENS_VOICE, 900);
 
-    const extra = modelParams(model, profile.personality, process.env, { maxTokens });
+    // Esfuerzo de razonamiento elegido en la app (se valida; si no, manda el .env).
+    const effort = ["low", "medium", "high"].includes(body.effort) ? body.effort : undefined;
+
+    const extra = modelParams(model, profile.personality, process.env, { maxTokens, effort });
 
     // La imagen viaja solo en el último mensaje del usuario.
     const history = conversation.slice();

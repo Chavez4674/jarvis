@@ -440,6 +440,11 @@ body:has(#settings.show) .setBackdrop{display:block}
 .modelName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modelTag{flex:none;font-size:12px;padding:2px 8px;border-radius:99px;background:rgba(110,225,245,.1);color:var(--accent)}
 .modelTick{flex:none}
+.modelBtnEffort{opacity:.7;flex:none}
+.modelBtnEffort[hidden]{display:none}
+.modelSep{height:1px;margin:6px 4px;background:var(--line)}
+.effortRow .effortVal{background:none;color:var(--text-dim);font-size:14px}
+.effortOpt{padding-left:24px}
 .linkBtn{color:var(--accent);text-decoration:underline;text-underline-offset:3px;padding:0 2px}
 
 /* Conectores */
