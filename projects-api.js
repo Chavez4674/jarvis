@@ -5,6 +5,8 @@
 // archivos (por ejemplo "Tareas de mate" con tus PDFs).
 // =====================================================
 
+const { wrapUntrusted } = require("./untrusted");
+
 const ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 
 const MAX_NAME = 60;
@@ -94,7 +96,7 @@ function createProjects({ storage, env }) {
                     ? f.text.slice(0, budget) + "\n[...recortado...]"
                     : f.text;
                 budget -= text.length;
-                parts.push("<<<ARCHIVO \"" + f.name + "\"", text, "FIN_ARCHIVO>>>");
+                parts.push(wrapUntrusted({ label: "archivo de proyecto", name: f.name, text }));
             }
         }
 

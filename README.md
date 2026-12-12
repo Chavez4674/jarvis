@@ -106,6 +106,12 @@ Todo se guarda en la base de datos (tablas `users`, `subscriptions`, `payments` 
 - En la app: Ajustes > *Mi plan y suscripción*.
 - ⚠️ Si publicas la app en Google Play, Google exige Play Billing para cobrar contenido digital dentro de la app.
 
+## Seguridad de la IA
+
+- **Moderación** (opcional): con `MODERATION=guard` u `openai` se revisa cada mensaje antes de gastar cuota. Solo se bloquea lo más grave; los mensajes de autolesión se dejan pasar y JARVIS responde con cuidado (ver `moderation.js` y `.env.example`). Si el filtro falla, el chat sigue.
+- **Inyección de prompts**: documentos adjuntos, resultados de búsqueda y archivos de proyecto se encierran en bloques `DATOS_EXTERNOS` con un código aleatorio por petición, se les quitan marcadores falsos y, si traen frases como "ignora tus instrucciones", la IA recibe un aviso para no obedecerlas (ver `untrusted.js`). Es una capa más, no una garantía total.
+- Pruebas: `npm test` (incluye `test/seguridad-flow.test.js`, que arranca el servidor contra una IA simulada) y `npm run evals`.
+
 ## Variables de entorno
 
 Ver `.env.example`. Las nuevas: `LEMONSQUEEZY_*`, `PRO_*`, `PREMIUM_*`, `ALLOW_MEMORY`, `DATABASE_URL`, `KEEP_ALIVE`, `AI_VISION_MODEL`,
