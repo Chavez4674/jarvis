@@ -33,7 +33,8 @@ Asistente virtual con voz e IA (web, PWA y app Android).
   - **Dictar con el micrófono**: toca el micrófono del cuadro de escribir, habla, y con ✓ el texto pasa al
     cuadro (sin enviarse, para que lo revises); con ✕ se descarta. Por defecto usa el reconocimiento del
     navegador (mejor en Chrome). Si configuras `STT_API_KEY`, el audio se graba y se transcribe en tu servidor:
-    onda de voz real, mejor precisión y también funciona en Firefox y Safari (ver `.env.example`).
+    onda de voz real, texto en vivo mientras hablas (se transcribe por frases), mejor precisión y también
+    funciona en Firefox y Safari (ver `.env.example`).
   - **Manos libres**: di "Jarvis" y habla con él por voz; responde hablando. Se activan en la pantalla principal
     (vienen activadas y solo funcionan con la app abierta). Mientras dictas, el modo manos libres se pausa y se
     reanuda al terminar.
