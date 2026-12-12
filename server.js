@@ -1795,12 +1795,13 @@ app.post("/api/tts", ensureAuth, blockDuringMaintenance, async (req, res) => {
 
 // =====================================================
 // DICTADO EN EL SERVIDOR (opcional, de pago): API compatible con OpenAI
-// La app graba con MediaRecorder y manda el audio aquí; el servidor lo pasa a
+// La app graba con MediaRecorder y manda el audio aquí en segmentos de pocos
+// segundos (así el texto aparece en vivo); el servidor lo pasa a
 // /audio/transcriptions (OpenAI, Groq, etc.). Sin STT_API_KEY la app sigue usando
 // el reconocimiento de voz del navegador.
 // =====================================================
 
-const STT_DAILY_LIMIT = parsePositiveInt(process.env.STT_DAILY_LIMIT, 200);
+const STT_DAILY_LIMIT = parsePositiveInt(process.env.STT_DAILY_LIMIT, 1000);
 const STT_MAX_BYTES = 10 * 1024 * 1024;
 const rawAudio = express.raw({ type: () => true, limit: STT_MAX_BYTES });
 
@@ -1824,7 +1825,7 @@ app.post("/api/transcribe", ensureAuth, blockDuringMaintenance, rawAudio, async 
 
     // Cada fragmento es una petición: tope por minuto y por día (cuesta dinero).
     if (
-        (await isRateLimited("stt:" + req.user.email, 20)) ||
+        (await isRateLimited("stt:" + req.user.email, 30)) ||
         !(await storage.consumeUsage(chatOwner(req), "stt", STT_DAILY_LIMIT))
     ) {
         return res.status(429).json({ ok: false, error: "Límite de dictado alcanzado." });

@@ -1713,7 +1713,7 @@ let dictTries = 0;
 let dictFast = 0;           // sesiones que se cierran al instante (algo falla)
 let dictStartedAt = 0;
 let dictStatus = "";        // mensaje mientras no hay texto (dictado en el servidor)
-const dictSrv = { on:false, rec:null, chunks:[], mime:"", stream:null, timer:0 };
+const dictSrv = { on:false, seg:null, mime:"", stream:null, timer:0, tick:0, sid:0, parts:[], pending:0, queue:Promise.resolve(), warned:false };
 
 
 function dictToast(message){
@@ -2049,11 +2049,12 @@ function dictBegin(){
 
 
 /* ---- dictado con transcripción en el servidor ----
-   Graba con MediaRecorder y, al tocar ✓, manda el audio a /api/transcribe.
+   Graba con MediaRecorder y manda el audio, por segmentos, a /api/transcribe
+   (el texto aparece mientras hablas).
    Da onda real también en móvil y funciona en navegadores sin
    SpeechRecognition (Firefox, Safari...). Solo se usa si el servidor lo ofrece. */
 
-const DICT_SRV_MAX_MS = 120000;   // tope de grabación: 2 minutos
+const DICT_SRV_MAX_MS = 300000;   // tope de grabación: 5 minutos
 
 function dictSrvSupported(){
 
@@ -2072,6 +2073,198 @@ function dictSrvMime(){
     }
 
     return "";
+
+}
+
+/* Texto en vivo: la grabación se corta en segmentos (en una pausa de voz, o a los
+   12 s como mucho) y cada segmento se transcribe por separado, en orden. Así el
+   texto aparece mientras hablas y el costo crece en línea recta, no al cuadrado.
+   Los segmentos en los que no se oyó voz no se envían. */
+
+const SEG_MIN_MS = 3000;       // un segmento dura al menos esto antes de cortarse en una pausa
+const SEG_MAX_MS = 12000;      // y como mucho esto
+const SEG_PAUSE_MS = 600;      // pausa de voz que cuenta como fin de frase
+const SEG_LEVEL = 0.02;        // volumen mínimo (0 a 1) para considerar que hay voz
+
+function dictSrvLevel(){
+
+    if(!wave.an || !wave.buf) return null;
+
+    wave.an.getByteTimeDomainData(wave.buf);
+
+    let peak = 0;
+
+    for(let i = 0; i < wave.buf.length; i++){
+        const v = Math.abs(wave.buf[i] - 128) / 128;
+        if(v > peak) peak = v;
+    }
+
+    return peak;
+
+}
+
+function dictSrvStatus(){
+
+    if(!dictSrv.on) return;
+
+    dictStatus = dictFinishing || dictSrv.pending ? "Transcribiendo…" : "Escuchando…";
+
+    dictRender();
+
+}
+
+function dictSrvSegment(){
+
+    const stream = dictSrv.stream;
+
+    if(!stream || !dictSrv.on) return;
+
+    const chunks = [];
+    let rec;
+
+    try{
+
+        rec = dictSrv.mime
+            ? new MediaRecorder(stream, { mimeType:dictSrv.mime })
+            : new MediaRecorder(stream);
+
+        rec.ondataavailable = function(ev){
+            if(ev.data && ev.data.size) chunks.push(ev.data);
+        };
+
+        rec.start();
+
+    }catch(e){
+
+        dictToast("No se pudo usar el micrófono.");
+        dictClose(false);
+        return;
+
+    }
+
+    dictSrv.seg = { rec, chunks, heard:false, startedAt:Date.now(), lastVoice:Date.now() };
+
+}
+
+// Cierra el segmento actual (lo envía) y, si se sigue grabando, abre otro.
+function dictSrvCut(){
+
+    const seg = dictSrv.seg;
+
+    if(!seg) return;
+
+    dictSrv.seg = null;
+
+    seg.rec.onstop = function(){ dictSrvSend(seg); };
+
+    try{
+        if(seg.rec.state !== "inactive") seg.rec.stop();
+        else dictSrvSend(seg);
+    }catch(e){
+        dictSrvSend(seg);
+    }
+
+    if(dictSrv.on && !dictFinishing) dictSrvSegment();
+
+}
+
+function dictSrvTick(){
+
+    const seg = dictSrv.seg;
+
+    if(!seg || !dictSrv.on || dictFinishing) return;
+
+    const now = Date.now();
+    const level = dictSrvLevel();
+
+    // Sin medidor de volumen: segmentos fijos de 8 s.
+    if(level === null){
+        seg.heard = true;
+        if(now - seg.startedAt >= 8000) dictSrvCut();
+        return;
+    }
+
+    if(level >= SEG_LEVEL){
+        seg.heard = true;
+        seg.lastVoice = now;
+    }
+
+    const age = now - seg.startedAt;
+
+    if(age >= SEG_MAX_MS || (seg.heard && age >= SEG_MIN_MS && now - seg.lastVoice >= SEG_PAUSE_MS))
+        dictSrvCut();
+
+}
+
+async function dictSrvTranscribe(blob){
+
+    const lang = String(voiceLang() || "es").slice(0, 2);
+
+    const response = await fetch("/api/transcribe?lang=" + encodeURIComponent(lang), {
+        method:"POST",
+        headers:{ "Content-Type":blob.type || "audio/webm" },
+        body:blob
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if(!response.ok || !data.ok){
+
+        const error = new Error(data.error || "HTTP " + response.status);
+        error.status = response.status;
+        throw error;
+
+    }
+
+    return String(data.text || "").trim();
+
+}
+
+function dictSrvSend(seg){
+
+    if(!seg.heard) return;
+
+    const blob = new Blob(seg.chunks, { type:dictSrv.mime || "audio/webm" });
+
+    if(blob.size < 800) return;
+
+    const sid = dictSrv.sid;
+    const idx = dictSrv.parts.length;
+
+    dictSrv.parts.push("");
+    dictSrv.pending++;
+    dictSrvStatus();
+
+    dictSrv.queue = dictSrv.queue
+        .then(() => sid === dictSrv.sid ? dictSrvTranscribe(blob) : "")
+        .then(function(text){
+
+            if(sid !== dictSrv.sid) return;
+
+            dictSrv.parts[idx] = text;
+            dictText = dictSrv.parts.join(" ").replace(/\s+/g, " ").trim();
+
+        })
+        .catch(function(error){
+
+            if(sid !== dictSrv.sid) return;
+
+            if(!dictSrv.warned){
+                dictSrv.warned = true;
+                dictToast(error && error.status === 429
+                    ? (error.message || "Límite de dictado alcanzado.")
+                    : "No se pudo transcribir una parte del audio.");
+            }
+
+        })
+        .then(function(){
+
+            if(sid !== dictSrv.sid) return;
+
+            dictSrv.pending--;
+            dictSrvStatus();
+
+        });
 
 }
 
@@ -2100,130 +2293,108 @@ async function dictSrvBegin(){
         return;
     }
 
-    try{
+    dictSrv.mime = dictSrvMime();
+    dictSrv.stream = stream;
 
-        dictSrv.mime = dictSrvMime();
-        dictSrv.chunks = [];
-        dictSrv.stream = stream;
-        dictSrv.rec = dictSrv.mime
-            ? new MediaRecorder(stream, { mimeType:dictSrv.mime })
-            : new MediaRecorder(stream);
+    // La onda (y el medidor de pausas) usan este mismo micrófono.
+    await waveStart(stream);
 
-        dictSrv.rec.ondataavailable = function(ev){
-            if(ev.data && ev.data.size) dictSrv.chunks.push(ev.data);
-        };
-
-        dictSrv.rec.start(1000);
-
-    }catch(e){
-
-        stream.getTracks().forEach(t => t.stop());
-        dictToast("No se pudo usar el micrófono.");
-        dictClose(false);
-        return;
-
-    }
-
-    dictStatus = "Escuchando…";
-    dictRender();
-
-    // La onda usa este mismo micrófono.
-    waveStart(stream);
+    if(!dictating || !dictSrv.on) return;
 
     wave.active = true;
+
+    dictSrvSegment();
+
+    if(!dictSrv.seg) return;
+
+    dictSrvStatus();
+
+    clearInterval(dictSrv.tick);
+    dictSrv.tick = setInterval(dictSrvTick, 150);
 
     clearTimeout(dictSrv.timer);
     dictSrv.timer = setTimeout(function(){ dictClose(true); }, DICT_SRV_MAX_MS);
 
 }
 
-// accept=true: transcribe y conserva el texto; false: descarta la grabación.
-function dictSrvClose(accept){
+// accept=true: transcribe lo que falta y conserva el texto; false: descarta todo.
+async function dictSrvClose(accept){
 
     clearTimeout(dictSrv.timer);
+    clearInterval(dictSrv.tick);
 
-    const rec = dictSrv.rec;
+    const seg = dictSrv.seg;
 
-    const finish = async function(){
+    dictSrv.seg = null;
 
-        if(!accept){
-            dictText = "";
-            dictSrvReset();
-            dictCommit();
-            return;
+    if(!accept){
+
+        // Lo que siga en camino se ignora (cambia la sesión).
+        if(seg){
+            seg.rec.onstop = null;
+            try{ if(seg.rec.state !== "inactive") seg.rec.stop(); }catch(e){}
         }
 
-        const blob = new Blob(dictSrv.chunks, { type:dictSrv.mime || "audio/webm" });
-
-        dictStatus = "Transcribiendo…";
-        dictRender();
-
-        try{
-
-            if(blob.size < 800) throw new Error("vacío");
-
-            const lang = String(voiceLang() || "es").slice(0, 2);
-
-            const response = await fetch("/api/transcribe?lang=" + encodeURIComponent(lang), {
-                method:"POST",
-                headers:{ "Content-Type":blob.type || "audio/webm" },
-                body:blob
-            });
-
-            const data = await response.json().catch(() => ({}));
-
-            if(!response.ok || !data.ok){
-                dictToast(response.status === 429
-                    ? (data.error || "Límite de dictado alcanzado.")
-                    : "No se pudo transcribir. Inténtalo de nuevo.");
-                dictText = "";
-            }else{
-                dictText = String(data.text || "").trim();
-                if(!dictText) dictToast("No se entendió nada. Inténtalo de nuevo.");
-            }
-
-        }catch(e){
-
-            dictToast("No se pudo transcribir. Inténtalo de nuevo.");
-            dictText = "";
-
-        }
-
+        dictText = "";
         dictSrvReset();
         dictCommit();
-
-    };
-
-    if(rec && rec.state !== "inactive"){
-
-        rec.onstop = finish;
-
-        try{ rec.stop(); }catch(e){ finish(); }
-
-    }else{
-
-        finish();
+        return;
 
     }
+
+    dictSrvStatus();
+
+    // Se cierra el último segmento y se espera a que se envíe.
+    await new Promise(function(done){
+
+        if(!seg) return done();
+
+        seg.rec.onstop = function(){ dictSrvSend(seg); done(); };
+
+        try{
+            if(seg.rec.state !== "inactive") seg.rec.stop();
+            else { dictSrvSend(seg); done(); }
+        }catch(e){
+            dictSrvSend(seg);
+            done();
+        }
+
+    });
+
+    await dictSrv.queue;
+
+    dictText = dictSrv.parts.join(" ").replace(/\s+/g, " ").trim();
+
+    if(!dictText && !dictSrv.warned)
+        dictToast("No se entendió nada. Inténtalo de nuevo.");
+
+    dictSrvReset();
+    dictCommit();
 
 }
 
 function dictSrvReset(){
 
     clearTimeout(dictSrv.timer);
+    clearInterval(dictSrv.tick);
 
-    if(dictSrv.rec){
-        dictSrv.rec.ondataavailable = dictSrv.rec.onstop = null;
+    if(dictSrv.seg){
+        dictSrv.seg.rec.onstop = null;
+        try{ if(dictSrv.seg.rec.state !== "inactive") dictSrv.seg.rec.stop(); }catch(e){}
     }
 
     if(dictSrv.stream){
         dictSrv.stream.getTracks().forEach(t => t.stop());
     }
 
+    dictSrv.sid++;
     dictSrv.on = false;
-    dictSrv.rec = null;
+    dictSrv.seg = null;
     dictSrv.stream = null;
-    dictSrv.chunks = [];
+    dictSrv.parts = [];
+    dictSrv.pending = 0;
+    dictSrv.queue = Promise.resolve();
+    dictSrv.warned = false;
     dictStatus = "";
 
 }
