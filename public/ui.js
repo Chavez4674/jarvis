@@ -19,11 +19,11 @@ function showView(name){
 }
 
 
+// La barra de escritura ya está siempre visible: solo se enfoca.
 function toggleWrite(){
 
-    if($("writeRow").classList.toggle("show")){
-        $("input").focus();
-    }
+    $("writeRow").classList.add("show");
+    $("input").focus();
 
 }
 

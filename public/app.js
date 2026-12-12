@@ -401,7 +401,7 @@ function showModelInfo(){
     const label = $("modelBtnLabel");
 
     if(label)
-        label.textContent = settings.model || "Modelo";
+        label.textContent = displayModelName(settings.model) || "Modelo";
 
     // Junto al nombre se muestra el esfuerzo (si el modelo lo soporta).
     const eff = $("modelBtnEffort");
@@ -423,6 +423,32 @@ let modelCatalog = { models:[], allowed:[], tiers:{}, def:"", reasoning:[], defa
 
 const EFFORT_LABEL = { low:"Bajo", medium:"Medio", high:"Alto" };
 
+const EFFORT_DESC = {
+    low:"Respuestas más rápidas",
+    medium:"Equilibrio entre velocidad y calidad",
+    high:"Razona más a fondo; tarda más"
+};
+
+const MODEL_PLAN_NAME = { pro:"Jarvis Pro", premium:"Jarvis Ultra Max" };
+
+// Vista del menú: main (modelo actual) | models (todos) | effort (esfuerzo).
+let modelView = "main";
+
+
+// "openai/gpt-oss-120b" -> "gpt-oss-120b" (solo para mostrar).
+function displayModelName(id){
+
+    return String(id || "").split("/").pop();
+
+}
+
+function modelDesc(id){
+
+    return modelSupportsEffort(id)
+        ? "Razona antes de responder"
+        : "Respuestas rápidas";
+
+}
 
 // "Esfuerzo" (cuánto razona el modelo) solo existe en modelos de razonamiento.
 function modelSupportsEffort(id){
@@ -448,19 +474,16 @@ function selectEffort(level){
     safeSet("jarvis_settings", settings);
 
     showModelInfo();
+
+    modelView = "main";
     renderModelMenu();
 
 }
 
-const MODEL_PLAN_NAME = { pro:"Jarvis Pro", premium:"Jarvis Ultra Max" };
-
-
-let effortOpen = false;   // sub-lista de Esfuerzo desplegada
-
 
 function closeModelMenu(){
 
-    effortOpen = false;
+    modelView = "main";
 
     const menu = $("modelMenu");
     const btn  = $("modelBtn");
@@ -479,6 +502,8 @@ function toggleModelMenu(){
     if(!menu || !btn) return;
 
     const open = menu.hidden;
+
+    modelView = "main";
 
     if(open) renderModelMenu();
 
@@ -503,6 +528,104 @@ function selectModel(id){
 }
 
 
+/* ---- piezas del menú (todo con textContent, nunca innerHTML) ---- */
+
+function mEl(tag, cls, text){
+
+    const e = document.createElement(tag);
+
+    if(cls) e.className = cls;
+    if(text != null) e.textContent = text;
+
+    return e;
+
+}
+
+function mIcon(path, cls){
+
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+
+    svg.setAttribute("viewBox","0 0 24 24");
+    svg.setAttribute("class", cls);
+    svg.setAttribute("aria-hidden","true");
+
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", path);
+    svg.appendChild(p);
+
+    return svg;
+
+}
+
+const ICON_CHECK = "M5 12.5l4.5 4.5L19 7";
+const ICON_NEXT  = "M9 6l6 6-6 6";
+const ICON_BACK  = "M15 6l-6 6 6 6";
+
+function mItem(opts){
+
+    const b = mEl("button",
+        "modelItem" + (opts.locked ? " locked" : "") + (opts.active ? " active" : ""));
+
+    b.type = "button";
+
+    const text = mEl("span","modelText");
+    text.appendChild(mEl("span","modelName",opts.title));
+
+    if(opts.desc)
+        text.appendChild(mEl("span","modelDesc",opts.desc));
+
+    b.appendChild(text);
+
+    if(opts.right) b.appendChild(opts.right);
+
+    b.addEventListener("click", opts.onClick);
+
+    return b;
+
+}
+
+function mRight(label, icon){
+
+    const r = mEl("span","modelRight");
+
+    if(label) r.appendChild(mEl("span", "", label));
+    if(icon)  r.appendChild(icon);
+
+    return r;
+
+}
+
+function goView(view){
+
+    modelView = view;
+    renderModelMenu();
+
+}
+
+function mBack(title){
+
+    const b = mEl("button","modelBack");
+
+    b.type = "button";
+    b.appendChild(mIcon(ICON_BACK,"modelChev"));
+    b.appendChild(mEl("span","",title));
+    b.addEventListener("click", function(){ goView("main"); });
+
+    return b;
+
+}
+
+function openPlansFromMenu(){
+
+    closeModelMenu();
+
+    if(typeof window.openPlans === "function")
+        window.openPlans();
+
+}
+
+
 function renderModelMenu(){
 
     const menu = $("modelMenu");
@@ -513,136 +636,115 @@ function renderModelMenu(){
 
     const { models, allowed, tiers } = modelCatalog;
 
-    // Primero los disponibles; después los bloqueados, con candado.
-    const ordered = models.filter(id => allowed.includes(id))
-        .concat(models.filter(id => !allowed.includes(id)));
+    const hasLocked = models.some(id => !allowed.includes(id));
 
-    ordered.forEach(function(id){
+    /* --- Vista: todos los modelos --- */
+    if(modelView === "models"){
 
-        const locked = !allowed.includes(id);
-        const active = !locked && id === settings.model;
+        menu.appendChild(mBack("Modelos"));
 
-        const item = document.createElement("button");
+        // Primero los disponibles; después los bloqueados, con candado.
+        models.filter(id => allowed.includes(id))
+            .concat(models.filter(id => !allowed.includes(id)))
+            .forEach(function(id){
 
-        item.type = "button";
-        item.className = "modelItem" + (locked ? " locked" : "") + (active ? " active" : "");
-        item.setAttribute("role","option");
-        item.setAttribute("aria-selected", String(active));
+                const locked = !allowed.includes(id);
+                const active = !locked && id === settings.model;
 
-        const name = document.createElement("span");
-        name.className = "modelName";
-        name.textContent = (locked ? "🔒 " : "") + id;
-        item.appendChild(name);
+                menu.appendChild(mEl("div","modelSep"));
 
-        if(locked){
+                menu.appendChild(mItem({
+                    title:(locked ? "🔒 " : "") + displayModelName(id),
+                    desc:locked ? "" : modelDesc(id),
+                    locked,
+                    active,
+                    right:locked
+                        ? mRight("", mEl("span","modelTag",MODEL_PLAN_NAME[tiers[id]] || "Jarvis Pro"))
+                        : active ? mIcon(ICON_CHECK,"modelTick") : null,
+                    onClick:function(){
 
-            const tag = document.createElement("span");
-            tag.className = "modelTag";
-            tag.textContent = MODEL_PLAN_NAME[tiers[id]] || "Jarvis Pro";
-            item.appendChild(tag);
+                        if(locked) openPlansFromMenu();
+                        else selectModel(id);
 
-        }else if(active){
-
-            const tick = document.createElement("span");
-            tick.className = "modelTick";
-            tick.textContent = "✓";
-            tick.setAttribute("aria-hidden","true");
-            item.appendChild(tick);
-
-        }
-
-        item.addEventListener("click", function(){
-
-            if(locked){
-
-                closeModelMenu();
-
-                if(typeof window.openPlans === "function")
-                    window.openPlans();
-
-                return;
-
-            }
-
-            selectModel(id);
-
-        });
-
-        menu.appendChild(item);
-
-    });
-
-    if(modelSupportsEffort(settings.model)){
-
-        const sep = document.createElement("div");
-        sep.className = "modelSep";
-        menu.appendChild(sep);
-
-        const row = document.createElement("button");
-        row.type = "button";
-        row.className = "modelItem effortRow";
-        row.setAttribute("aria-expanded", String(effortOpen));
-
-        const t = document.createElement("span");
-        t.className = "modelName";
-        t.textContent = "Esfuerzo";
-        row.appendChild(t);
-
-        const v = document.createElement("span");
-        v.className = "modelTag effortVal";
-        v.textContent = EFFORT_LABEL[currentEffort()] + (effortOpen ? " ▴" : " ▾");
-        row.appendChild(v);
-
-        row.addEventListener("click", function(){
-
-            effortOpen = !effortOpen;
-            renderModelMenu();
-
-        });
-
-        menu.appendChild(row);
-
-        if(effortOpen){
-
-            Object.keys(EFFORT_LABEL).forEach(function(level){
-
-                const opt = document.createElement("button");
-                opt.type = "button";
-                opt.className = "modelItem effortOpt" + (level === currentEffort() ? " active" : "");
-                opt.setAttribute("role","option");
-                opt.setAttribute("aria-selected", String(level === currentEffort()));
-
-                const n = document.createElement("span");
-                n.className = "modelName";
-                n.textContent = EFFORT_LABEL[level];
-                opt.appendChild(n);
-
-                if(level === currentEffort()){
-
-                    const tick = document.createElement("span");
-                    tick.className = "modelTick";
-                    tick.textContent = "✓";
-                    tick.setAttribute("aria-hidden","true");
-                    opt.appendChild(tick);
-
-                }
-
-                opt.addEventListener("click", function(){ selectEffort(level); });
-
-                menu.appendChild(opt);
+                    }
+                }));
 
             });
 
-        }
+        return;
 
     }
 
-    if(ordered.some(id => !allowed.includes(id))){
+    /* --- Vista: esfuerzo --- */
+    if(modelView === "effort"){
 
-        const hint = document.createElement("p");
-        hint.className = "modelHint";
-        hint.textContent = "Los modelos con candado se desbloquean con un plan de pago.";
-        menu.appendChild(hint);
+        menu.appendChild(mBack("Esfuerzo"));
+
+        Object.keys(EFFORT_LABEL).forEach(function(level){
+
+            const active = level === currentEffort();
+
+            menu.appendChild(mEl("div","modelSep"));
+
+            menu.appendChild(mItem({
+                title:EFFORT_LABEL[level],
+                desc:EFFORT_DESC[level],
+                active,
+                right:active ? mIcon(ICON_CHECK,"modelTick") : null,
+                onClick:function(){ selectEffort(level); }
+            }));
+
+        });
+
+        return;
+
+    }
+
+    /* --- Vista principal: modelo actual + Esfuerzo + Más modelos --- */
+    menu.appendChild(mItem({
+        title:displayModelName(settings.model) || "Modelo",
+        desc:modelDesc(settings.model),
+        active:true,
+        right:mIcon(ICON_CHECK,"modelTick"),
+        onClick:closeModelMenu
+    }));
+
+    if(modelSupportsEffort(settings.model)){
+
+        menu.appendChild(mEl("div","modelSep"));
+
+        menu.appendChild(mItem({
+            title:"Esfuerzo",
+            right:mRight(EFFORT_LABEL[currentEffort()], mIcon(ICON_NEXT,"modelChev")),
+            onClick:function(){ goView("effort"); }
+        }));
+
+    }
+
+    if(models.length > 1){
+
+        menu.appendChild(mEl("div","modelSep"));
+
+        menu.appendChild(mItem({
+            title:"Más modelos",
+            right:mRight("", mIcon(ICON_NEXT,"modelChev")),
+            onClick:function(){ goView("models"); }
+        }));
+
+    }
+
+    if(hasLocked){
+
+        menu.appendChild(mEl("div","modelSep"));
+
+        const note = mEl("p","modelNote","Los modelos con candado se desbloquean con un plan de pago. ");
+        const more = mEl("button","","Ver planes");
+
+        more.type = "button";
+        more.addEventListener("click", openPlansFromMenu);
+        note.appendChild(more);
+
+        menu.appendChild(note);
 
     }
 
@@ -653,10 +755,19 @@ function renderModelMenu(){
 document.addEventListener("click", function(e){
 
     const menu = $("modelMenu");
+    const btn  = $("modelBtn");
 
     if(!menu || menu.hidden) return;
 
-    if(!menu.contains(e.target) && !$("modelBtn").contains(e.target))
+    // El menú se redibuja al cambiar de vista y el elemento tocado ya no está en el DOM:
+    // se mira la ruta original del evento, no e.target.
+    const path = typeof e.composedPath === "function" ? e.composedPath() : [];
+
+    const inside = path.length
+        ? path.includes(menu) || path.includes(btn)
+        : menu.contains(e.target) || btn.contains(e.target);
+
+    if(!inside)
         closeModelMenu();
 
 });
