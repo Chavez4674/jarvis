@@ -185,7 +185,23 @@ async function checkAuth(){
     // El chequeo de mantenimiento va DESPUÉS de saber el rol del
     // usuario (currentUser), porque un admin debe poder pasar aunque
     // el mantenimiento esté activo.
-    checkMaintenance();
+    checkMaintenance().then(watchMaintenance);
+
+}
+
+
+// Con la app abierta, pregunta cada pocos segundos: al activarse el
+// mantenimiento, el usuario pasa a esa pantalla sin recargar.
+function watchMaintenance(){
+
+    setInterval(function(){
+        if(!document.hidden) checkMaintenance();
+    }, 5000);
+
+    // Al volver a la pestaña o a la app se comprueba de inmediato.
+    document.addEventListener("visibilitychange", function(){
+        if(!document.hidden) checkMaintenance();
+    });
 
 }
 
@@ -255,6 +271,8 @@ async function checkMaintenance(){
 }
 
 
+let loginHiddenByMaintenance = false;
+
 function applyMaintenanceUI(){
 
     const isAdmin =
@@ -268,6 +286,10 @@ function applyMaintenanceUI(){
         window.JXMaintenance.adminLogin;
 
     if(maintenanceActive && !isAdmin && !adminLogin){
+
+        // Se recuerda si estaba en el login para devolverlo al terminar.
+        if(!$("loginScreen").classList.contains("hidden"))
+            loginHiddenByMaintenance = true;
 
         $("maintenanceScreen").classList.remove(
             "hidden"
@@ -284,6 +306,11 @@ function applyMaintenanceUI(){
         $("maintenanceScreen").classList.add(
             "hidden"
         );
+
+        if(loginHiddenByMaintenance && !currentUser)
+            $("loginScreen").classList.remove("hidden");
+
+        loginHiddenByMaintenance = false;
 
     }
 

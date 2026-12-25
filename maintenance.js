@@ -3,6 +3,8 @@
 // que ve el usuario en la pantalla de espera.
 // =====================================================
 
+const PRESETS = require("./public/maintenance-presets");
+
 const MAX_MINUTES = 7 * 24 * 60;
 const MAX_MESSAGE = 300;
 const MAX_DETAILS = 8;
@@ -36,6 +38,12 @@ function normalizeInfo(raw) {
 // Lo que no se envía se conserva si el mantenimiento ya estaba activo.
 function buildInfo(body, previous, wasActive, now = Date.now()) {
     const base = wasActive ? normalizeInfo(previous) : normalizeInfo(null);
+    // Si se activa sin decir el motivo (p. ej. con el interruptor de la app),
+    // se usa el primero de la lista.
+    if (!wasActive && body.message === undefined && body.details === undefined) {
+        base.message = PRESETS[0].message;
+        base.details = PRESETS[0].details;
+    }
     const next = {
         startedAt: base.startedAt || now,
         until: base.until,

@@ -5,12 +5,10 @@
 
 window.JXMaintenance = (function () {
 
-    const CHECK_MS = 30000;
     let info = null;
     let active = false;
     let offset = 0;          // reloj del servidor menos el del dispositivo
     let clockTimer = null;
-    let checkTimer = null;
 
     const api = { adminLogin: false, update };
 
@@ -76,8 +74,7 @@ window.JXMaintenance = (function () {
         offset = data && data.now ? data.now - Date.now() : 0;
 
         clearInterval(clockTimer);
-        clearInterval(checkTimer);
-        clockTimer = checkTimer = null;
+        clockTimer = null;
 
         if (!active) {
             api.adminLogin = false;
@@ -86,7 +83,6 @@ window.JXMaintenance = (function () {
 
         paint();
         clockTimer = setInterval(tick, 1000);
-        checkTimer = setInterval(recheck, CHECK_MS);
     }
 
     function recheck() {

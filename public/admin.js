@@ -138,6 +138,36 @@
     // ---------- Mantenimiento ----------
     let maintenance = false;
 
+    const presets = window.JX_MAINTENANCE_PRESETS || [];
+    const custom = $("mPreset").options[0];
+    presets.forEach(function (p) {
+        const o = el("option", null, p.label);
+        o.value = p.id;
+        $("mPreset").insertBefore(o, custom);
+    });
+
+    function fill(message, details) {
+        $("mMessage").value = message;
+        $("mDetails").value = details.join("\n");
+    }
+
+    // Qué motivo de la lista coincide con lo escrito (o "Personalizado").
+    function matchPreset() {
+        const found = presets.find(p =>
+            p.message === $("mMessage").value && p.details.join("\n") === $("mDetails").value);
+        $("mPreset").value = found ? found.id : "custom";
+    }
+
+    $("mPreset").addEventListener("change", function () {
+        const p = presets.find(x => x.id === $("mPreset").value);
+        if (p) return fill(p.message, p.details);
+        fill("", []);
+        $("mMessage").focus();
+    });
+
+    $("mMessage").addEventListener("input", matchPreset);
+    $("mDetails").addEventListener("input", matchPreset);
+
     function paintMaintenance(data, fillForm) {
         maintenance = Boolean(data.maintenance);
         const info = data.maintenanceInfo || {};
@@ -150,8 +180,10 @@
         $("mKeep").hidden = !maintenance;
         $("mMinutes").value = maintenance ? "keep" : "30";
         if (fillForm) {
-            $("mMessage").value = info.message || "";
-            $("mDetails").value = (info.details || []).join("\n");
+            // Apagado: viene elegido el primer motivo, listo para activar.
+            if (!maintenance && presets[0]) fill(presets[0].message, presets[0].details);
+            else fill(info.message || "", info.details || []);
+            matchPreset();
         }
     }
 
