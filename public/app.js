@@ -217,6 +217,9 @@ async function checkMaintenance(){
         maintenanceActive =
             !!data.maintenance;
 
+        if(window.JXMaintenance)
+            window.JXMaintenance.update(data);
+
         neuralVoice = data.tts === true;
         serverStt = data.transcribe === true;
 
@@ -232,9 +235,8 @@ async function checkMaintenance(){
 
     }catch(e){
 
-        // Si /api/status no responde, asumimos que NO hay
-        // mantenimiento en vez de bloquear a todos por error.
-        maintenanceActive = false;
+        // Si /api/status no responde, se conserva el último estado
+        // conocido (al abrir la app es "sin mantenimiento").
 
     }
 
@@ -259,7 +261,13 @@ function applyMaintenanceUI(){
         currentUser &&
         currentUser.role === "admin";
 
-    if(maintenanceActive && !isAdmin){
+    // "Soy administrador": deja ver el login aunque haya mantenimiento.
+    const adminLogin =
+        !currentUser &&
+        window.JXMaintenance &&
+        window.JXMaintenance.adminLogin;
+
+    if(maintenanceActive && !isAdmin && !adminLogin){
 
         $("maintenanceScreen").classList.remove(
             "hidden"
@@ -327,6 +335,9 @@ async function toggleMaintenance(enabled){
 
         maintenanceActive =
             data.maintenance;
+
+        if(window.JXMaintenance)
+            window.JXMaintenance.update(data);
 
         applyMaintenanceUI();
 
@@ -4654,6 +4665,9 @@ async function askAI(text){
             maintenanceActive = true;
 
             applyMaintenanceUI();
+
+            // Trae el tiempo estimado y los detalles.
+            checkMaintenance();
 
             answer(
                 "JARVIS está en mantenimiento en este momento. Vuelve a intentarlo más tarde."

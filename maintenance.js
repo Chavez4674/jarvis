@@ -1,0 +1,57 @@
+// =====================================================
+// MODO MANTENIMIENTO: estado, tiempo estimado y detalles
+// que ve el usuario en la pantalla de espera.
+// =====================================================
+
+const MAX_MINUTES = 7 * 24 * 60;
+const MAX_MESSAGE = 300;
+const MAX_DETAILS = 8;
+const MAX_DETAIL = 120;
+
+function clean(value, max) {
+    return String(value == null ? "" : value)
+        .replace(/[\u0000-\u001F\u007F]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, max);
+}
+
+// Acepta lo guardado (o nada) y devuelve siempre la misma forma.
+function normalizeInfo(raw) {
+    const r = raw && typeof raw === "object" ? raw : {};
+    const time = v => (Number.isFinite(v) && v > 0 ? v : null);
+    return {
+        startedAt: time(r.startedAt),
+        until: time(r.until),
+        message: clean(r.message, MAX_MESSAGE),
+        details: (Array.isArray(r.details) ? r.details : [])
+            .map(d => clean(d, MAX_DETAIL))
+            .filter(Boolean)
+            .slice(0, MAX_DETAILS)
+    };
+}
+
+// Información nueva a partir de lo que manda el admin.
+// minutes: tiempo estimado desde ahora (0 = sin estimación).
+// Lo que no se envía se conserva si el mantenimiento ya estaba activo.
+function buildInfo(body, previous, wasActive, now = Date.now()) {
+    const base = wasActive ? normalizeInfo(previous) : normalizeInfo(null);
+    const next = {
+        startedAt: base.startedAt || now,
+        until: base.until,
+        message: body.message === undefined ? base.message : body.message,
+        details: body.details === undefined ? base.details : body.details
+    };
+
+    if (body.minutes !== undefined) {
+        const minutes = Number(body.minutes);
+        if (!Number.isFinite(minutes) || minutes < 0 || minutes > MAX_MINUTES) {
+            return null;
+        }
+        next.until = minutes ? now + Math.round(minutes) * 60000 : null;
+    }
+
+    return normalizeInfo(next);
+}
+
+module.exports = { normalizeInfo, buildInfo, MAX_MINUTES };

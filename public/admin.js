@@ -37,9 +37,7 @@
     function table(box, headers, rows, empty) {
         box.textContent = "";
         if (!rows.length) {
-            const p = el("p", "muted", empty);
-            p.style.padding = "12px";
-            box.appendChild(p);
+            box.appendChild(el("p", "empty", empty));
             return;
         }
         const t = el("table");
@@ -51,7 +49,8 @@
             const tr = el("tr");
             cells.forEach(function (c) {
                 const td = el("td");
-                if (c && c.tag) td.appendChild(el("span", "tag " + c.tag, c.text));
+                if (c && c.node) td.appendChild(c.node);
+                else if (c && c.tag) td.appendChild(el("span", "tag " + c.tag, c.text));
                 else td.textContent = c == null ? "—" : String(c);
                 tr.appendChild(td);
             });
@@ -71,6 +70,143 @@
         if (window.jxSkeleton) window.jxSkeleton($(id), rows);
     }
 
+    function post(path, body) {
+        return api(path, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+    }
+
+    function fail(e) {
+        $("status").className = "err";
+        $("status").textContent = e.status === 401 || e.status === 403
+            ? "Inicia sesión con una cuenta de administrador."
+            : e.message;
+    }
+
+    // ---------- Pestañas ----------
+    const tabs = Array.from(document.querySelectorAll("[data-tab]"));
+
+    function openTab(name) {
+        if (!tabs.some(t => t.dataset.tab === name)) name = "resumen";
+        tabs.forEach(function (t) {
+            const on = t.dataset.tab === name;
+            t.setAttribute("aria-selected", String(on));
+            $("tab-" + t.dataset.tab).classList.toggle("hidden", !on);
+        });
+        history.replaceState(null, "", "#" + name);
+    }
+
+    tabs.forEach(t => t.addEventListener("click", () => openTab(t.dataset.tab)));
+
+    // ---------- Usuarios ----------
+    let users = [];
+    let usersFailed = false;
+
+    function userLink(email) {
+        const b = el("button", "pick", email);
+        b.type = "button";
+        b.addEventListener("click", function () {
+            $("gEmail").value = email;
+            $("grantForm").scrollIntoView({ behavior: "smooth" });
+            $("gPlan").focus();
+        });
+        return { node: b };
+    }
+
+    function paintUsers() {
+        const q = $("uSearch").value.trim().toLowerCase();
+        const plan = $("uPlan").value;
+        const list = users.filter(u =>
+            (!plan || u.plan === plan) &&
+            (!q || (u.email + " " + (u.name || "")).toLowerCase().includes(q)));
+
+        table($("users"),
+            ["Correo", "Nombre", "Plan", "Mensajes hoy", "Último acceso", "Registro"],
+            list.map(u => [
+                userLink(u.email), u.name, { tag: u.plan, text: u.plan }, u.messagesToday,
+                date(u.lastLogin), date(u.createdAt)
+            ]),
+            usersFailed ? "No se pudo leer los usuarios."
+                : users.length ? "Ningún usuario coincide." : "Todavía no hay usuarios.");
+    }
+
+    $("uSearch").addEventListener("input", paintUsers);
+    $("uPlan").addEventListener("change", paintUsers);
+
+    // ---------- Mantenimiento ----------
+    let maintenance = false;
+
+    function paintMaintenance(data, fillForm) {
+        maintenance = Boolean(data.maintenance);
+        const info = data.maintenanceInfo || {};
+        $("mState").textContent = !maintenance
+            ? "🟢 JARVIS está disponible para todos."
+            : "🛠️ En mantenimiento desde " + date(info.startedAt) +
+              (info.until ? " · regreso estimado " + date(info.until) : " · sin hora de regreso");
+        $("mSave").textContent = maintenance ? "Guardar cambios" : "Activar mantenimiento";
+        $("mOff").classList.toggle("hidden", !maintenance);
+        $("mKeep").hidden = !maintenance;
+        $("mMinutes").value = maintenance ? "keep" : "30";
+        if (fillForm) {
+            $("mMessage").value = info.message || "";
+            $("mDetails").value = (info.details || []).join("\n");
+        }
+    }
+
+    async function setMaintenance(enabled) {
+        const body = { enabled };
+        if (enabled) {
+            body.message = $("mMessage").value;
+            body.details = $("mDetails").value.split("\n").map(s => s.trim()).filter(Boolean);
+            if ($("mMinutes").value !== "keep") body.minutes = Number($("mMinutes").value);
+        }
+        $("mSave").disabled = $("mOff").disabled = true;
+        try {
+            const out = await post("/api/maintenance", body);
+            $("status").textContent = "";
+            paintMaintenance(out, false);
+        } catch (e) {
+            fail(e);
+        }
+        $("mSave").disabled = $("mOff").disabled = false;
+    }
+
+    $("mForm").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (!maintenance && !confirm("¿Activar el mantenimiento? Los usuarios no podrán usar JARVIS.")) return;
+        setMaintenance(true);
+    });
+
+    $("mOff").addEventListener("click", () => setMaintenance(false));
+
+    // ---------- Sistema ----------
+    function items(id, lines, empty) {
+        const box = $(id);
+        box.textContent = "";
+        (lines.length ? lines : [empty]).forEach(l => box.appendChild(el("li", null, l)));
+    }
+
+    function paintSystem(s, m) {
+        const flag = (name, on) => (on ? "✅ " : "⚪ ") + name + (on ? "" : " (apagado)");
+        items("services", s ? [
+            "Versión " + (s.version || "—"),
+            flag("Base de datos", s.persistent),
+            flag("Búsqueda web", s.search),
+            flag("Fotos (visión)", s.vision),
+            flag("Voz neuronal", s.tts),
+            flag("Dictado en el servidor", s.transcribe)
+        ] : [], "No se pudo leer el estado.");
+
+        items("models", m ? (m.models || []).map(id =>
+            id + " · " + ((m.tiers && m.tiers[id]) || "free") + (id === m.default ? " · por defecto" : "")
+        ) : [], "No se pudo leer los modelos.");
+    }
+
+    // ---------- Carga ----------
+    let formFilled = false;
+
     async function load() {
 
         skeleton("users", 4);
@@ -80,17 +216,13 @@
         try {
             overview = await api("/api/admin/overview");
         } catch (e) {
-            $("status").className = "err";
-            $("status").textContent = e.status === 401
-                ? "Inicia sesión con una cuenta de administrador."
-                : e.status === 403
-                    ? "Solo para administradores."
-                    : e.message;
+            fail(e);
             $("users").textContent = "";
             $("payments").textContent = "";
             return;
         }
 
+        $("status").className = "";
         $("status").textContent = overview.persistent
             ? ""
             : "⚠️ Sin base de datos: estos datos se pierden al reiniciar el servidor.";
@@ -103,45 +235,51 @@
             stat("Mensajes hoy", overview.messagesToday),
             stat("Búsquedas web hoy", overview.searchesToday),
             stat("Pagos registrados", overview.payments),
-            stat("Avisos push", overview.push ? "Activos" : "Apagados")
+            stat("Avisos push", overview.push ? "Sí" : "No")
         );
 
-        const [users, payments] = await Promise.all([
-            api("/api/admin/users?limit=200").catch(() => ({ items: [] })),
-            api("/api/admin/payments?limit=200").catch(() => ({ items: [] }))
+        const safe = p => api(p).catch(() => null);
+        const [u, payments, status, models] = await Promise.all([
+            safe("/api/admin/users?limit=500"),
+            safe("/api/admin/payments?limit=200"),
+            safe("/api/status"),
+            safe("/api/models")
         ]);
 
-        table($("users"),
-            ["Correo", "Nombre", "Plan", "Mensajes hoy", "Último acceso", "Registro"],
-            users.items.map(u => [
-                u.email, u.name, { tag: u.plan, text: u.plan }, u.messagesToday,
-                date(u.lastLogin), date(u.createdAt)
-            ]),
-            "Todavía no hay usuarios.");
+        users = u ? u.items : [];
+        usersFailed = !u;
+        paintUsers();
 
         table($("payments"),
             ["Fecha", "Correo", "Plan", "Monto", "Proveedor", "Evento"],
-            payments.items.map(p => [
+            (payments ? payments.items : []).map(p => [
                 date(p.createdAt), p.email, p.plan, money(p.amountCents, p.currency),
                 p.provider, p.event
             ]),
-            "Todavía no hay pagos.");
+            payments ? "Todavía no hay pagos." : "No se pudo leer los pagos.");
+
+        if (status) {
+            // El formulario solo se rellena la primera vez, para no borrar lo escrito.
+            if (!formFilled) paintMaintenance(status, true);
+            formFilled = true;
+        }
+        paintSystem(status, models);
     }
 
-    $("grantForm").addEventListener("submit", async function () {
+    $("reload").addEventListener("click", load);
+
+    $("grantForm").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
         const btn = $("gBtn");
         const msg = $("msg");
+        if ($("gPlan").value === "free" && !confirm("¿Quitar el plan a " + $("gEmail").value + "?")) return;
         btn.disabled = true;
         msg.className = "";
         try {
-            const out = await api("/api/billing/admin/grant", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    email: $("gEmail").value,
-                    plan: $("gPlan").value,
-                    days: Number($("gDays").value) || 30
-                })
+            const out = await post("/api/billing/admin/grant", {
+                email: $("gEmail").value,
+                plan: $("gPlan").value,
+                days: Number($("gDays").value) || 30
             });
             msg.textContent = "✅ Listo: " + out.email + " → " + out.plan;
             load();
@@ -152,6 +290,7 @@
         btn.disabled = false;
     });
 
+    openTab(location.hash.slice(1));
     load();
 
 })();

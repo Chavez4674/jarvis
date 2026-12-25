@@ -26,6 +26,7 @@ const { LEGAL_VERSION } = require("./legal");
 const { createSummarizer } = require("./summary");
 const { createModeration } = require("./moderation");
 const { newBoundary, wrapUntrusted, scanInjection, injectionNotice } = require("./untrusted");
+const { normalizeInfo, buildInfo } = require("./maintenance");
 const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
     createModelCatalog,
@@ -520,6 +521,8 @@ function saveState(state) {
 
 const savedState = loadState();
 
+let maintenanceInfo = normalizeInfo(savedState && savedState.info);
+
 let maintenanceMode =
     savedState && typeof savedState.maintenance === "boolean"
         ? savedState.maintenance
@@ -559,6 +562,9 @@ app.get("/api/status", (req, res) => {
     res.json({
         ok: true,
         maintenance: maintenanceMode,
+        // Tiempo estimado y detalles (solo durante el mantenimiento).
+        maintenanceInfo: maintenanceMode ? maintenanceInfo : null,
+        now: Date.now(),
         creator: CREATOR_INFO,
         version: APP_VERSION,
         search: search.enabled,
@@ -589,11 +595,26 @@ app.post("/api/maintenance", ensureAuth, (req, res) => {
         });
     }
 
+    const info = body.enabled
+        ? buildInfo(body, maintenanceInfo, maintenanceMode)
+        : normalizeInfo(null);
+
+    if (!info) {
+        return res.status(400).json({
+            ok: false,
+            error: "Tiempo estimado inválido (máximo 7 días)."
+        });
+    }
+
     maintenanceMode = body.enabled;
+    maintenanceInfo = info;
 
-    saveState({ maintenance: maintenanceMode });
+    saveState({ maintenance: maintenanceMode, info: maintenanceInfo });
 
-    storage.setKV("maintenance", maintenanceMode).catch(e =>
+    Promise.all([
+        storage.setKV("maintenance", maintenanceMode),
+        storage.setKV("maintenance_info", maintenanceInfo)
+    ]).catch(e =>
         console.error("No se pudo guardar el estado en la base:", e.message)
     );
 
@@ -603,7 +624,9 @@ app.post("/api/maintenance", ensureAuth, (req, res) => {
 
     res.json({
         ok: true,
-        maintenance: maintenanceMode
+        maintenance: maintenanceMode,
+        maintenanceInfo: maintenanceMode ? maintenanceInfo : null,
+        now: Date.now()
     });
 
 });
@@ -655,6 +678,13 @@ app.get("/sandbox.html", (req, res) => {
         "frame-ancestors 'self'");
     res.setHeader("Cache-Control", "no-store");
     res.sendFile(path.join(__dirname, "public", "sandbox.html"));
+});
+
+// El panel de administración solo se entrega a cuentas admin.
+app.get(["/admin.html", "/admin.js", "/admin.css"], (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (req.user && req.user.role === "admin") return next();
+    res.redirect("/");
 });
 
 app.use(express.static(path.join(__dirname, "public")));
@@ -2454,6 +2484,8 @@ async function start() {
             if (typeof saved === "boolean") {
                 maintenanceMode = saved;
             }
+            const info = await storage.getKV("maintenance_info");
+            if (info) maintenanceInfo = normalizeInfo(info);
         } catch (error) {
             console.error("No se pudo leer el estado guardado:", error.message);
         }

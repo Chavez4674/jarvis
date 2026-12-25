@@ -103,6 +103,10 @@
         }));
     }
     nav.append(item("plug", "Conectores", function () { showView("connectors"); }, null, "connectors"));
+    // Solo visible para administradores (el servidor protege el panel).
+    const adminItem = item("gear", "Panel de admin", function () { location.href = "/admin.html"; });
+    adminItem.classList.add("hidden");
+    nav.append(adminItem);
 
     const recentsTitle = el("div", "sbSection", "Recientes");
     const list = el("div", "sbList");
@@ -252,6 +256,7 @@
         foot.textContent = "";
 
         const user = typeof currentUser !== "undefined" ? currentUser : null;
+        adminItem.classList.toggle("hidden", !(user && user.role === "admin"));
 
         if (!user) {
             userPlanId = null;
