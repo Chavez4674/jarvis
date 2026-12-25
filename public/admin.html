@@ -83,6 +83,15 @@
         <p class="muted" id="sState">No hay nada programado.</p>
         <p class="muted">Los usuarios ven el aviso 30 minutos antes.</p>
     </div>
+    <div class="card form">
+        <h2>PANTALLA "LA IA ESTARÁ ACTIVA"</h2>
+        <label for="lAt">Fecha y hora en que se activa</label>
+        <input id="lAt" type="datetime-local">
+        <label for="lText">Mensaje extra (opcional)</label>
+        <input id="lText" maxlength="200" placeholder="¡Prepárate!">
+        <button type="button" class="memBtn" id="lShow">Mostrar pantalla</button>
+        <p class="muted">Los usuarios no podrán usar JARVIS hasta esa hora. Después se quita sola; para quitarla antes usa "Terminar mantenimiento".</p>
+    </div>
 </section>
 
 <section id="tab-usuarios" class="hidden">

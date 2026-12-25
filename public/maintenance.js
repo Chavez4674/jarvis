@@ -28,10 +28,22 @@ window.JXMaintenance = (function () {
         return d ? d + " d " + hms : hms;
     }
 
+    function fullDate(ms) {
+        return new Date(ms).toLocaleString("es-SV", {
+            weekday: "long", day: "numeric", month: "long", year: "numeric",
+            hour: "numeric", minute: "2-digit"
+        });
+    }
+
     function tick() {
         const until = info && info.until;
         const now = Date.now() + offset;
         const remaining = until ? until - now : 0;
+
+        if (info && info.launch) {
+            $("mtLabel").textContent = "Falta";
+            $("mtCount").textContent = remaining > 0 ? left(remaining) : "¡Ya casi!";
+        } else {
 
         $("mtLabel").textContent = !until
             ? "Tiempo estimado"
@@ -40,6 +52,7 @@ window.JXMaintenance = (function () {
         $("mtCount").textContent = !until
             ? "Por confirmar"
             : remaining > 0 ? left(remaining) : "Ya casi";
+        }
 
         const start = info && info.startedAt;
         const showBar = Boolean(until && start && until > start);
@@ -51,8 +64,12 @@ window.JXMaintenance = (function () {
     }
 
     function paint() {
-        $("mtMessage").textContent = (info && info.message) ||
-            "El sistema está recibiendo actualizaciones en este momento.";
+        const launch = Boolean(info && info.launch);
+        $("mtTitle").textContent = launch ? "LA IA DE JARVIS ESTARÁ ACTIVA" : "JARVIS EN MANTENIMIENTO";
+        $("mtTimes").classList.toggle("hidden", launch);
+        $("mtMessage").textContent = launch
+            ? "El " + fullDate(info.until) + (info.message ? " — " + info.message : "")
+            : (info && info.message) || "El sistema está recibiendo actualizaciones en este momento.";
         $("mtStart").textContent = info && info.startedAt ? when(info.startedAt) : "—";
         $("mtEnd").textContent = when(info && info.until);
 

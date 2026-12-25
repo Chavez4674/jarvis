@@ -9,6 +9,7 @@ const MAX_MINUTES = 7 * 24 * 60;
 const MAX_MESSAGE = 300;
 const MAX_DETAILS = 8;
 const MAX_DETAIL = 120;
+const MAX_LAUNCH_MS = 365 * 24 * 60 * 60 * 1000;
 
 function clean(value, max) {
     return String(value == null ? "" : value)
@@ -25,6 +26,8 @@ function normalizeInfo(raw) {
     return {
         startedAt: time(r.startedAt),
         until: time(r.until),
+        // Pantalla "estará activa": se quita sola al llegar la hora.
+        launch: r.launch === true,
         message: clean(r.message, MAX_MESSAGE),
         details: (Array.isArray(r.details) ? r.details : [])
             .map(d => clean(d, MAX_DETAIL))
@@ -62,4 +65,13 @@ function buildInfo(body, previous, wasActive, now = Date.now()) {
     return normalizeInfo(next);
 }
 
-module.exports = { normalizeInfo, buildInfo, MAX_MINUTES };
+// Pantalla de activación: "la IA estará activa el día X a la hora Y".
+function buildLaunch(at, message, now = Date.now()) {
+    if (!Number.isFinite(at) || at <= now || at > now + MAX_LAUNCH_MS) return null;
+    return normalizeInfo({ launch: true, startedAt: now, until: at, message });
+}
+
+const launchEnded = (info, now = Date.now()) =>
+    Boolean(info && info.launch && info.until && info.until <= now);
+
+module.exports = { normalizeInfo, buildInfo, buildLaunch, launchEnded, MAX_MINUTES };
