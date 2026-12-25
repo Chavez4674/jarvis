@@ -134,18 +134,35 @@
 
 </div>
 
-<div id="maintenanceScreen" class="maintenanceScreen hidden">
+<div id="maintenanceScreen" class="maintenanceScreen hidden" role="status">
 
     <div class="maintenanceCard">
 
-        <span class="icon-big">🛠️</span>
+        <span class="mt-gear" aria-hidden="true">⚙️</span>
 
         <h2>JARVIS EN MANTENIMIENTO</h2>
 
-        <p>
-            El sistema está recibiendo actualizaciones en este momento.
-            Vuelve a intentarlo en unos minutos.
-        </p>
+        <p id="mtMessage">El sistema está recibiendo actualizaciones en este momento.</p>
+
+        <div class="mt-box">
+            <span class="mt-label" id="mtLabel">Tiempo restante estimado</span>
+            <b class="mt-count" id="mtCount">—</b>
+            <div class="mt-track" id="mtTrack"><div class="mt-fill" id="mtFill"></div></div>
+            <dl class="mt-times">
+                <div><dt>Comenzó</dt><dd id="mtStart">—</dd></div>
+                <div><dt>Regreso estimado</dt><dd id="mtEnd">—</dd></div>
+            </dl>
+        </div>
+
+        <div class="mt-box mt-details hidden" id="mtDetailsBox">
+            <span class="mt-label">En qué estamos trabajando</span>
+            <ul id="mtDetails"></ul>
+        </div>
+
+        <p class="mt-note">Esta pantalla se actualiza sola. Tus chats guardados no se borran.</p>
+
+        <button type="button" class="memBtn" id="mtCheck">Comprobar ahora</button>
+        <button type="button" class="mt-link" id="mtAdmin">Soy administrador</button>
 
     </div>
 
@@ -399,6 +416,7 @@
 
 </div>
 
+<script src="maintenance.js"></script>
 <script src="app.js"></script>
 <script src="ui.js"></script>
 <script src="extras.js"></script>

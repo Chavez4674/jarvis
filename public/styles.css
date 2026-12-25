@@ -191,6 +191,25 @@ body.busy .stopBtn,body.speaking .stopBtn{display:inline-block}
 .loginError.show{display:block}
 .maintenanceBanner{display:none;text-align:center;padding:6px 12px;background:#3a2c0b;font-size:14px}
 .maintenanceBanner.show{display:block}
+/* Por encima de cualquier ventana (bienvenida, planes, ajustes). */
+.maintenanceScreen{overflow-y:auto;place-items:safe center;z-index:1000}
+.mt-gear{display:inline-block;font-size:48px;animation:mtSpin 8s linear infinite}
+@keyframes mtSpin{to{transform:rotate(360deg)}}
+.maintenanceCard h2{font:700 18px Orbitron,sans-serif;letter-spacing:2px;margin-top:10px}
+.maintenanceCard #mtMessage{margin:10px 0 18px}
+.mt-box{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;margin-bottom:12px}
+.mt-label{display:block;color:var(--text-dim);font-size:14px}
+.mt-count{display:block;font:700 30px Orbitron,sans-serif;color:var(--accent);margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.mt-track{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.mt-fill{height:100%;width:0;background:var(--accent);transition:width 1s linear}
+.mt-times{display:flex;justify-content:space-between;gap:12px;margin-top:12px;text-align:left}
+.mt-times div:last-child{text-align:right}
+.mt-times dt{color:var(--text-dim);font-size:13px}
+.mt-details{text-align:left}
+.mt-details ul{margin:8px 0 0 18px}
+.mt-details li{margin:4px 0;overflow-wrap:anywhere}
+.maintenanceCard .mt-note{font-size:14px;margin:6px 0 14px}
+.mt-link{display:block;margin:16px auto 0;color:var(--text-dim);text-decoration:underline;font-size:14px}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 

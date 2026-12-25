@@ -1,0 +1,27 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const { buildInfo, normalizeInfo } = require("../maintenance");
+
+const NOW = 1_000_000_000;
+
+test("calcula la hora de regreso y limpia los detalles", () => {
+    const info = buildInfo({ minutes: 30, message: "  Hola\n ", details: ["a", "", "b"] }, null, false, NOW);
+    assert.strictEqual(info.startedAt, NOW);
+    assert.strictEqual(info.until, NOW + 30 * 60000);
+    assert.strictEqual(info.message, "Hola");
+    assert.deepStrictEqual(info.details, ["a", "b"]);
+});
+
+test("al editar conserva el inicio y lo que no se envía", () => {
+    const first = buildInfo({ minutes: 30, details: ["a"] }, null, false, NOW);
+    const next = buildInfo({ message: "nuevo" }, first, true, NOW + 60000);
+    assert.strictEqual(next.startedAt, NOW);
+    assert.strictEqual(next.until, first.until);
+    assert.deepStrictEqual(next.details, ["a"]);
+});
+
+test("rechaza tiempos inválidos y limita los detalles", () => {
+    assert.strictEqual(buildInfo({ minutes: -1 }, null, false, NOW), null);
+    assert.strictEqual(buildInfo({ minutes: 999999 }, null, false, NOW), null);
+    assert.strictEqual(normalizeInfo({ details: Array(20).fill("x") }).details.length, 8);
+});

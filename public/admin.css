@@ -1,0 +1,35 @@
+body.adminPage{max-width:980px;height:auto;min-height:100dvh;overflow:auto;display:block;padding:0 16px 40px;margin:0 auto}
+.adminHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0}
+.adminHead a{color:var(--accent);text-decoration:none}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.tabs button{padding:10px 14px;color:var(--text-dim);white-space:nowrap;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+#status{color:var(--text-dim);margin-bottom:10px}
+#status:empty{display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.stat b{display:block;font:700 26px Orbitron,sans-serif;color:var(--accent)}
+.stat span{color:var(--text-dim);font-size:14px}
+h2{font:700 14px Orbitron,sans-serif;letter-spacing:2px;margin-bottom:8px}
+.card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:16px;margin-bottom:14px}
+.form{display:grid;gap:8px}
+.form label{color:var(--text-dim);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.adminPage input,.adminPage select,.adminPage textarea{padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);max-width:100%}
+.adminPage textarea{width:100%;resize:vertical}
+#uSearch{flex:1 1 220px}
+#gDays{width:100px}
+.tableWrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{color:var(--text-dim);font-weight:600}
+tr:last-child td{border-bottom:0}
+.pick{color:var(--accent);text-decoration:underline;padding:0}
+.tag{padding:2px 9px;border-radius:999px;border:1px solid var(--line);font-size:13px}
+.tag.pro,.tag.premium{color:#ffd978;border-color:rgba(255,217,120,.45)}
+.list{list-style:none}
+.list li{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.list li:last-child{border-bottom:0}
+.empty{padding:12px;color:var(--text-dim)}
+.err{color:#ff7a8e}
+#status.err{color:#ff7a8e}
