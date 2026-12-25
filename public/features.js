@@ -157,10 +157,23 @@
                 "Si no puedes consultar las noticias, dilo.");
         }
 
+        if (/^(jarvis )?(repasar?|repasemos) (lo que falle|mis errores)$/.test(t)) {
+            if (window.JXQuiz) return JXQuiz.review();
+        }
+
+        if (/^(jarvis )?(mis cuestionarios|mis puntajes)$/.test(t)) {
+            if (window.JXQuiz) return JXQuiz.home();
+        }
+
         if (/\b(hazme un (cuestionario|examen|quiz)|modo estudio|preguntame sobre)\b/.test(t)) {
             if (hook("hasAttachment")) {
                 return ai(text, text + ". Escribe 5 preguntas numeradas sobre el documento o la foto, " +
                     "sin las respuestas. Cuando conteste, corrígeme una por una.");
+            }
+            // Escrito: cuestionario con puntaje en pantalla. Por voz sigue hablado.
+            if (window.JXQuiz && inputVia !== "voice") {
+                const topic = String(text).replace(/^.*?(cuestionario|examen|quiz|modo estudio|preg[uú]ntame sobre)\s*(de|sobre)?\s*/i, "");
+                return JXQuiz.open(topic);
             }
             // Por voz, las respuestas no deben exigir decir "Jarvis".
             if (inputVia === "voice") autoListen = true;

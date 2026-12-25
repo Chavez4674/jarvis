@@ -27,6 +27,7 @@ const { createSummarizer } = require("./summary");
 const { createModeration } = require("./moderation");
 const { newBoundary, wrapUntrusted, scanInjection, injectionNotice } = require("./untrusted");
 const { normalizeInfo, buildInfo } = require("./maintenance");
+const { registerQuiz } = require("./quiz-api");
 const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
     createModelCatalog,
@@ -948,6 +949,8 @@ function buildContextBlocks({ sources, webNote, doc, hasImage, boundary }) {
                 ? "El usuario adjuntó " + n + " imágenes en su último mensaje (en orden: imagen 1, 2...). "
                 : "El usuario adjuntó una imagen en su último mensaje. ") +
             "Obsérvalas con detalle (texto, números, gráficos, diseño) y responde según lo que pida. " +
+            "Si es una tarea o ejercicio, di qué pide, explica la idea y resuélvelo por pasos " +
+            "(respetando el modo tutor si está activo); si algo no se lee bien, dilo en vez de adivinar. " +
             "Si pide recrear un diseño o captura como página web, cópialo fielmente."
         );
     }
@@ -1021,6 +1024,15 @@ setInterval(() => {
     });
 }, RATE_LIMIT_WINDOW_MS).unref();
 
+
+// Cuestionarios con puntaje (ver quiz-api.js).
+registerQuiz(app, {
+    middleware: [ensureAuth, jsonSmall, blockDuringMaintenance],
+    deps: {
+        client, billing, moderation, modelForUser, modelTierOf, isRateLimited,
+        maxPerMinute: user => user.role === "admin" ? RATE_LIMIT_MAX_ADMIN : RATE_LIMIT_MAX_USER
+    }
+});
 
 // --- Validación de lo que envía el cliente ---
 
