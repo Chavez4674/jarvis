@@ -173,7 +173,9 @@
         const info = data.maintenanceInfo || {};
         $("mState").textContent = !maintenance
             ? "🟢 JARVIS está disponible para todos."
-            : "🛠️ En mantenimiento desde " + date(info.startedAt) +
+            : info.launch
+              ? "⏳ Mostrando la pantalla de activación hasta " + date(info.until)
+              : "🛠️ En mantenimiento desde " + date(info.startedAt) +
               (info.until ? " · regreso estimado " + date(info.until) : " · sin hora de regreso");
         $("mSave").textContent = maintenance ? "Guardar cambios" : "Activar mantenimiento";
         $("mOff").classList.toggle("hidden", !maintenance);
@@ -212,6 +214,23 @@
     });
 
     $("mOff").addEventListener("click", () => setMaintenance(false));
+
+    $("lShow").addEventListener("click", async function () {
+        const at = new Date($("lAt").value).getTime();
+        if (!at) { $("lAt").focus(); return; }
+        if (!confirm("¿Mostrar la pantalla a todos hasta " + date(at) + "?")) return;
+        this.disabled = true;
+        try {
+            const out = await post("/api/maintenance", { enabled: true, launchAt: at, message: $("lText").value });
+            $("status").textContent = "";
+            paintMaintenance(out, false);
+            window.scrollTo(0, 0);
+        } catch (e) {
+            fail(e);
+            window.scrollTo(0, 0);
+        }
+        this.disabled = false;
+    });
 
     // ---------- Sistema ----------
     function items(id, lines, empty) {

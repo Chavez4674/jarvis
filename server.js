@@ -26,7 +26,7 @@ const { LEGAL_VERSION } = require("./legal");
 const { createSummarizer } = require("./summary");
 const { createModeration } = require("./moderation");
 const { newBoundary, wrapUntrusted, shrinkUntrusted, scanInjection, injectionNotice } = require("./untrusted");
-const { normalizeInfo, buildInfo } = require("./maintenance");
+const { normalizeInfo, buildInfo, buildLaunch, launchEnded } = require("./maintenance");
 const { registerQuiz } = require("./quiz-api");
 const { buildHistory, lastWasPage } = require("./history");
 const { createAdminTools, registerAdminTools } = require("./admin-tools");
@@ -598,6 +598,8 @@ const { buildSystemPrompt, buildOriginalPrompt, detectIntent } =
 // ANTES de que haya sesión iniciada, así que no requiere ensureAuth.
 app.get("/api/status", (req, res) => {
 
+    runSchedule();
+
     res.set("Cache-Control", "no-store");
 
     res.json({
@@ -643,14 +645,18 @@ app.post("/api/maintenance", ensureAuth, (req, res) => {
         });
     }
 
-    const info = body.enabled
-        ? buildInfo(body, maintenanceInfo, maintenanceMode)
-        : normalizeInfo(null);
+    const info = !body.enabled
+        ? normalizeInfo(null)
+        : body.launchAt !== undefined
+            ? buildLaunch(body.launchAt, body.message)
+            : buildInfo(body, maintenanceInfo, maintenanceMode);
 
     if (!info) {
         return res.status(400).json({
             ok: false,
-            error: "Tiempo estimado inválido (máximo 7 días)."
+            error: body.launchAt !== undefined
+                ? "Elige una fecha y hora futura (máximo un año)."
+                : "Tiempo estimado inválido (máximo 7 días)."
         });
     }
 
@@ -1077,6 +1083,9 @@ registerAdminTools(app, {
 
 // Mantenimiento programado: se activa solo al llegar la hora.
 function runSchedule() {
+    if (maintenanceMode && launchEnded(maintenanceInfo)) {
+        applyMaintenance(false, normalizeInfo(null));
+    }
     const due = adminTools.takeDue();
     if (!due || maintenanceMode) return;
     const info = buildInfo(due.body, null, false);

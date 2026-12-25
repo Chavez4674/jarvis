@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert");
-const { buildInfo, normalizeInfo } = require("../maintenance");
+const { buildInfo, normalizeInfo, buildLaunch, launchEnded } = require("../maintenance");
 
 const NOW = 1_000_000_000;
 
@@ -30,4 +30,13 @@ test("rechaza tiempos inválidos y limita los detalles", () => {
     assert.strictEqual(buildInfo({ minutes: -1 }, null, false, NOW), null);
     assert.strictEqual(buildInfo({ minutes: 999999 }, null, false, NOW), null);
     assert.strictEqual(normalizeInfo({ details: Array(20).fill("x") }).details.length, 8);
+});
+
+test("la pantalla de activación exige una hora futura y termina sola", () => {
+    assert.strictEqual(buildLaunch(NOW - 1, "", NOW), null);
+    const info = buildLaunch(NOW + 5000, "hola", NOW);
+    assert.strictEqual(info.launch, true);
+    assert.strictEqual(launchEnded(info, NOW + 4000), false);
+    assert.strictEqual(launchEnded(info, NOW + 5000), true);
+    assert.strictEqual(launchEnded(buildInfo({ minutes: 1 }, null, false, NOW), NOW + 999999), false);
 });
