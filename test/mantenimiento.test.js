@@ -12,6 +12,12 @@ test("calcula la hora de regreso y limpia los detalles", () => {
     assert.deepStrictEqual(info.details, ["a", "b"]);
 });
 
+test("sin motivo usa el primero de la lista", () => {
+    const info = buildInfo({}, null, false, NOW);
+    assert.match(info.message, /actualizando/);
+    assert.ok(info.details.length);
+});
+
 test("al editar conserva el inicio y lo que no se envía", () => {
     const first = buildInfo({ minutes: 30, details: ["a"] }, null, false, NOW);
     const next = buildInfo({ message: "nuevo" }, first, true, NOW + 60000);

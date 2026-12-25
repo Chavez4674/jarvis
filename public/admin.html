@@ -42,6 +42,10 @@
     </div>
     <form id="mForm" class="card form">
         <h2>PANTALLA DE MANTENIMIENTO</h2>
+        <label for="mPreset">¿Por qué es el mantenimiento?</label>
+        <select id="mPreset">
+            <option value="custom">Personalizado (escribir el mío)</option>
+        </select>
         <label for="mMinutes">Tiempo estimado desde ahora</label>
         <select id="mMinutes">
             <option value="keep" id="mKeep" hidden>Sin cambiar</option>
@@ -103,6 +107,7 @@
 </section>
 
 <script src="mejoras.js"></script>
+<script src="maintenance-presets.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>
