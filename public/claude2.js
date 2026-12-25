@@ -830,7 +830,17 @@ SUGGESTIONS.forEach(function (s, i) {
     grid.appendChild(card);
 });
 
-welcome.append(projPill, grid);
+// Solo cuatro a la vista; el resto, con "Ver más".
+const moreBtn = el("button", "moreBtn", "Ver más");
+moreBtn.type = "button";
+moreBtn.setAttribute("aria-expanded", "false");
+moreBtn.addEventListener("click", function () {
+    const open = grid.classList.toggle("all");
+    moreBtn.textContent = open ? "Ver menos" : "Ver más";
+    moreBtn.setAttribute("aria-expanded", String(open));
+});
+
+welcome.append(projPill, grid, moreBtn);
 if (hero) hero.insertAdjacentElement("afterend", welcome);
 
 
