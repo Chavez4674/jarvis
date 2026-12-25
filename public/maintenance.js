@@ -65,7 +65,10 @@ window.JXMaintenance = (function () {
 
     function paint() {
         const launch = Boolean(info && info.launch);
-        $("mtTitle").textContent = launch ? "LA IA DE JARVIS ESTARÁ ACTIVA" : "JARVIS EN MANTENIMIENTO";
+        $("mtTitle").textContent = launch
+            ? "JARVIS ESTARÁ DISPONIBLE EL " + new Date(info.until).toLocaleDateString("es-SV",
+                { day: "2-digit", month: "2-digit", year: "2-digit" })
+            : "JARVIS EN MANTENIMIENTO";
         $("mtTimes").classList.toggle("hidden", launch);
         $("mtMessage").textContent = launch
             ? "El " + fullDate(info.until) + (info.message ? " — " + info.message : "")

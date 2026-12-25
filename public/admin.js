@@ -215,13 +215,11 @@
 
     $("mOff").addEventListener("click", () => setMaintenance(false));
 
-    $("lShow").addEventListener("click", async function () {
-        const at = new Date($("lAt").value).getTime();
-        if (!at) { $("lAt").focus(); return; }
+    async function showLaunch(button, at, message) {
         if (!confirm("¿Mostrar la pantalla a todos hasta " + date(at) + "?")) return;
-        this.disabled = true;
+        button.disabled = true;
         try {
-            const out = await post("/api/maintenance", { enabled: true, launchAt: at, message: $("lText").value });
+            const out = await post("/api/maintenance", { enabled: true, launchAt: at, message });
             $("status").textContent = "";
             paintMaintenance(out, false);
             window.scrollTo(0, 0);
@@ -229,7 +227,20 @@
             fail(e);
             window.scrollTo(0, 0);
         }
-        this.disabled = false;
+        button.disabled = false;
+    }
+
+    $("lShow").addEventListener("click", function () {
+        const at = new Date($("lAt").value).getTime();
+        if (!at) { $("lAt").focus(); return; }
+        showLaunch(this, at, $("lText").value);
+    });
+
+    $("lNewYear").addEventListener("click", function () {
+        const at = new Date(2027, 0, 1).getTime(); // 1 de enero, 00:00
+        if (at <= Date.now()) { fail(new Error("El 01/01/27 ya pasó: elige otra fecha.")); return; }
+        showLaunch(this, at, $("lText").value.trim() ||
+            "Estamos preparando todo para ti. ¡Feliz Año Nuevo y nos vemos pronto!");
     });
 
     // ---------- Sistema ----------
