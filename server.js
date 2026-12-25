@@ -28,6 +28,7 @@ const { createModeration } = require("./moderation");
 const { newBoundary, wrapUntrusted, scanInjection, injectionNotice } = require("./untrusted");
 const { normalizeInfo, buildInfo } = require("./maintenance");
 const { registerQuiz } = require("./quiz-api");
+const { createAdminTools, registerAdminTools } = require("./admin-tools");
 const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
     createModelCatalog,
@@ -67,6 +68,8 @@ const storage = createStorage({
     databaseUrl: (process.env.DATABASE_URL || "").trim(),
     session
 });
+
+const adminTools = createAdminTools({ storage });
 
 // En producción la base de datos es obligatoria: sin ella se perderían
 // usuarios, suscripciones, pagos y consumo diario al reiniciar.
@@ -199,6 +202,42 @@ app.use(session({
 
 app.use(passport.initialize());
 app.use(passport.session());
+
+// Cuentas bloqueadas o con límite diario puesto desde el panel de admin.
+app.use(async (req, res, next) => {
+    const user = req.user;
+    if (!user || user.role === "admin" || !req.path.startsWith("/api/")) return next();
+
+    const open = ["/api/me", "/api/status", "/api/logout"].includes(req.path) ||
+        (req.path === "/api/account" && req.method === "DELETE");
+    if (!open && adminTools.isBlocked(user.email)) {
+        return res.status(403).json({
+            ok: false, blocked: true,
+            error: "Tu cuenta está suspendida. Escríbele al administrador."
+        });
+    }
+
+    const limit = adminTools.limitFor(user.email);
+    if (limit && req.method === "POST" && ["/api/chat", "/api/quiz"].includes(req.path)) {
+        try {
+            if (await storage.getUsage(user.email, "messages") >= limit) {
+                return res.status(429).json({ ok: false, error: "Llegaste a tu límite de mensajes de hoy." });
+            }
+        } catch (e) {
+            console.error("Límite de cuenta:", e.message);
+        }
+    }
+    next();
+});
+
+// Al borrar la cuenta se borran también sus comentarios.
+app.use("/api/account", (req, res, next) => {
+    const email = req.user && req.user.email;
+    if (req.method === "DELETE" && email) {
+        res.on("finish", () => { if (res.statusCode === 200) adminTools.forget(email); });
+    }
+    next();
+});
 
 
 // =====================================================
@@ -568,14 +607,21 @@ app.get("/api/status", (req, res) => {
         now: Date.now(),
         creator: CREATOR_INFO,
         version: APP_VERSION,
-        search: search.enabled,
+        search: search.enabled && adminTools.flag("search"),
+        announcement: adminTools.announcement(),
+        upcomingMaintenance: maintenanceMode ? null : adminTools.upcoming(),
         tts: Boolean(TTS_API_KEY),
         transcribe: Boolean(STT_API_KEY),
-        vision: VISION_ENABLED,
+        vision: VISION_ENABLED && adminTools.flag("vision"),
         persistent: storage.persistent
     });
 
 });
+
+function ensureAdmin(req, res, next) {
+    if (req.user && req.user.role === "admin") return next();
+    res.status(403).json({ ok: false, error: "Solo un administrador puede usar esto." });
+}
 
 // Alternar el modo mantenimiento: solo admins.
 app.post("/api/maintenance", ensureAuth, (req, res) => {
@@ -607,21 +653,10 @@ app.post("/api/maintenance", ensureAuth, (req, res) => {
         });
     }
 
-    maintenanceMode = body.enabled;
-    maintenanceInfo = info;
-
-    saveState({ maintenance: maintenanceMode, info: maintenanceInfo });
-
-    Promise.all([
-        storage.setKV("maintenance", maintenanceMode),
-        storage.setKV("maintenance_info", maintenanceInfo)
-    ]).catch(e =>
-        console.error("No se pudo guardar el estado en la base:", e.message)
-    );
-
-    console.log(
-        `🛠️  Modo mantenimiento ${maintenanceMode ? "ACTIVADO" : "desactivado"} por ${req.user.email}`
-    );
+    applyMaintenance(body.enabled, info);
+    console.log(`🛠️  Modo mantenimiento ${body.enabled ? "ACTIVADO" : "desactivado"} por ${req.user.email}`);
+    // Si se enciende a mano, ya no hace falta el que estaba programado.
+    if (body.enabled) adminTools.setSchedule(null);
 
     res.json({
         ok: true,
@@ -682,7 +717,7 @@ app.get("/sandbox.html", (req, res) => {
 });
 
 // El panel de administración solo se entrega a cuentas admin.
-app.get(["/admin.html", "/admin.js", "/admin.css"], (req, res, next) => {
+app.get(["/admin.html", "/admin.js", "/admin-tools.js", "/admin.css"], (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (req.user && req.user.role === "admin") return next();
     res.redirect("/");
@@ -1030,9 +1065,37 @@ registerQuiz(app, {
     middleware: [ensureAuth, jsonSmall, blockDuringMaintenance],
     deps: {
         client, billing, moderation, modelForUser, modelTierOf, isRateLimited,
+        tools: adminTools,
         maxPerMinute: user => user.role === "admin" ? RATE_LIMIT_MAX_ADMIN : RATE_LIMIT_MAX_USER
     }
 });
+
+// Panel de admin: avisos, errores, bloqueos, interruptores y comentarios.
+registerAdminTools(app, {
+    tools: adminTools,
+    deps: { ensureAuth, ensureAdmin, jsonSmall, storage, isRateLimited }
+});
+
+// Mantenimiento programado: se activa solo al llegar la hora.
+function runSchedule() {
+    const due = adminTools.takeDue();
+    if (!due || maintenanceMode) return;
+    const info = buildInfo(due.body, null, false);
+    if (info) applyMaintenance(true, info);
+}
+setInterval(runSchedule, 10000).unref();
+
+function applyMaintenance(enabled, info) {
+    maintenanceMode = enabled;
+    maintenanceInfo = info;
+
+    saveState({ maintenance: maintenanceMode, info: maintenanceInfo });
+
+    Promise.all([
+        storage.setKV("maintenance", maintenanceMode),
+        storage.setKV("maintenance_info", maintenanceInfo)
+    ]).catch(e => console.error("Guardar mantenimiento:", e.message));
+}
 
 // --- Validación de lo que envía el cliente ---
 
@@ -1227,7 +1290,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     const image = attachments.image;
 
-    if (image && !VISION_ENABLED) {
+    if (image && !(VISION_ENABLED && adminTools.flag("vision"))) {
         return res.status(400).json({
             ok: false,
             error: "La lectura de imágenes no está activada en el servidor."
@@ -1284,7 +1347,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     let sources = [];
     let webNote = "";
 
-    if (body.webSearch === true && search.enabled && !image) {
+    const searchOn = search.enabled && adminTools.flag("search");
+
+    if (body.webSearch === true && searchOn && !image) {
 
         if (!(await billing.consumeSearch(req.user))) {
 
@@ -1309,6 +1374,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             } catch (error) {
 
                 console.error("Búsqueda web:", error.message || error);
+                adminTools.logError("búsqueda", error.message || error, { email: req.user.email });
 
                 webNote =
                     "La búsqueda web falló: responde con lo que sabes y avisa " +
@@ -1337,7 +1403,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
 
     // Búsqueda automática, salvo que ya se haya buscado con el botón Web.
     const canSearch =
-        useTools && search.enabled && body.webSearch !== true &&
+        useTools && searchOn && body.webSearch !== true &&
         process.env.AUTO_SEARCH !== "false";
 
     let toolbox = useTools && createToolbox({
@@ -1751,6 +1817,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
             ? "La IA tardó demasiado en responder."
             : aiErrorText(error, model);
 
+        adminTools.logError("chat", aborted ? "Tiempo de espera agotado" : (error.message || error),
+            { model, email: req.user.email });
+
         console.error(
             aborted ? "IA: timeout esperando respuesta"
                     : "IA: " + (error.message || error)
@@ -1829,6 +1898,7 @@ app.post("/api/tts", ensureAuth, blockDuringMaintenance, async (req, res) => {
 
     } catch (error) {
         console.error("Voz:", error.message || error);
+        adminTools.logError("voz", error.message || error, { email: req.user.email });
         res.status(502).json({ ok: false, error: "No se pudo generar la voz." });
     }
 
@@ -1901,6 +1971,7 @@ app.post("/api/transcribe", ensureAuth, blockDuringMaintenance, rawAudio, async 
 
     } catch (error) {
         console.error("Dictado:", error.message || error);
+        adminTools.logError("dictado", error.message || error, { email: req.user.email });
         res.status(502).json({ ok: false, error: "No se pudo transcribir el audio." });
     }
 
@@ -2496,6 +2567,7 @@ async function start() {
             if (typeof saved === "boolean") {
                 maintenanceMode = saved;
             }
+            await adminTools.load();
             const info = await storage.getKV("maintenance_info");
             if (info) maintenanceInfo = normalizeInfo(info);
         } catch (error) {

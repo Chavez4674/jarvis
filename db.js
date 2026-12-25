@@ -1339,6 +1339,30 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         };
     }
 
+    // Mensajes y usuarios activos por día (para las gráficas del panel).
+    async function adminDaily(days = 14) {
+        const zone = new Intl.DateTimeFormat("en-CA", { timeZone: "America/El_Salvador" });
+        const keys = [];
+        for (let i = days - 1; i >= 0; i--) keys.push(zone.format(new Date(Date.now() - i * 86400000)));
+        const out = keys.map(day => ({ day, messages: 0, users: 0 }));
+        const add = (day, n) => {
+            const row = out[keys.indexOf(day)];
+            if (row && n > 0) { row.messages += n; row.users += 1; }
+        };
+        if (!usePg()) {
+            for (const [k, v] of mem.usage) {
+                const [email, day, kind] = k.split("|");
+                if (email !== "__global__" && kind === "messages") add(day, v);
+            }
+            return out;
+        }
+        const r = await pool.query(
+            `SELECT day::text AS day, count FROM usage
+             WHERE kind = 'messages' AND user_email <> '__global__' AND day::text >= $1`, [keys[0]]);
+        r.rows.forEach(x => add(x.day, x.count));
+        return out;
+    }
+
     async function adminListUsers(limit = 100) {
         const day = dayKey();
         if (!usePg()) {
@@ -1482,7 +1506,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         savePushSub, deletePushSub, listPushSubs,
         upsertReminder, deleteReminder, clearReminders, listReminders,
         dueReminders, markReminderSent,
-        adminOverview, adminListUsers, adminListPayments,
+        adminOverview, adminDaily, adminListUsers, adminListPayments,
         MAX_MESSAGES_PER_CHAT
     };
 }

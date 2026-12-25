@@ -322,6 +322,9 @@
         btn.disabled = false;
     });
 
+    // Para admin-tools.js.
+    window.JXAdmin = { $, el, post, api, fail, date, table, openTab, reload: load };
+
     openTab(location.hash.slice(1));
     load();
 
