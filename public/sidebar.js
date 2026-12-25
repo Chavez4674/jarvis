@@ -104,7 +104,7 @@
     }
     nav.append(item("plug", "Conectores", function () { showView("connectors"); }, null, "connectors"));
     // Ayuda, comentarios, invitación y apuntes (community.js).
-    [["folder", "Descargar apuntes (PDF)", "notes"], ["plug", "Invitar a un amigo", "invite"],
+    [["edit", "Descargar apuntes (PDF)", "notes"], ["plug", "Invitar a un amigo", "invite"],
      ["gear", "Enviar comentario", "feedback"], ["search", "Cómo usar JARVIS", "guide"]].forEach(function (x) {
         nav.append(item(x[0], x[1], function () { if (window.JXCommunity) window.JXCommunity[x[2]](); }));
     });
