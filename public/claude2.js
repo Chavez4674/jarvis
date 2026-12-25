@@ -799,7 +799,15 @@ const SUGGESTIONS = [
     { icon: "web", title: "Crea una página web", sub: "Con vista previa en el panel",
       run: () => prefill("Crea una página web de ") },
     { icon: "bulb", title: "Explícame un tema", sub: "Paso a paso y con ejemplos",
-      run: () => prefill("Explícame paso a paso ") }
+      run: () => prefill("Explícame paso a paso ") },
+    { icon: "clip", title: "Explica mi tarea", sub: "Sube una foto del ejercicio",
+      run: () => {
+          prefill("Explícame esta tarea paso a paso ");
+          const b = document.getElementById("attachBtn");
+          if (b) b.click();
+      } },
+    { icon: "bulb", title: "Mi proyecto de software", sub: "Idea, base de datos y código",
+      run: () => prefill("Ayúdame con mi proyecto de software sobre ") }
 ];
 
 const hero = document.querySelector("#view-home .hero");
