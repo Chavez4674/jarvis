@@ -55,7 +55,10 @@ function buildOriginalPrompt(profile, model, ctx = {}) {
         ctx.hasWeb
             ? "Abajo recibes resultados de búsqueda web recientes."
             : "No tienes acceso a internet desde esta aplicación.",
-        "Si preguntan quién creó la aplicación JARVIS: \"" + CREATOR_INFO + "\""
+        "Si preguntan quién creó la aplicación JARVIS: \"" + CREATOR_INFO + "\"",
+        "Hay usuarios adolescentes: no des contenido sexual explícito ni ayudes a hacer daño.",
+        "Si alguien parece estar en crisis (violencia, autolesión, ideas de morir), responde " +
+        "con calidez y seriedad, no des métodos y anímalo a contactar ya al 911 o a un adulto de confianza."
     ];
 
     if (profile.userName) {
@@ -73,20 +76,33 @@ function buildOriginalPrompt(profile, model, ctx = {}) {
 const FILE_RE = /\b(documento|informe|carta|ensayo|curr[ií]culum|cv|reporte|monograf[ií]a|presentaci[oó]n|word|pdf|excel|csv|tabla|plantilla|contrato|p[aá]gina|sitio|web|landing|html|css|app|aplicaci[oó]n|juego|calculadora|c[oó]digo|script|programa)\b/i;
 // Páginas web, apps y juegos: reciben la guía de diseño completa.
 const PAGE_RE = /\b(p[aá]gina|sitio|web|landing|html|portafolio|portfolio|tienda en l[ií]nea|men[uú] digital|app|aplicaci[oó]n|juego|calculadora|dashboard|panel)\b/i;
-const TOOLS_RE = /\d\s*[-+*\/^%x×÷]\s*\d|\b(calcula|cu[aá]nto|ra[ií]z|porcentaje|clima|temperatura|llover|lluvia|noticias?|precio|cuesta|cotizaci[oó]n|d[oó]lar|hoy|ahora|actual|[uú]ltim[oa]s?|reciente|resultado|gan[oó]|qui[eé]n es|presidente|20(2[4-9]|3\d))\b/i;
+// \b no entiende tildes ("ganó", "último"): se usan límites por letra Unicode.
+const TOOLS_RE = /\d\s*[-+*\/^%x×÷]\s*\d|(?<![\p{L}\p{N}])(calcula|cu[aá]nto|ra[ií]z|porcentaje|clima|temperatura|llover|lluvia|noticias?|precio|cuesta|cotizaci[oó]n|d[oó]lar|bitcoin|hoy|ayer|ahora|actual|[uú]ltim[oa]s?|[uú]ltimo|reciente|resultado|marcador|partido|gan[oó]|qui[eé]n es|presidente|busca(?:r|me)?|b[uú]scame|investiga|qu[eé] hora|20(2[4-9]|3\d))(?![\p{L}\p{N}])/iu;
 
 // Pedidos de páginas que no traen la palabra "página" ni "web"
 // ("hazme un portafolio", "crea una tienda en línea"): con verbo de crear.
 const CREATE_RE = /\b(haz(?:me)?|hacer|crea(?:r|me)?|cr[eé]ame|genera(?:r|me)?|gen[eé]rame|dise[nñ]a(?:r|me)?|dise[nñ]ame|arma(?:r|me)?|[aá]rmame|construye|elabora(?:r|me)?|necesito|quiero|quisiera|programa(?:r|me)?)\b/i;
 const PAGE_THING_RE = /\b(portafolio|portfolio|tienda en l[ií]nea|men[uú] digital|dashboard)\b/i;
 
-function detectIntent(text) {
+// Preguntar por una app o una web no es pedir que la construya.
+const ASKING_RE = /^\s*[¿]?\s*(qu[eé]|cu[aá]l(?:es)?|c[oó]mo|por qu[eé]|expl[ií]ca(?:me)?|recomi[eé]nda(?:me)?)(?![\p{L}])/iu;
+// Cambios sobre la página que la IA acaba de crear.
+const EDIT_RE = /(?<![\p{L}])(cambia(?:le)?|agrega(?:le)?|a[nñ]ade|quita(?:le)?|pon(?:le|lo|la)?|mejora(?:la|lo)?|arregla(?:la|lo)?|corrige|hazl[oa]|color|bot[oó]n|secci[oó]n|fondo|letra|contin[uú]a)(?![\p{L}])/iu;
+
+function detectIntent(text, editingPage = false) {
     const t = String(text || "").slice(0, 600);
+    const tools = process.env.AI_TOOLS_ALWAYS === "true" || TOOLS_RE.test(t);
+    if (editingPage && EDIT_RE.test(t)) {
+        return { wantsFile: true, wantsPage: true, wantsTools: false };
+    }
+    if (PAGE_RE.test(t) && ASKING_RE.test(t) && !CREATE_RE.test(t)) {
+        return { wantsFile: false, wantsPage: false, wantsTools: tools };
+    }
     const pageThing = PAGE_THING_RE.test(t) && CREATE_RE.test(t);
     return {
         wantsFile: FILE_RE.test(t) || pageThing,
         wantsPage: (FILE_RE.test(t) && PAGE_RE.test(t)) || pageThing,
-        wantsTools: process.env.AI_TOOLS_ALWAYS === "true" || TOOLS_RE.test(t)
+        wantsTools: tools
     };
 }
 
