@@ -204,28 +204,30 @@ body.busy .userActions{visibility:hidden}
 }
 
 /* ---------- Pantalla de inicio ---------- */
+/* El saludo nunca se encoge (antes quedaba encima de las tarjetas);
+   si la pantalla es muy baja, la vista se desplaza. */
+body:not(.chat) #view-home .hero{flex:1 0 auto;gap:8px;padding:8px 0}
+body:not(.chat) #orb{width:min(42vw,190px,24vh)}
 #greeting{font:600 clamp(26px,4.4vw,34px)/1.2 Inter,system-ui,sans-serif;letter-spacing:-.02em;
     background:linear-gradient(180deg,#fff 0%,#bfeaf3 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .chips{display:none}
-.welcome{display:flex;flex-direction:column;align-items:center;gap:12px;padding:4px 0 10px;width:100%}
+.welcome{display:flex;flex-direction:column;flex:none;align-items:center;gap:6px;padding:2px 0 6px;width:100%}
 body.chat .welcome{display:none}
-.suggestGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:620px}
-.suggestCard{display:flex;align-items:flex-start;gap:11px;padding:13px 14px;text-align:left;border-radius:16px;
+.suggestGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;max-width:520px}
+.suggestGrid:not(.all) .suggestCard:nth-child(n+5){display:none}
+.suggestCard{display:flex;align-items:center;gap:9px;padding:8px 10px;text-align:left;border-radius:12px;min-width:0;
     border:1px solid var(--line);background:rgba(255,255,255,.025);animation:c2In .45s cubic-bezier(.2,.8,.2,1) both;
     transition:border-color .2s,background .2s,transform .2s}
 .suggestCard:hover{border-color:rgba(110,225,245,.4);background:rgba(110,225,245,.05);transform:translateY(-2px)}
-.suggestIcon{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
-.suggestIcon .ic{width:19px;height:19px}
-.suggestText{display:flex;flex-direction:column;min-width:0;line-height:1.3}
-.suggestText strong{font:600 15px Inter,system-ui,sans-serif;color:var(--text)}
-.suggestText small{font:400 13px Inter,system-ui,sans-serif;color:var(--text-dim);margin-top:2px}
-@media (max-width:420px){
-    .suggestCard{padding:11px 11px;gap:9px}
-    .suggestIcon{width:30px;height:30px}
-    .suggestText small{display:none}
-}
+.suggestIcon{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.suggestIcon .ic{width:16px;height:16px}
+.suggestText{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.suggestText strong{font:600 14px Inter,system-ui,sans-serif;color:var(--text)}
+.suggestText small{display:none}
+.moreBtn{font:500 13px Inter,system-ui,sans-serif;color:var(--text-dim);padding:6px 12px;border-radius:99px}
+.moreBtn:hover{color:var(--accent)}
 @media (max-height:700px){
-    body:not(.chat) #orb{width:min(48vw,170px,26vh)}
+    body:not(.chat) #orb{width:min(34vw,130px,18vh)}
 }
 
 /* ---------- Proyecto activo ---------- */

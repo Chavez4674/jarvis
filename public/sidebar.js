@@ -38,7 +38,11 @@
         shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/>',
         info:   '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
         image:  '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
-        search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>'
+        search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+        download:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+        invite: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+        comment:'<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/>',
+        more:   '<path d="M5 12h.01M12 12h.01M19 12h.01" style="stroke-width:3"/>'
     };
 
     function icon(name, cls) {
@@ -97,19 +101,43 @@
         item("memory", "Memoria", function () { showView("memory"); }, null, "memory"),
         item("image", "Imágenes", function () { if (window.JXGallery) window.JXGallery.open(); })
     );
+    nav.append(item("plug", "Conectores", function () { showView("connectors"); }, null, "connectors"));
+    // Lo que se usa poco va dentro de "Más", para que el menú no se vea lleno.
+    const extra = el("div", "sbExtra");
+    extra.id = "sbExtra";
     if (typeof window.openPlans === "function" || document.querySelector('script[src="billing.js"]')) {
-        nav.append(item("plan", "Mi plan", function () {
+        extra.append(item("plan", "Mi plan", function () {
             if (typeof window.openPlans === "function") window.openPlans();
         }));
     }
-    nav.append(item("plug", "Conectores", function () { showView("connectors"); }, null, "connectors"));
     // Ayuda, comentarios, invitación y apuntes (community.js).
-    [["edit", "Descargar apuntes (PDF)", "notes"], ["plug", "Invitar a un amigo", "invite"],
-     ["gear", "Enviar comentario", "feedback"], ["search", "Cómo usar JARVIS", "guide"]].forEach(function (x) {
-        nav.append(item(x[0], x[1], function () { if (window.JXCommunity) window.JXCommunity[x[2]](); }));
+    [["download", "Descargar apuntes (PDF)", "notes"], ["invite", "Invitar a un amigo", "invite"],
+     ["comment", "Enviar comentario", "feedback"], ["help", "Cómo usar JARVIS", "guide"]].forEach(function (x) {
+        extra.append(item(x[0], x[1], function () { if (window.JXCommunity) window.JXCommunity[x[2]](); }));
     });
+    const moreBtn = el("button", "sbItem sbMore");
+    moreBtn.type = "button";
+    moreBtn.setAttribute("aria-controls", "sbExtra");
+    const moreIc = el("span", "sbIcon");
+    moreIc.appendChild(icon("more"));
+    const moreCaret = el("span", "sbCaret");
+    moreCaret.appendChild(icon("chevron"));
+    moreBtn.append(moreIc, el("span", "sbLabel", "Más"), moreCaret);
+
+    function setMore(open) {
+        extra.hidden = !open;
+        moreBtn.setAttribute("aria-expanded", String(open));
+    }
+    let moreSaved = false;
+    try { moreSaved = localStorage.getItem("jx.menuMore") === "1"; } catch (e) { /* opcional */ }
+    setMore(moreSaved);
+    moreBtn.addEventListener("click", function () {
+        setMore(extra.hidden);
+        try { localStorage.setItem("jx.menuMore", extra.hidden ? "0" : "1"); } catch (e) { /* opcional */ }
+    });
+    nav.append(moreBtn, extra);
     // Solo visible para administradores (el servidor protege el panel).
-    const adminItem = item("gear", "Panel de admin", function () { location.href = "/admin.html"; });
+    const adminItem = item("shield", "Panel de admin", function () { location.href = "/admin.html"; });
     adminItem.classList.add("hidden");
     nav.append(adminItem);
 
@@ -128,7 +156,10 @@
         logos.appendChild(img);
     });
 
-    side.append(top, newBtn, searchBox, nav, recentsTitle, list, foot, logos);
+    // Opciones y chats recientes comparten un solo desplazamiento.
+    const scroll = el("div", "sbScroll");
+    scroll.append(nav, recentsTitle, list);
+    side.append(top, newBtn, searchBox, scroll, foot, logos);
     document.body.append(backdrop, side);
 
     // ---------- Abrir / cerrar ----------
