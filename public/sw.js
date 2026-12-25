@@ -7,7 +7,7 @@
    estado de mantenimiento viejo cuando no hay conexión.
 ===================================================== */
 
-const CACHE_NAME = "jarvis-4.7-v18";
+const CACHE_NAME = "jarvis-4.7-v19";
 
 const FILES_TO_CACHE = [
     "./",
@@ -20,6 +20,7 @@ const FILES_TO_CACHE = [
     "./sidebar.js",
     "./features.js",
     "./quiz.js",
+    "./community.js",
     "./docx.js",
     "./pdf.js",
     "./mejoras.js",

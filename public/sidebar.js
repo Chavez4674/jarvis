@@ -103,6 +103,11 @@
         }));
     }
     nav.append(item("plug", "Conectores", function () { showView("connectors"); }, null, "connectors"));
+    // Ayuda, comentarios, invitación y apuntes (community.js).
+    [["edit", "Descargar apuntes (PDF)", "notes"], ["plug", "Invitar a un amigo", "invite"],
+     ["gear", "Enviar comentario", "feedback"], ["search", "Cómo usar JARVIS", "guide"]].forEach(function (x) {
+        nav.append(item(x[0], x[1], function () { if (window.JXCommunity) window.JXCommunity[x[2]](); }));
+    });
     // Solo visible para administradores (el servidor protege el panel).
     const adminItem = item("gear", "Panel de admin", function () { location.href = "/admin.html"; });
     adminItem.classList.add("hidden");

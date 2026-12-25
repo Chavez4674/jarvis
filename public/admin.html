@@ -24,6 +24,9 @@
     <button role="tab" data-tab="resumen" aria-selected="true">Resumen</button>
     <button role="tab" data-tab="mantenimiento" aria-selected="false">Mantenimiento</button>
     <button role="tab" data-tab="usuarios" aria-selected="false">Usuarios</button>
+    <button role="tab" data-tab="avisos" aria-selected="false">Avisos</button>
+    <button role="tab" data-tab="errores" aria-selected="false">Errores</button>
+    <button role="tab" data-tab="comentarios" aria-selected="false">Comentarios</button>
     <button role="tab" data-tab="pagos" aria-selected="false">Pagos</button>
     <button role="tab" data-tab="sistema" aria-selected="false">Sistema</button>
 </div>
@@ -32,6 +35,8 @@
 
 <section id="tab-resumen">
     <div id="stats" class="stats"></div>
+    <div class="card"><h2>MENSAJES POR DÍA</h2><div id="chartMessages" class="chart"></div></div>
+    <div class="card"><h2>USUARIOS ACTIVOS POR DÍA</h2><div id="chartUsers" class="chart"></div></div>
     <button type="button" class="memBtn" id="reload">Actualizar datos</button>
 </section>
 
@@ -67,6 +72,17 @@
         </div>
         <p class="muted">El mantenimiento no se apaga solo: termínalo cuando todo esté listo.</p>
     </form>
+    <div class="card form">
+        <h2>PROGRAMAR</h2>
+        <label for="sAt">Fecha y hora de inicio (usa el motivo y el tiempo de arriba)</label>
+        <input id="sAt" type="datetime-local">
+        <div class="row">
+            <button type="button" class="memBtn" id="sSave">Programar</button>
+            <button type="button" class="memBtn hidden" id="sCancel">Cancelar programado</button>
+        </div>
+        <p class="muted" id="sState">No hay nada programado.</p>
+        <p class="muted">Los usuarios ven el aviso 30 minutos antes.</p>
+    </div>
 </section>
 
 <section id="tab-usuarios" class="hidden">
@@ -85,6 +101,17 @@
         </div>
         <div id="msg" role="status"></div>
     </form>
+    <form id="limitForm" class="card form">
+        <h2>BLOQUEAR O LIMITAR</h2>
+        <label for="lEmail">Correo</label>
+        <input id="lEmail" type="email" placeholder="correo@ejemplo.com" required>
+        <div class="row">
+            <input id="lMax" type="number" min="0" max="100000" placeholder="Mensajes/día" aria-label="Mensajes por día (0 quita el límite)">
+            <button class="memBtn" type="submit">Poner límite</button>
+            <button class="memBtn" type="button" id="lBlock">Bloquear</button>
+        </div>
+        <ul id="restricted" class="list"></ul>
+    </form>
     <div class="row">
         <input id="uSearch" type="search" placeholder="Buscar por correo o nombre" aria-label="Buscar usuario">
         <select id="uPlan" aria-label="Filtrar por plan">
@@ -97,11 +124,37 @@
     <div id="users" class="tableWrap"></div>
 </section>
 
+<section id="tab-avisos" class="hidden">
+    <form id="aForm" class="card form">
+        <h2>AVISO PARA TODOS</h2>
+        <textarea id="aText" rows="3" maxlength="300" placeholder="¡Hay funciones nuevas!" aria-label="Texto del aviso"></textarea>
+        <div class="row">
+            <button class="memBtn" type="submit">Publicar</button>
+            <button class="memBtn" type="button" id="aClear">Quitar aviso</button>
+        </div>
+        <p class="muted" id="aState">No hay ningún aviso publicado.</p>
+    </form>
+</section>
+
+<section id="tab-errores" class="hidden">
+    <div id="errors" class="tableWrap"></div>
+</section>
+
+<section id="tab-comentarios" class="hidden">
+    <ul id="feedback" class="list"></ul>
+</section>
+
 <section id="tab-pagos" class="hidden">
     <div id="payments" class="tableWrap"></div>
 </section>
 
 <section id="tab-sistema" class="hidden">
+    <div class="card form">
+        <h2>INTERRUPTORES</h2>
+        <label><input type="checkbox" data-flag="search"> Búsqueda web</label>
+        <label><input type="checkbox" data-flag="vision"> Lectura de fotos</label>
+        <label><input type="checkbox" data-flag="quiz"> Cuestionarios</label>
+    </div>
     <div class="card"><h2>SERVICIOS</h2><ul id="services" class="list"></ul></div>
     <div class="card"><h2>MODELOS DE IA</h2><ul id="models" class="list"></ul></div>
 </section>
@@ -109,5 +162,6 @@
 <script src="mejoras.js"></script>
 <script src="maintenance-presets.js"></script>
 <script src="admin.js"></script>
+<script src="admin-tools.js"></script>
 </body>
 </html>

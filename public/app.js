@@ -236,6 +236,9 @@ async function checkMaintenance(){
         if(window.JXMaintenance)
             window.JXMaintenance.update(data);
 
+        if(window.JXCommunity)
+            window.JXCommunity.update(data);
+
         neuralVoice = data.tts === true;
         serverStt = data.transcribe === true;
 

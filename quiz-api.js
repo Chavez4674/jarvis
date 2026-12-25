@@ -45,10 +45,13 @@ function quizPrompt() {
 }
 
 function registerQuiz(app, { middleware, deps }) {
-    const { client, billing, moderation, modelForUser, modelTierOf, isRateLimited, maxPerMinute } = deps;
+    const { client, billing, moderation, modelForUser, modelTierOf, isRateLimited, maxPerMinute, tools } = deps;
 
     app.post("/api/quiz", ...middleware, async (req, res) => {
         const topic = clean(req.body && req.body.topic, 200);
+        if (tools && !tools.flag("quiz")) {
+            return res.status(503).json({ ok: false, error: "Los cuestionarios están apagados por ahora." });
+        }
         if (!topic) return res.status(400).json({ ok: false, error: "Escribe un tema." });
 
         if (await isRateLimited(req.user.email, maxPerMinute(req.user))) {
@@ -95,6 +98,7 @@ function registerQuiz(app, { middleware, deps }) {
 
         } catch (error) {
             console.error("Cuestionario:", error.message || error);
+            if (tools) tools.logError("cuestionario", error.message || error, { email: req.user.email });
             if (charged) await billing.refundMessage(req.user).catch(() => {});
             res.status(500).json({ ok: false, error: "No pude crear el cuestionario. Intenta de nuevo." });
         }

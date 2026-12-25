@@ -24,9 +24,9 @@ window.JXQuiz = (function () {
     function load() {
         try {
             const d = JSON.parse(localStorage.getItem(key())) || {};
-            return { history: d.history || [], missed: d.missed || [] };
+            return { history: d.history || [], missed: d.missed || [], last: d.last || null };
         } catch (e) {
-            return { history: [], missed: [] };
+            return { history: [], missed: [], last: null };
         }
     }
 
@@ -114,6 +114,7 @@ window.JXQuiz = (function () {
             if (!review) {
                 data.history.unshift({ topic, score, total: questions.length, at: Date.now() });
                 data.history = data.history.slice(0, 20);
+                data.last = { topic, questions };
                 save(data);
             }
             home("Sacaste " + score + " de " + questions.length);
@@ -142,6 +143,11 @@ window.JXQuiz = (function () {
         if (data.missed.length) {
             card.appendChild(button("Repasar lo que fallé (" + data.missed.length + ")", review));
         }
+        if (data.last && typeof savePdf === "function") {
+            card.appendChild(button("Último cuestionario en PDF", function () {
+                savePdf(asText(data.last), "cuestionario");
+            }));
+        }
         if (data.history.length) {
             card.appendChild(el("h4", "", "Últimos puntajes"));
             const list = el("ul", "qzHistory");
@@ -149,6 +155,14 @@ window.JXQuiz = (function () {
                 list.appendChild(el("li", "", h.topic + " — " + h.score + "/" + h.total)));
             card.appendChild(list);
         }
+    }
+
+    function asText(last) {
+        const letters = "abcd";
+        const body = last.questions.map((q, n) =>
+            (n + 1) + ". " + q.q + "\n" + q.options.map((o, i) => "   " + letters[i] + ") " + o).join("\n"));
+        const answers = last.questions.map((q, n) => (n + 1) + ". " + letters[q.answer] + " — " + q.why);
+        return "Cuestionario: " + last.topic + "\n\n" + body.join("\n\n") + "\n\nRespuestas\n" + answers.join("\n");
     }
 
     function review() {
