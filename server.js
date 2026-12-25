@@ -25,9 +25,10 @@ const { createEmailAuth } = require("./auth-email");
 const { LEGAL_VERSION } = require("./legal");
 const { createSummarizer } = require("./summary");
 const { createModeration } = require("./moderation");
-const { newBoundary, wrapUntrusted, scanInjection, injectionNotice } = require("./untrusted");
+const { newBoundary, wrapUntrusted, shrinkUntrusted, scanInjection, injectionNotice } = require("./untrusted");
 const { normalizeInfo, buildInfo } = require("./maintenance");
 const { registerQuiz } = require("./quiz-api");
+const { buildHistory, lastWasPage } = require("./history");
 const { createAdminTools, registerAdminTools } = require("./admin-tools");
 const { createPrompts, PERSONALITIES, currentDateText } = require("./prompt");
 const {
@@ -883,9 +884,7 @@ function shrinkRequest(messages, extra, error, round, attempt) {
 
     const sys = messages[0];
     if (sys && typeof sys.content === "string") {
-        sys.content = sys.content.replace(/(<<<INICIO_DOCUMENTO\n)([\s\S]*?)(\nFIN_DOCUMENTO>>>)/, (all, a, doc, c) =>
-            a + doc.slice(0, Math.floor(doc.length * ratio)) +
-            "\n[… recortado para caber en el límite del modelo de IA …]" + c);
+        sys.content = shrinkUntrusted(sys.content, ratio);
     }
 
     // Historial: sin herramientas de por medio, se dejan solo los últimos mensajes.
@@ -1103,66 +1102,15 @@ const MAX_MESSAGE_LENGTH = 8000;
 const MAX_HISTORY_MESSAGES = parsePositiveInt(process.env.HISTORY_MESSAGES, 6);     // mensajes previos que se reenvían a la IA
 const MAX_HISTORY_CHARS = parsePositiveInt(process.env.HISTORY_CHARS, 12000);     // tope total de caracteres del historial
 
+const MAX_CODE_CHARS = parsePositiveInt(process.env.HISTORY_CODE_CHARS, 40000);
+
 function extractConversation(body) {
-
-    if (!Array.isArray(body.messages) || body.messages.length === 0) {
-        return null;
-    }
-
-    const cleaned = [];
-
-    for (const m of body.messages) {
-
-        if (!m || typeof m.content !== "string") {
-            return null;
-        }
-
-        if (m.role !== "user" && m.role !== "assistant") {
-            return null;
-        }
-
-        const text = m.content.trim();
-
-        if (!text) {
-            continue;
-        }
-
-        // Los mensajes previos del asistente pueden ser más largos que el
-        // límite de entrada; los recortamos en vez de rechazarlos.
-        if (m.role === "user" && text.length > MAX_MESSAGE_LENGTH) {
-            return null;
-        }
-
-        cleaned.push({
-            role: m.role,
-            content: text.slice(0, MAX_MESSAGE_LENGTH)
-        });
-    }
-
-    if (!cleaned.length || cleaned[cleaned.length - 1].role !== "user") {
-        return null;
-    }
-
-    let trimmed = cleaned.slice(-MAX_HISTORY_MESSAGES);
-
-    // La conversación debe empezar con un mensaje del usuario.
-    while (trimmed.length > 1 && trimmed[0].role !== "user") {
-        trimmed = trimmed.slice(1);
-    }
-
-    // Tope total de caracteres: soltamos lo más viejo, nunca el último.
-    let total = trimmed.reduce((n, m) => n + m.content.length, 0);
-
-    while (trimmed.length > 1 && total > MAX_HISTORY_CHARS) {
-        total -= trimmed[0].content.length;
-        trimmed = trimmed.slice(1);
-        while (trimmed.length > 1 && trimmed[0].role !== "user") {
-            total -= trimmed[0].content.length;
-            trimmed = trimmed.slice(1);
-        }
-    }
-
-    return trimmed;
+    return buildHistory(body.messages, {
+        maxMessage: MAX_MESSAGE_LENGTH,
+        maxMessages: MAX_HISTORY_MESSAGES,
+        maxChars: MAX_HISTORY_CHARS,
+        maxCode: MAX_CODE_CHARS
+    });
 }
 
 function extractProfile(body) {
@@ -1390,7 +1338,7 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
     }));
 
     const lastUserText = conversation[conversation.length - 1].content;
-    const intent = detectIntent(lastUserText);
+    const intent = detectIntent(lastUserText, lastWasPage(conversation));
 
     // Herramientas que la IA decide usar sola (no con fotos ni en "original").
     // Solo se ofrecen si el mensaje parece necesitarlas: ahorra tokens.
@@ -1452,7 +1400,9 @@ app.post("/api/chat", ensureAuth, jsonChat, blockDuringMaintenance, async (req, 
                 run: (name, rawArgs) =>
                     box.definitions.some(d => d.function.name === name)
                         ? box.run(name, rawArgs)
-                        : base.run(name, rawArgs)
+                        : base
+                            ? base.run(name, rawArgs)
+                            : { error: "Esa herramienta no existe." }
             };
         }
     }

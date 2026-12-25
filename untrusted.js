@@ -77,4 +77,13 @@ function wrapUntrusted({ label, name, text, boundary }) {
     return lines.join("\n");
 }
 
-module.exports = { newBoundary, neutralize, scanInjection, injectionNotice, wrapUntrusted };
+// Acorta el contenido de cada bloque de datos externos, sin romper sus marcas.
+function shrinkUntrusted(text, ratio) {
+    return String(text).replace(
+        /(<<<DATOS_EXTERNOS id=(\S+)[^\n]*\n)([\s\S]*?)(\nFIN_DATOS_EXTERNOS id=\2>>>)/g,
+        (all, head, id, body, end) => head + body.slice(0, Math.floor(body.length * ratio)) +
+            "\n[… recortado para caber en el límite del modelo de IA …]" + end);
+}
+
+module.exports = {
+    shrinkUntrusted, newBoundary, neutralize, scanInjection, injectionNotice, wrapUntrusted };
