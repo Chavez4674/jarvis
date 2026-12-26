@@ -37,6 +37,9 @@ window.JXReferrals = (function () {
     setTimeout(retry, 5000);
     setInterval(retry, 60000);
 
+    // La página de descarga abre los puntos con ?puntos=1.
+    if (new URLSearchParams(location.search).has("puntos")) setTimeout(function () { open(); }, 3000);
+
     let box = null;
     function close() { if (box) box.remove(); box = null; }
 
@@ -96,7 +99,7 @@ window.JXReferrals = (function () {
 
         card.append(
             el("h4", "", "Tus puntos: " + s.points),
-            el("p", "", "Ganas 1 punto por cada persona nueva que cree su cuenta con tu código y use JARVIS."),
+            el("p", "", "Ganas 1 punto por cada persona nueva que cree su cuenta con tu código y use JARVIS. Con " + s.goal + " puntos, Pro se activa solo en tu cuenta."),
             el("p", "cmLink", "Tu código: " + s.code),
             share, redeem, el("p", "muted", "¿Te invitaron?"), input, use
         );
