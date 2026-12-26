@@ -9,6 +9,7 @@ const KEY = "admin_tools";
 const FLAGS = ["search", "vision", "quiz"];
 const MAX_ERRORS = 100;
 const MAX_FEEDBACK = 200;
+const FOUNDER = "Jason Chavez"; // si el panel lo deja vacío
 const MAX_WAITLIST = 5000;
 const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const SOON_MS = 30 * 60 * 1000;
@@ -157,6 +158,8 @@ function createAdminTools({ storage }) {
     }
 
     // Datos de "Acerca de" que escribe el administrador.
+    const about = () => ({ ...state.about, founder: state.about.founder || FOUNDER });
+
     function setAbout(b) {
         state.about = {
             founder: clean(b.founder, 100), company: clean(b.company, 100), details: clean(b.details, 600)
@@ -181,14 +184,14 @@ function createAdminTools({ storage }) {
             announcement: state.announcement, flags, blocked: Object.keys(state.blocked),
             limits: state.limits, schedule: state.schedule,
             errors: state.errors, feedback: state.feedback,
-            waitlist: state.waitlist, about: state.about
+            waitlist: state.waitlist, about: about()
         };
     }
 
     return {
         load, flag, setFlag, setAnnouncement, setBlocked, setLimit, isBlocked, limitFor,
         setSchedule, takeDue, upcoming, logError, addFeedback, removeFeedback, forget, snapshot,
-        joinWaitlist, removeWaitlist, setAbout, about: () => state.about,
+        joinWaitlist, removeWaitlist, setAbout, about,
         announcement: () => state.announcement,
         flush: () => writing
     };
