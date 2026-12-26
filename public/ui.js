@@ -141,6 +141,9 @@ new MutationObserver(function(){
     const still =
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+    const now = { wave: .008, spin: .22, breathe: .01 };
+    let angle = 0, last = 0;
+
     function draw(time){
 
         const size = canvas.clientWidth;
@@ -156,31 +159,49 @@ new MutationObserver(function(){
             const state = document.body.classList;
             const t = still ? 0 : time / 1000;
 
-            // La esfera reacciona según lo que hace JARVIS.
-            const wave =
-                state.contains("speaking") ? .09 :
-                state.contains("listening") ? .06 :
-                state.contains("thinking") ? .03 : .008;
+            // La esfera reacciona según lo que hace JARVIS: al escuchar
+            // respira, al pensar gira rápido y al hablar vibra como una voz.
+            const mode =
+                state.contains("speaking") ? "speaking" :
+                state.contains("thinking") ? "thinking" :
+                state.contains("listening") ? "listening" : "idle";
+            const goal = {
+                idle:      { wave: .008, spin: .22, breathe: .01 },
+                listening: { wave: .05,  spin: .35, breathe: .09 },
+                thinking:  { wave: .07,  spin: 2.2, breathe: .02 },
+                speaking:  { wave: .2,   spin: .5,  breathe: .05 }
+            }[mode];
 
-            const spin = t * (state.contains("thinking") ? 1.1 : .22);
-            const cos = Math.cos(spin), sin = Math.sin(spin);
+            // Cambia poco a poco, sin saltos.
+            const dt = last ? Math.min(.05, (time - last) / 1000) : 0;
+            last = time;
+            for(const key in now) now[key] += (goal[key] - now[key]) * Math.min(1, dt * 5);
+            if(!still) angle += dt * now.spin;
+
+            const voice = mode === "speaking"
+                ? .55 + .45 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.7))
+                : 1;
+            const wave = now.wave * voice;
+            const size_ = still ? 1 : 1 - now.breathe + now.breathe * Math.sin(t * 3.2);
+            const cos = Math.cos(angle), sin = Math.sin(angle);
+            const rgb = window.JXAccent || "110,225,245";
 
             ctx.clearRect(0,0,px,px);
 
             for(const [x,y,z] of points){
 
-                const k = 1 + wave * Math.sin(t * 6 + y * 7 + x * 4);
+                const k = size_ * (1 + wave * Math.sin(t * 6 + y * 7 + x * 4));
                 const rx = x * cos - z * sin;
                 const rz = x * sin + z * cos;
                 const depth = (rz + 1) / 2;
 
                 ctx.fillStyle =
-                    "rgba(110,225,245," + (.15 + depth * .75) + ")";
+                    "rgba(" + rgb + "," + (.15 + depth * .75) + ")";
 
                 ctx.beginPath();
                 ctx.arc(
-                    px/2 + rx * k * px * .43,
-                    px/2 + y * k * px * .43,
+                    px/2 + rx * k * px * .4,
+                    px/2 + y * k * px * .4,
                     px * (.0025 + depth * .0035),
                     0, 7
                 );

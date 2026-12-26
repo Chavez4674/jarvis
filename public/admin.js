@@ -60,9 +60,11 @@
         box.appendChild(t);
     }
 
-    function stat(label, value) {
+    function stat(label, value, icon) {
         const d = el("div", "stat");
-        d.append(el("b", null, String(value)), el("span", null, label));
+        const ic = el("i", "statIcon", icon || "");
+        ic.setAttribute("aria-hidden", "true");
+        d.append(ic, el("b", null, String(value)), el("span", null, label));
         return d;
     }
 
@@ -292,13 +294,16 @@
         const stats = $("stats");
         stats.textContent = "";
         stats.append(
-            stat("Usuarios", overview.users),
-            stat("Suscripciones activas", overview.activeSubs),
-            stat("Mensajes hoy", overview.messagesToday),
-            stat("Búsquedas web hoy", overview.searchesToday),
-            stat("Pagos registrados", overview.payments),
-            stat("Avisos push", overview.push ? "Sí" : "No")
+            stat("Usuarios", overview.users, "👥"),
+            stat("Suscripciones activas", overview.activeSubs, "⭐"),
+            stat("Mensajes hoy", overview.messagesToday, "💬"),
+            stat("Búsquedas web hoy", overview.searchesToday, "🔎"),
+            stat("Pagos registrados", overview.payments, "💳"),
+            stat("Avisos push", overview.push ? "Sí" : "No", "🔔")
         );
+        api("/api/admin/tools")
+            .then(d => stats.appendChild(stat("En lista de espera", (d.waitlist || []).length, "⏳")))
+            .catch(() => {});
 
         const safe = p => api(p).catch(() => null);
         const [u, payments, status, models] = await Promise.all([

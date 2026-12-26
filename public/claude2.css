@@ -37,7 +37,7 @@ body.chat .messages{gap:18px;padding:18px 2px 22px}
 
 /* Cursor mientras JARVIS escribe */
 .c2Caret{display:inline-block;width:.55em;height:1.05em;margin-left:2px;vertical-align:-.15em;border-radius:3px;
-    background:var(--accent);box-shadow:0 0 12px rgba(110,225,245,.55);animation:c2Caret 1s ease-in-out infinite}
+    background:var(--accent);box-shadow:0 0 12px rgba(var(--accent-rgb),.55);animation:c2Caret 1s ease-in-out infinite}
 @keyframes c2Caret{50%{opacity:.25}}
 .body.streaming > *:last-child{animation:c2Fade .5s ease both}
 @keyframes c2Fade{from{opacity:.55}to{opacity:1}}
@@ -46,8 +46,8 @@ body.chat .messages{gap:18px;padding:18px 2px 22px}
 .typingIndicator{align-items:center;gap:10px;padding:6px 2px}
 .typingIndicator.show{display:flex}
 .typingIndicator .spark{display:grid;place-items:center;width:26px;height:26px;color:var(--accent);
-    filter:drop-shadow(0 0 8px rgba(110,225,245,.6));animation:c2Spin 2.4s cubic-bezier(.6,.1,.4,.9) infinite}
-.typingIndicator .spark .ic{width:22px;height:22px;fill:rgba(110,225,245,.18);stroke-width:1.6}
+    filter:drop-shadow(0 0 8px rgba(var(--accent-rgb),.6));animation:c2Spin 2.4s cubic-bezier(.6,.1,.4,.9) infinite}
+.typingIndicator .spark .ic{width:22px;height:22px;fill:rgba(var(--accent-rgb),.18);stroke-width:1.6}
 .thinkWord{font:500 15px Inter,system-ui,sans-serif;font-style:normal;
     background:linear-gradient(90deg,var(--text-dim) 0%,var(--text-dim) 35%,var(--text) 50%,var(--text-dim) 65%,var(--text-dim) 100%);
     background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:c2Shine 1.8s linear infinite}
@@ -105,8 +105,8 @@ body.busy .userActions{visibility:hidden}
 .message.user.editing{max-width:100%;width:100%;background:transparent;padding:0;margin-bottom:6px}
 .message.user.editing > .who,.message.user.editing > .body,.message.user.editing > .userActions,
 .message.user.editing > .msgImg,.message.user.editing > .msgDoc{display:none}
-.editBox{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid rgba(110,225,245,.4);border-radius:18px;
-    background:var(--surface);box-shadow:0 0 0 4px rgba(110,225,245,.06)}
+.editBox{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid rgba(var(--accent-rgb),.4);border-radius:18px;
+    background:var(--surface);box-shadow:0 0 0 4px rgba(var(--accent-rgb),.06)}
 .editArea{border:0;background:transparent;padding:4px 6px;min-height:56px;resize:vertical;font:500 16px/1.55 Inter,system-ui,sans-serif}
 .editArea:focus-visible{outline:none}
 .editRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -117,20 +117,20 @@ body.busy .userActions{visibility:hidden}
 .artCard{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin:10px 0;padding:10px 12px;text-align:left;
     border:1px solid var(--line);border-radius:var(--c2-radius);background:rgba(255,255,255,.025);
     transition:border-color .2s,background .2s,transform .2s}
-.artCard:hover{border-color:rgba(110,225,245,.45);background:rgba(110,225,245,.05)}
+.artCard:hover{border-color:rgba(var(--accent-rgb),.45);background:rgba(var(--accent-rgb),.05)}
 .artCard:active{transform:scale(.99)}
-.artCard.active{border-color:var(--accent);background:rgba(110,225,245,.08)}
+.artCard.active{border-color:var(--accent);background:rgba(var(--accent-rgb),.08)}
 .artCardIcon{flex:none;width:42px;height:42px;border-radius:10px;display:grid;place-items:center;
-    background:rgba(110,225,245,.1);color:var(--accent)}
+    background:rgba(var(--accent-rgb),.1);color:var(--accent)}
 .artCardIcon .ic{width:22px;height:22px}
 .artCardInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
 .artCardInfo strong{font:600 15px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .artCardInfo small{font:400 13px Inter,system-ui,sans-serif;color:var(--text-dim)}
-.artCardGo{flex:none;font:500 13px Inter,system-ui,sans-serif;color:var(--accent);padding:4px 10px;border-radius:99px;border:1px solid rgba(110,225,245,.3)}
+.artCardGo{flex:none;font:500 13px Inter,system-ui,sans-serif;color:var(--accent);padding:4px 10px;border-radius:99px;border:1px solid rgba(var(--accent-rgb),.3)}
 .artCardGo:empty{display:none}
 .artCard.live .artCardIcon{animation:c2Pulse 1.2s ease-in-out infinite}
-@keyframes c2Pulse{50%{box-shadow:0 0 0 6px rgba(110,225,245,.08)}}
-.artOpenBtn{color:var(--accent);border-color:rgba(110,225,245,.35)}
+@keyframes c2Pulse{50%{box-shadow:0 0 0 6px rgba(var(--accent-rgb),.08)}}
+.artOpenBtn{color:var(--accent);border-color:rgba(var(--accent-rgb),.35)}
 
 /* ---------- Panel de artefactos ---------- */
 .artPanel{position:fixed;top:0;right:0;bottom:0;z-index:35;width:100%;display:flex;flex-direction:column;
@@ -142,7 +142,7 @@ body.busy .userActions{visibility:hidden}
 .artHead{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line);
     padding-top:max(10px,env(safe-area-inset-top))}
 .artTitleBox{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
-.artIcon{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.artIcon{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:rgba(var(--accent-rgb),.1);color:var(--accent)}
 .artIcon .ic{width:19px;height:19px}
 .artTitleText{min-width:0;display:flex;flex-direction:column;line-height:1.25}
 .artTitle{font:600 15px Inter,system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -218,8 +218,8 @@ body.chat .welcome{display:none}
 .suggestCard{display:flex;align-items:center;gap:9px;padding:8px 10px;text-align:left;border-radius:12px;min-width:0;
     border:1px solid var(--line);background:rgba(255,255,255,.025);animation:c2In .45s cubic-bezier(.2,.8,.2,1) both;
     transition:border-color .2s,background .2s,transform .2s}
-.suggestCard:hover{border-color:rgba(110,225,245,.4);background:rgba(110,225,245,.05);transform:translateY(-2px)}
-.suggestIcon{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.suggestCard:hover{border-color:rgba(var(--accent-rgb),.4);background:rgba(var(--accent-rgb),.05);transform:translateY(-2px)}
+.suggestIcon{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:rgba(var(--accent-rgb),.1);color:var(--accent)}
 .suggestIcon .ic{width:16px;height:16px}
 .suggestText{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .suggestText strong{font:600 14px Inter,system-ui,sans-serif;color:var(--text)}
@@ -232,10 +232,10 @@ body.chat .welcome{display:none}
 
 /* ---------- Proyecto activo ---------- */
 .projPill,.projChipName{display:inline-flex;align-items:center;gap:7px;font:500 14px Inter,system-ui,sans-serif;color:var(--accent)}
-.projPill{padding:6px 14px;border-radius:99px;border:1px solid rgba(110,225,245,.3);background:rgba(110,225,245,.07)}
+.projPill{padding:6px 14px;border-radius:99px;border:1px solid rgba(var(--accent-rgb),.3);background:rgba(var(--accent-rgb),.07)}
 .projPill .ic,.projChipName .ic{width:16px;height:16px}
 .projChip{display:flex;align-items:center;gap:2px;align-self:center;padding:2px 4px 2px 12px;border-radius:99px;
-    border:1px solid rgba(110,225,245,.3);background:rgba(110,225,245,.06)}
+    border:1px solid rgba(var(--accent-rgb),.3);background:rgba(var(--accent-rgb),.06)}
 .projChip[hidden],.projPill[hidden]{display:none!important}
 body:not(.chat) .projChip{display:none}
 .projChipX{width:26px;height:26px}
@@ -249,9 +249,9 @@ body:not(.chat) .projChip{display:none}
 .projList{display:flex;flex-direction:column;gap:8px}
 .projCard{display:flex;align-items:center;gap:12px;padding:14px;text-align:left;border-radius:16px;border:1px solid var(--line);
     background:var(--surface);animation:c2In .35s both;transition:border-color .2s}
-.projCard:hover{border-color:rgba(110,225,245,.4)}
+.projCard:hover{border-color:rgba(var(--accent-rgb),.4)}
 .projCard.active{border-color:var(--accent)}
-.projCardIcon,.projEmptyIcon{flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent)}
+.projCardIcon,.projEmptyIcon{flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;background:rgba(var(--accent-rgb),.1);color:var(--accent)}
 .projCardInfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
 .projCardInfo strong{font:600 16px Inter,system-ui,sans-serif}
 .projCardInfo small{font:400 13.5px Inter,system-ui,sans-serif;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -301,7 +301,7 @@ body:not(.chat) .projChip{display:none}
 .emailLogin[hidden]{display:none}
 .emailLogin input{text-align:left;font:400 16px Inter,system-ui,sans-serif;padding:13px 14px;border-radius:14px}
 .emailBtn{width:100%;padding:13px;border-radius:14px;background:var(--accent);color:var(--bg);font:600 16px Inter,system-ui,sans-serif;transition:background .15s,opacity .15s}
-.emailBtn:hover:not(:disabled){background:#8be8f8}
+.emailBtn:hover:not(:disabled){filter:brightness(1.12)}
 .emailBtn:disabled{opacity:.6;cursor:default}
 .loginMsg{min-height:20px;margin-top:12px;font:500 14px Inter,system-ui,sans-serif;opacity:0;transition:opacity .2s}
 .loginMsg.show{opacity:1}
@@ -310,7 +310,7 @@ body:not(.chat) .projChip{display:none}
 
 .codeStep{display:flex;flex-direction:column;align-items:center;gap:6px;animation:c2In .35s both}
 .codeStep[hidden]{display:none}
-.codeMail{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:rgba(110,225,245,.1);color:var(--accent);margin:18px 0 6px}
+.codeMail{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;background:rgba(var(--accent-rgb),.1);color:var(--accent);margin:18px 0 6px}
 .codeMail svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .codeTitle{font:600 22px Inter,system-ui,sans-serif;margin:4px 0 0}
 .codeText{margin:4px 0 14px!important;font:400 15px/1.5 Inter,system-ui,sans-serif}
@@ -318,8 +318,8 @@ body:not(.chat) .projChip{display:none}
 .codeBoxes{display:flex;gap:8px;justify-content:center;cursor:text}
 .codeBoxes span{width:44px;height:54px;border-radius:12px;border:1px solid var(--line);background:var(--surface);
     display:grid;place-items:center;font:600 24px 'Share Tech Mono',ui-monospace,monospace;color:var(--text);transition:border-color .15s,box-shadow .15s}
-.codeBoxes span.filled{border-color:rgba(110,225,245,.5)}
-.codeBoxes span.cursor{border-color:var(--accent);box-shadow:0 0 0 3px rgba(110,225,245,.15)}
+.codeBoxes span.filled{border-color:rgba(var(--accent-rgb),.5)}
+.codeBoxes span.cursor{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.15)}
 .codeBoxes span.cursor:empty::after{content:"";width:2px;height:24px;background:var(--accent);animation:c2Caret 1s infinite}
 .codeInput{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 .codeStep .emailBtn{margin-top:16px}
@@ -333,7 +333,7 @@ body:not(.chat) .projChip{display:none}
 
 /* Bienvenida */
 .onboard{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px 16px;overflow-y:auto;
-    background:radial-gradient(1200px 600px at 50% -10%,rgba(110,225,245,.12),transparent 60%),var(--bg);
+    background:radial-gradient(1200px 600px at 50% -10%,rgba(var(--accent-rgb),.12),transparent 60%),var(--bg);
     opacity:0;transition:opacity .25s}
 .onboard.in{opacity:1}
 .obCard{width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px}
@@ -357,9 +357,9 @@ body:not(.chat) .projChip{display:none}
     border:1px solid var(--line);background:rgba(255,255,255,.025);color:var(--text);font:500 13.5px/1.25 Inter,system-ui,sans-serif;text-align:center;
     transition:border-color .15s,background .15s,transform .15s}
 .obChoice svg{width:24px;height:24px;fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.obChoice:hover{border-color:rgba(110,225,245,.4)}
+.obChoice:hover{border-color:rgba(var(--accent-rgb),.4)}
 .obChoice{position:relative}
-.obChoice.on{border-color:var(--accent);background:rgba(110,225,245,.12);box-shadow:inset 0 0 0 1px var(--accent),0 0 18px rgba(110,225,245,.18);transform:translateY(-1px)}
+.obChoice.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.12);box-shadow:inset 0 0 0 1px var(--accent),0 0 18px rgba(var(--accent-rgb),.18);transform:translateY(-1px)}
 .obChoice.on::after{content:"✓";position:absolute;top:7px;right:9px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--bg);font:700 11px/18px Inter,system-ui,sans-serif;text-align:center}
 .obError{min-height:20px;color:#ff7a8e;font:500 14px Inter,system-ui,sans-serif}
 .obNext{width:100%;padding:15px;border-radius:14px;background:var(--accent);color:var(--bg);font:600 16px Inter,system-ui,sans-serif;transition:background .15s,opacity .15s}
@@ -381,8 +381,8 @@ body:not(.chat) .projChip{display:none}
 
 .loginScreen{
     background:
-        radial-gradient(60% 45% at 50% 0%,rgba(110,225,245,.14),transparent 70%),
-        radial-gradient(50% 40% at 85% 100%,rgba(110,225,245,.07),transparent 70%),
+        radial-gradient(60% 45% at 50% 0%,rgba(var(--accent-rgb),.14),transparent 70%),
+        radial-gradient(50% 40% at 85% 100%,rgba(var(--accent-rgb),.07),transparent 70%),
         var(--bg);
     overflow-y:auto;
     padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));
@@ -393,7 +393,7 @@ body:not(.chat) .projChip{display:none}
 body:has(#loginScreen:not(.hidden)) .sidebar,
 body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
 .loginWrap{width:100%;max-width:380px;margin:auto;display:flex;flex-direction:column;gap:18px}
-.loginOrb{display:block;width:76px;height:76px;margin:0 auto 12px;border-radius:22px;box-shadow:0 0 40px rgba(110,225,245,.18)}
+.loginOrb{display:block;width:76px;height:76px;margin:0 auto 12px;border-radius:22px;box-shadow:0 0 40px rgba(var(--accent-rgb),.18)}
 .loginScreen .loginLogo{display:block;margin:0;font-size:28px;letter-spacing:9px;padding-left:9px;color:var(--accent)}
 .loginTag{margin:6px 0 0;color:var(--text-dim);font-size:16px}
 .loginPerks{display:none}
@@ -414,7 +414,7 @@ body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
 .loginScreen .googleBtn:hover{box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .loginScreen .googleBtn:active{transform:scale(.985)}
 .emailToggle{width:100%;min-height:46px;margin-top:10px;border:1px solid var(--line);border-radius:14px;color:var(--text);font:500 15px Inter,system-ui,sans-serif}
-.emailToggle:hover{border-color:rgba(110,225,245,.35)}
+.emailToggle:hover{border-color:rgba(var(--accent-rgb),.35)}
 .emailToggle[hidden]{display:none}
 .emailLogin.collapsed{display:none}
 .loginScreen .emailLogin input{min-height:48px}
@@ -464,7 +464,7 @@ body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
     font:400 13px/1.55 Inter,system-ui,sans-serif;color:var(--text-dim);
     transition:border-color .15s,background .15s;
 }
-.consent:hover{border-color:rgba(110,225,245,.35)}
+.consent:hover{border-color:rgba(var(--accent-rgb),.35)}
 .consent input{
     flex:none;width:20px;height:20px;min-height:0;margin:1px 0 0;padding:0;
     accent-color:var(--accent);cursor:pointer;border-radius:5px;
@@ -485,7 +485,7 @@ body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
 .typingIndicator .spark{position:relative}
 .typingIndicator .spark::before{content:"";position:absolute;inset:2px;border-radius:50%;pointer-events:none;
     animation:c2Ripple 1.9s ease-out infinite}
-@keyframes c2Ripple{0%{box-shadow:0 0 0 0 rgba(110,225,245,.45)}100%{box-shadow:0 0 0 15px rgba(110,225,245,0)}}
+@keyframes c2Ripple{0%{box-shadow:0 0 0 0 rgba(var(--accent-rgb),.45)}100%{box-shadow:0 0 0 15px rgba(var(--accent-rgb),0)}}
 
 /* Menús: entran con un deslizamiento corto */
 @keyframes menuIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
@@ -498,10 +498,10 @@ body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
 /* Barra de dictado: aparece con un salto corto y brilla con el volumen de la voz */
 .composerBar.dictating{--lvl:0;animation:dictBarIn .22s cubic-bezier(.2,.8,.2,1) backwards;
     transition:border-color .2s,box-shadow .12s linear;
-    box-shadow:0 2px 14px rgba(0,0,0,.25),0 0 calc(6px + var(--lvl) * 30px) rgba(110,225,245,calc(.1 + var(--lvl) * .45))}
+    box-shadow:0 2px 14px rgba(0,0,0,.25),0 0 calc(6px + var(--lvl) * 30px) rgba(var(--accent-rgb),calc(.1 + var(--lvl) * .45))}
 .composerBar.dictating :is(.dictText,.dictWave,.dictBtn){animation:dictItemIn .26s .04s ease backwards}
 .composerBar.dictating #dictOk{transform:scale(calc(1 + var(--lvl) * .16));transition:transform .12s linear,box-shadow .12s linear;
-    box-shadow:0 0 calc(var(--lvl) * 18px) rgba(110,225,245,calc(var(--lvl) * .7))}
+    box-shadow:0 0 calc(var(--lvl) * 18px) rgba(var(--accent-rgb),calc(var(--lvl) * .7))}
 /* Al terminar, los controles normales vuelven con la misma suavidad */
 .composerBar.dictBack > *{animation:dictItemIn .22s ease backwards}
 @keyframes dictBarIn{from{transform:scale(.97);opacity:.6}to{transform:none;opacity:1}}
@@ -509,7 +509,7 @@ body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
 
 /* Resplandor de fondo (muy suave) */
 body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
-    background:radial-gradient(38% 34% at 28% 30%,rgba(110,225,245,.075),transparent 70%),
+    background:radial-gradient(38% 34% at 28% 30%,rgba(var(--accent-rgb),.075),transparent 70%),
                radial-gradient(34% 30% at 76% 68%,rgba(90,140,255,.055),transparent 70%);
     animation:bgDrift 30s ease-in-out infinite alternate;transition:opacity .6s}
 body.chat::before{opacity:.5}
@@ -518,13 +518,13 @@ body.chat::before{opacity:.5}
 /* Anillo HUD alrededor de la esfera */
 .orbWrap{position:relative;display:grid;place-items:center;width:fit-content}
 .orbRing{position:absolute;inset:-5%;border-radius:50%;pointer-events:none;
-    border:1px solid rgba(110,225,245,.14);
+    border:1px solid rgba(var(--accent-rgb),.14);
     -webkit-mask:conic-gradient(#000 0 22%,transparent 22% 30%,#000 30% 58%,transparent 58% 64%,#000 64% 90%,transparent 90%);
             mask:conic-gradient(#000 0 22%,transparent 22% 30%,#000 30% 58%,transparent 58% 64%,#000 64% 90%,transparent 90%);
     animation:hudSpin 26s linear infinite}
-.orbRing.r2{inset:-12%;border-color:rgba(110,225,245,.09);border-style:dashed;animation-duration:42s;animation-direction:reverse}
+.orbRing.r2{inset:-12%;border-color:rgba(var(--accent-rgb),.09);border-style:dashed;animation-duration:42s;animation-direction:reverse}
 @keyframes hudSpin{to{transform:rotate(360deg)}}
-body.thinking .orbRing{animation-duration:6s;border-color:rgba(110,225,245,.28)}
+body.thinking .orbRing{animation-duration:6s;border-color:rgba(var(--accent-rgb),.28)}
 body.thinking .orbRing.r2{animation-duration:11s}
 body.chat .orbRing.r2{display:none}
 

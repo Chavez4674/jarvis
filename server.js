@@ -21,6 +21,7 @@ const { createToolbox } = require("./tools");
 const { createConnectors } = require("./connectors");
 const { createProjects } = require("./projects-api");
 const { createMailer } = require("./mailer");
+const { createLaunchMail } = require("./launch-mail");
 const { createEmailAuth } = require("./auth-email");
 const { LEGAL_VERSION } = require("./legal");
 const { createSummarizer } = require("./summary");
@@ -1090,14 +1091,21 @@ registerQuiz(app, {
 // Panel de admin: avisos, errores, bloqueos, interruptores y comentarios.
 registerAdminTools(app, {
     tools: adminTools,
-    deps: { ensureAuth, ensureAdmin, jsonSmall, storage, isRateLimited }
+    deps: { ensureAuth, ensureAdmin, jsonSmall, storage, isRateLimited,
+        sendLaunchTest: to => mailer.sendLaunch(to, APP_URL) }
 });
+
+// Correo a la lista de "Avísame" el día del lanzamiento. Solo cuando ya se
+// leyó el estado guardado.
+const launchMail = createLaunchMail({ tools: adminTools, mailer, url: APP_URL });
+let stateReady = false;
 
 // Mantenimiento programado: se activa solo al llegar la hora.
 function runSchedule() {
     if (maintenanceMode && launchEnded(maintenanceInfo)) {
         applyMaintenance(false, normalizeInfo(null));
     }
+    if (stateReady) launchMail.tick(maintenanceMode).catch(e => console.error("Lanzamiento:", e.message));
     const due = adminTools.takeDue();
     if (!due || maintenanceMode) return;
     const info = buildInfo(due.body, null, false);
@@ -2546,6 +2554,7 @@ async function start() {
         }
     }
 
+    stateReady = true;
     extras.startScheduler();
 
     httpServer = app.listen(PORT, "0.0.0.0", () => {

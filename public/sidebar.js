@@ -306,7 +306,7 @@
             return;
         }
 
-        const row = el("button", "sbUser");
+        const row = el("button", "sbUser" + (user.founder ? " founder" : ""));
         row.type = "button";
         row.setAttribute("aria-label", "Menú de tu cuenta");
         row.setAttribute("aria-haspopup", "menu");

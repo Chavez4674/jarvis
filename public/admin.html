@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="admin.css">
 </head>
@@ -21,14 +22,14 @@
 </div>
 
 <div class="tabs" role="tablist">
-    <button role="tab" data-tab="resumen" aria-selected="true">Resumen</button>
-    <button role="tab" data-tab="mantenimiento" aria-selected="false">Mantenimiento</button>
-    <button role="tab" data-tab="usuarios" aria-selected="false">Usuarios</button>
-    <button role="tab" data-tab="avisos" aria-selected="false">Avisos</button>
-    <button role="tab" data-tab="errores" aria-selected="false">Errores</button>
-    <button role="tab" data-tab="comentarios" aria-selected="false">Comentarios</button>
-    <button role="tab" data-tab="pagos" aria-selected="false">Pagos</button>
-    <button role="tab" data-tab="sistema" aria-selected="false">Sistema</button>
+    <button role="tab" data-tab="resumen" aria-selected="true">📊 Resumen</button>
+    <button role="tab" data-tab="mantenimiento" aria-selected="false">🛠️ Mantenimiento</button>
+    <button role="tab" data-tab="usuarios" aria-selected="false">👥 Usuarios</button>
+    <button role="tab" data-tab="avisos" aria-selected="false">📣 Avisos</button>
+    <button role="tab" data-tab="errores" aria-selected="false">🐞 Errores</button>
+    <button role="tab" data-tab="comentarios" aria-selected="false">💬 Comentarios</button>
+    <button role="tab" data-tab="pagos" aria-selected="false">💳 Pagos</button>
+    <button role="tab" data-tab="sistema" aria-selected="false">⚙️ Sistema</button>
 </div>
 
 <div id="status" role="status">Cargando…</div>
@@ -96,7 +97,10 @@
     </div>
     <div class="card">
         <h2>TE ESPERAN: <span id="wCount">0</span></h2>
-        <p class="muted">Correos dejados con el botón "Avísame". No se envía nada automático: cópialos y escríbeles (usa CCO).</p>
+        <p class="muted">Correos dejados con el botón "Avísame". El 1/1/27 a las 00:00 se les envía un correo automático, una sola vez.</p>
+        <label><input type="checkbox" id="wAuto" checked> Enviar el correo automático</label>
+        <p class="muted" id="wState"></p>
+        <button type="button" class="memBtn" id="wTest">Enviarme una prueba</button>
         <button type="button" class="memBtn" id="wCopy">Copiar correos</button>
         <ul id="waitlist" class="list"></ul>
     </div>
