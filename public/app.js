@@ -217,7 +217,7 @@ let maintenanceActive = false;
    define CREATOR_INFO, /api/status la devuelve y se usa esa.
 */
 let creatorInfo =
-    "Fui creado por un estudiante de segundo año de Desarrollo de Software, en el Instituto Nacional de Usulután.";
+    "Fui creado por Jason Chavez, estudiante de segundo año de Desarrollo de Software, en el Instituto Nacional de Usulután.";
 
 
 async function checkMaintenance(){

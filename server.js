@@ -471,6 +471,9 @@ app.post("/auth/logout", (req, res) => {
 
 });
 
+// 1 de febrero de 2027, 00:00 en El Salvador.
+const FOUNDER_UNTIL = Date.parse("2027-02-01T00:00:00-06:00");
+
 app.get("/api/me", async (req, res) => {
 
     res.set("Cache-Control", "no-store");
@@ -484,6 +487,13 @@ app.get("/api/me", async (req, res) => {
             needsProfile = !profile || !profile.onboarded;
         } catch (e) {}
 
+        // Insignia "Fundador 2027": cuentas creadas hasta el 31 de enero de 2027.
+        let founder = false;
+        try {
+            const createdAt = await storage.getUserCreatedAt(req.user.email);
+            founder = Boolean(createdAt) && createdAt < FOUNDER_UNTIL;
+        } catch (e) {}
+
         return res.json({
             ok: true,
             authenticated: true,
@@ -492,7 +502,8 @@ app.get("/api/me", async (req, res) => {
                 name: req.user.name,
                 email: req.user.email,
                 photo: req.user.photo,
-                role: req.user.role
+                role: req.user.role,
+                founder
             }
         });
 
@@ -577,7 +588,7 @@ let maintenanceMode =
 // Puedes ampliar esta información con la variable CREATOR_INFO
 // (por ejemplo, tu nombre, tu proyecto, tu contacto...).
 const DEFAULT_CREATOR_INFO =
-    "Fui creado por un estudiante de segundo año de Desarrollo de " +
+    "Fui creado por Jason Chavez, estudiante de segundo año de Desarrollo de " +
     "Software (DSW) del Instituto Nacional de Usulután.";
 
 // Versión que se muestra en "Acerca de" (la de package.json).
@@ -610,6 +621,7 @@ app.get("/api/status", (req, res) => {
         now: Date.now(),
         creator: CREATOR_INFO,
         version: APP_VERSION,
+        about: adminTools.about(),
         search: search.enabled && adminTools.flag("search"),
         announcement: adminTools.announcement(),
         upcomingMaintenance: maintenanceMode ? null : adminTools.upcoming(),

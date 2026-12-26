@@ -655,6 +655,17 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         );
     }
 
+    // Fecha en que se creó la cuenta (para la insignia de fundador).
+    async function getUserCreatedAt(email) {
+        email = String(email || "").toLowerCase();
+        if (!usePg()) {
+            const u = mem.users.get(email);
+            return (u && u.createdAt) || null;
+        }
+        const r = await pool.query("SELECT created_at FROM users WHERE email = $1", [email]);
+        return r.rows[0] ? new Date(r.rows[0].created_at).getTime() : null;
+    }
+
     // ---------- Verificación de correo ----------
 
     async function markEmailVerified(email) {
@@ -1487,7 +1498,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         getProfile, saveProfile,
         markEmailVerified, isEmailVerified,
         saveEmailCode, getEmailCode, countEmailCodeAttempt, deleteEmailCode,
-        upsertUser,
+        upsertUser, getUserCreatedAt,
         getSubscription,
         setSubscription,
         recordPayment,
