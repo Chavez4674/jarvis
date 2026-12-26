@@ -302,7 +302,12 @@
             stat("Avisos push", overview.push ? "Sí" : "No", "🔔")
         );
         api("/api/admin/tools")
-            .then(d => stats.appendChild(stat("En lista de espera", (d.waitlist || []).length, "⏳")))
+            .then(d => {
+                const r = d.rating || {};
+                stats.append(
+                    stat("En lista de espera", (d.waitlist || []).length, "⏳"),
+                    stat("Puntuación (" + (r.count || 0) + " votos)", r.count ? r.average.toFixed(1) : "—", "⭐"));
+            })
             .catch(() => {});
 
         const safe = p => api(p).catch(() => null);

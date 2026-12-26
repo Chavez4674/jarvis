@@ -776,3 +776,13 @@ body.thinking .orbRing{animation-duration:2.5s}
 .fxText span{font-size:18px;color:#eef3f6}
 
 @media (prefers-reduced-motion:reduce){.view.active{animation:none}}
+
+/* ===== Reclamar insignia y calificación ===== */
+.sbClaim{display:block;width:100%;margin-top:6px;padding:9px;border-radius:12px;background:#ffd23f;color:#090c10;font-weight:700}
+.sbClaim:disabled{opacity:.6}
+.rateBox{text-align:center}
+.rateScore{font:700 28px Orbitron,sans-serif;color:#ffd23f;margin:6px 0}
+.rateStars{display:flex;justify-content:center;gap:4px;margin:10px 0}
+.rateStar{font-size:38px;line-height:1;padding:4px;color:#3a4653}
+.rateStar.on{color:#ffd23f}
+.rateStar:disabled{cursor:default}

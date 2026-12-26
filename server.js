@@ -22,6 +22,7 @@ const { createConnectors } = require("./connectors");
 const { createProjects } = require("./projects-api");
 const { createMailer } = require("./mailer");
 const { createLaunchMail } = require("./launch-mail");
+const { createBadges, registerBadges } = require("./badge");
 const { createEmailAuth } = require("./auth-email");
 const { LEGAL_VERSION } = require("./legal");
 const { createSummarizer } = require("./summary");
@@ -472,9 +473,6 @@ app.post("/auth/logout", (req, res) => {
 
 });
 
-// 1 de febrero de 2027, 00:00 en El Salvador.
-const FOUNDER_UNTIL = Date.parse("2027-02-01T00:00:00-06:00");
-
 app.get("/api/me", async (req, res) => {
 
     res.set("Cache-Control", "no-store");
@@ -488,11 +486,10 @@ app.get("/api/me", async (req, res) => {
             needsProfile = !profile || !profile.onboarded;
         } catch (e) {}
 
-        // Insignia "Fundador 2027": cuentas creadas hasta el 31 de enero de 2027.
-        let founder = false;
+        // Insignia "Fundador 2027": aparece cuando la persona la reclama.
+        let badgeState = { founder: false, founderPending: false };
         try {
-            const createdAt = await storage.getUserCreatedAt(req.user.email);
-            founder = Boolean(createdAt) && createdAt < FOUNDER_UNTIL;
+            badgeState = await badges.status(req.user.email);
         } catch (e) {}
 
         return res.json({
@@ -504,7 +501,7 @@ app.get("/api/me", async (req, res) => {
                 email: req.user.email,
                 photo: req.user.photo,
                 role: req.user.role,
-                founder
+                ...badgeState
             }
         });
 
@@ -1094,6 +1091,9 @@ registerAdminTools(app, {
     deps: { ensureAuth, ensureAdmin, jsonSmall, storage, isRateLimited,
         sendLaunchTest: to => mailer.sendLaunch(to, APP_URL) }
 });
+
+const badges = createBadges({ tools: adminTools, mailer, storage, secret: sessionSecret, url: APP_URL });
+registerBadges(app, { badges, tools: adminTools, deps: { ensureAuth, jsonSmall, isRateLimited, url: APP_URL } });
 
 // Correo a la lista de "Avísame" el día del lanzamiento. Solo cuando ya se
 // leyó el estado guardado.

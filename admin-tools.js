@@ -31,7 +31,7 @@ function redact(text) {
 
 function empty() {
     return { announcement: null, flags: {}, blocked: {}, limits: {}, schedule: null, errors: [], feedback: [],
-        waitlist: [], launchMail: true, about: { founder: "", company: "", details: "" } };
+        waitlist: [], launchMail: true, badges: {}, ratings: {}, about: { founder: "", company: "", details: "" } };
 }
 
 function createAdminTools({ storage }) {
@@ -167,6 +167,31 @@ function createAdminTools({ storage }) {
         if (w) { w.sentAt = Date.now(); save(); }
     }
 
+    // Insignia de fundador: enviada / reclamada.
+    const badge = who => state.badges[email(who)] || {};
+    function markBadgeSent(who) {
+        state.badges[email(who)] = { ...badge(who), sentAt: Date.now() };
+        save();
+    }
+    function claimBadge(who) {
+        state.badges[email(who)] = { ...badge(who), claimedAt: badge(who).claimedAt || Date.now() };
+        save();
+    }
+
+    // Estrellas: un voto por cuenta (se puede cambiar).
+    function rate(who, stars) {
+        const n = Number(stars);
+        if (!email(who) || !Number.isInteger(n) || n < 1 || n > 5) return false;
+        state.ratings[email(who)] = n;
+        save();
+        return true;
+    }
+    function rating(who) {
+        const all = Object.values(state.ratings);
+        const average = all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length * 10) / 10 : null;
+        return { average, count: all.length, mine: (who && state.ratings[email(who)]) || 0 };
+    }
+
     // Datos de "Acerca de" que escribe el administrador.
     const about = () => ({ ...state.about, founder: state.about.founder || FOUNDER,
         company: state.about.company || COMPANY });
@@ -184,6 +209,8 @@ function createAdminTools({ storage }) {
         state.feedback = state.feedback.filter(f => f.email !== e);
         state.errors.forEach(x => { if (x.email === e) x.email = ""; });
         delete state.limits[e];
+        delete state.badges[e];
+        delete state.ratings[e];
         state.waitlist = state.waitlist.filter(w => w.email !== e);
         save();
     }
@@ -195,14 +222,14 @@ function createAdminTools({ storage }) {
             announcement: state.announcement, flags, blocked: Object.keys(state.blocked),
             limits: state.limits, schedule: state.schedule,
             errors: state.errors, feedback: state.feedback,
-            waitlist: state.waitlist, about: about(), launchMail: launchMailOn()
+            waitlist: state.waitlist, about: about(), launchMail: launchMailOn(), rating: rating()
         };
     }
 
     return {
         load, flag, setFlag, setAnnouncement, setBlocked, setLimit, isBlocked, limitFor,
         setSchedule, takeDue, upcoming, logError, addFeedback, removeFeedback, forget, snapshot,
-        joinWaitlist, removeWaitlist, launchMailOn, setLaunchMail, pendingWaitlist, markSent, setAbout, about,
+        joinWaitlist, removeWaitlist, launchMailOn, setLaunchMail, pendingWaitlist, markSent, badge, markBadgeSent, claimBadge, rate, rating, setAbout, about,
         announcement: () => state.announcement,
         flush: () => writing
     };

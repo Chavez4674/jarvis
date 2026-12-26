@@ -136,6 +136,7 @@
         try { localStorage.setItem("jx.menuMore", extra.hidden ? "0" : "1"); } catch (e) { /* opcional */ }
     });
     nav.append(item("info", "Acerca de", function () { showAbout(); }));
+    nav.append(item("plan", "Calificar JARVIS", function () { showRating(); }, "sbRate"));
     nav.append(moreBtn, extra);
     // Solo visible para administradores (el servidor protege el panel).
     const adminItem = item("shield", "Panel de admin", function () { location.href = "/admin.html"; });
@@ -340,7 +341,40 @@
             menuOpen() ? closeMenu() : openMenu(row, user);
         });
         foot.appendChild(row);
+
+        if (user.founderPending) {
+            const claim = el("button", "sbClaim", "🏅 Reclama tu insignia");
+            claim.type = "button";
+            claim.addEventListener("click", async function () {
+                claim.disabled = true;
+                try {
+                    const res = await fetch("/api/insignia/enviar", {
+                        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    toast(res.ok ? "Te envié un correo a " + user.email + ". Ábrelo para reclamarla."
+                        : data.error || "No pude enviar el correo.");
+                } catch (e) {
+                    toast("Sin conexión. Intenta de nuevo.");
+                }
+                claim.disabled = false;
+            });
+            foot.appendChild(claim);
+        }
     }
+
+    // Al volver a la app (después de reclamar en el correo) aparece sola.
+    document.addEventListener("visibilitychange", async function () {
+        if (document.hidden || typeof currentUser === "undefined" || !currentUser || !currentUser.founderPending) return;
+        try {
+            const data = await (await fetch("/api/me", { credentials: "same-origin" })).json();
+            if (data.user && data.user.founder) {
+                Object.assign(currentUser, { founder: true, founderPending: false });
+                renderFoot();
+                toast("🏅 ¡Ya eres Fundador 2027!");
+            }
+        } catch (e) { /* se verá al recargar */ }
+    });
 
     // ---------- Plan activo (junto a tu nombre) ----------
 
@@ -652,6 +686,60 @@
         }).catch(function () { /* se queda "4.2" */ });
     }
 
+    // Calificación global con estrellas (promedio de todos los usuarios).
+    function showRating() {
+        const box = el("div", "rateBox");
+        const score = el("div", "rateScore", "…");
+        const total = el("p", "pmDialogText");
+        const stars = el("div", "rateStars");
+        stars.setAttribute("role", "group");
+        stars.setAttribute("aria-label", "Tu calificación");
+        const note = el("p", "pmDialogText");
+        const user = typeof currentUser !== "undefined" ? currentUser : null;
+
+        const buttons = [1, 2, 3, 4, 5].map(function (n) {
+            const b = el("button", "rateStar", "★");
+            b.type = "button";
+            b.disabled = !user;
+            b.setAttribute("aria-label", n + (n === 1 ? " estrella" : " estrellas"));
+            b.addEventListener("click", async function () {
+                try {
+                    const res = await fetch("/api/rating", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ stars: n })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) { note.textContent = data.error || "No se pudo guardar."; return; }
+                    paint(data);
+                    note.textContent = "¡Gracias! Puedes cambiarla cuando quieras.";
+                } catch (e) {
+                    note.textContent = "Sin conexión. Intenta de nuevo.";
+                }
+            });
+            stars.appendChild(b);
+            return b;
+        });
+
+        function paint(data) {
+            paintRateLabel(data);
+            score.textContent = data.count ? "★ " + data.average.toFixed(1) + " de 5" : "Sin calificaciones";
+            total.textContent = data.count
+                ? "Puntuación global · " + data.count + (data.count === 1 ? " voto" : " votos")
+                : "Sé la primera persona en calificar.";
+            buttons.forEach(function (b, i) {
+                b.classList.toggle("on", i < data.mine);
+                b.setAttribute("aria-pressed", String(i + 1 === data.mine));
+            });
+        }
+
+        note.textContent = user ? "Toca las estrellas para dar tu voto." : "Inicia sesión para votar.";
+        box.append(score, total, stars, note);
+        showDialog("Calificar JARVIS", [], box);
+
+        fetch("/api/rating").then(r => r.json()).then(paint)
+            .catch(function () { score.textContent = "No disponible"; });
+    }
+
     function showShortcuts() {
         showDialog("Atajos de teclado", [
             ["Ctrl + ,", "Abrir configuración"],
@@ -702,8 +790,15 @@
         showDialog("Obtén apps y extensiones", lines, extra);
     }
 
+    // La puntuación global se ve también en el menú.
+    function paintRateLabel(data) {
+        const label = nav.querySelector("#sbRate .sbLabel");
+        if (label) label.textContent = "Calificar JARVIS" + (data.count ? "  ★ " + data.average.toFixed(1) : "");
+    }
+
     async function refresh() {
         renderFoot();
+        fetch("/api/rating").then(r => r.json()).then(paintRateLabel).catch(function () {});
         try {
             chats = await api().list();
         } catch (e) {
