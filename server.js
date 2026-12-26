@@ -23,6 +23,7 @@ const { createProjects } = require("./projects-api");
 const { createMailer } = require("./mailer");
 const { createLaunchMail } = require("./launch-mail");
 const { createBadges, registerBadges } = require("./badge");
+const { createReferrals, registerReferrals } = require("./referrals");
 const { createEmailAuth } = require("./auth-email");
 const { LEGAL_VERSION } = require("./legal");
 const { createSummarizer } = require("./summary");
@@ -1094,6 +1095,13 @@ registerAdminTools(app, {
 
 const badges = createBadges({ tools: adminTools, mailer, storage, secret: sessionSecret, url: APP_URL });
 registerBadges(app, { badges, tools: adminTools, deps: { ensureAuth, jsonSmall, isRateLimited, url: APP_URL } });
+
+// Puntos por invitar. Con DOWNLOAD_PAGE_URL el enlace lleva a la página de descarga.
+registerReferrals(app, {
+    referrals: createReferrals({ storage, secret: sessionSecret }),
+    deps: { ensureAuth, jsonSmall, isRateLimited,
+            downloadUrl: (process.env.DOWNLOAD_PAGE_URL || APP_URL + "/").trim() }
+});
 
 // Correo a la lista de "Avísame" el día del lanzamiento. Solo cuando ya se
 // leyó el estado guardado.

@@ -50,7 +50,10 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         codes: new Map(),     // email -> código de acceso por correo
         connectors: new Map(),   // email -> Map(proveedor -> conector)
         connectorLog: new Map(), // email -> [eventos]
-        consents: new Map()      // "email|versión" -> aceptación de términos
+        consents: new Map(),     // "email|versión" -> aceptación de términos
+        refCodes: new Map(),     // email -> código de invitación
+        referrals: new Map(),    // huella del invitado -> email de quien invitó
+        redeems: new Set()       // "email|número de canje"
     };
 
     const memorySessions = new session.MemoryStore();
@@ -260,6 +263,22 @@ function createStorage({ databaseUrl, session, poolFactory }) {
 
                 -- Registro de que la persona aceptó los Términos y la Privacidad.
                 -- Solo guarda correo, versión y fechas (sin IP ni datos del dispositivo).
+                CREATE TABLE IF NOT EXISTS referral_codes (
+                    user_email TEXT PRIMARY KEY,
+                    code       TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS referrals (
+                    invited_hash  TEXT PRIMARY KEY,
+                    inviter_email TEXT NOT NULL,
+                    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE TABLE IF NOT EXISTS referral_redeems (
+                    user_email TEXT NOT NULL,
+                    n          INTEGER NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (user_email, n)
+                );
+
                 CREATE TABLE IF NOT EXISTS consents (
                     id          BIGSERIAL PRIMARY KEY,
                     user_email  TEXT NOT NULL,
@@ -664,6 +683,80 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         }
         const r = await pool.query("SELECT created_at FROM users WHERE email = $1", [email]);
         return r.rows[0] ? new Date(r.rows[0].created_at).getTime() : null;
+    }
+
+    // ---------- Invitaciones y puntos ----------
+
+    async function getReferralCode(email) {
+        if (!usePg()) return mem.refCodes.get(email) || null;
+        const r = await pool.query("SELECT code FROM referral_codes WHERE user_email = $1", [email]);
+        return r.rows[0] ? r.rows[0].code : null;
+    }
+
+    async function saveReferralCode(email, code) {
+        if (!usePg()) {
+            if (!mem.refCodes.has(email) && ![...mem.refCodes.values()].includes(code)) mem.refCodes.set(email, code);
+            return;
+        }
+        await pool.query(
+            "INSERT INTO referral_codes (user_email, code) VALUES ($1, $2) ON CONFLICT DO NOTHING", [email, code]);
+    }
+
+    async function findReferrer(code) {
+        if (!usePg()) {
+            const found = [...mem.refCodes].find(x => x[1] === code);
+            return found ? found[0] : null;
+        }
+        const r = await pool.query("SELECT user_email FROM referral_codes WHERE code = $1", [code]);
+        return r.rows[0] ? r.rows[0].user_email : null;
+    }
+
+    async function addReferral(invitedHash, inviter) {
+        if (!usePg()) {
+            if (mem.referrals.has(invitedHash)) return false;
+            mem.referrals.set(invitedHash, inviter);
+            return true;
+        }
+        const r = await pool.query(
+            "INSERT INTO referrals (invited_hash, inviter_email) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            [invitedHash, inviter]);
+        return r.rowCount > 0;
+    }
+
+    async function countReferrals(email) {
+        if (!usePg()) return [...mem.referrals.values()].filter(x => x === email).length;
+        const r = await pool.query("SELECT count(*) AS n FROM referrals WHERE inviter_email = $1", [email]);
+        return Number(r.rows[0].n);
+    }
+
+    async function countRedeems(email) {
+        if (!usePg()) return [...mem.redeems].filter(x => x.startsWith(email + "|")).length;
+        const r = await pool.query("SELECT count(*) AS n FROM referral_redeems WHERE user_email = $1", [email]);
+        return Number(r.rows[0].n);
+    }
+
+    async function addRedeem(email, n) {
+        if (!usePg()) {
+            const key = email + "|" + n;
+            if (mem.redeems.has(key)) return false;
+            mem.redeems.add(key);
+            return true;
+        }
+        const r = await pool.query(
+            "INSERT INTO referral_redeems (user_email, n) VALUES ($1, $2) ON CONFLICT DO NOTHING", [email, n]);
+        return r.rowCount > 0;
+    }
+
+    // Al borrar la cuenta se van su código y sus puntos. La huella de quien fue
+    // invitado se conserva (sin correo) para que no vuelva a contar.
+    async function clearReferrals(email) {
+        if (!usePg()) {
+            mem.refCodes.delete(email);
+            for (const [hash, inviter] of mem.referrals) if (inviter === email) mem.referrals.set(hash, "");
+            return;
+        }
+        await pool.query("DELETE FROM referral_codes WHERE user_email = $1", [email]);
+        await pool.query("UPDATE referrals SET inviter_email = '' WHERE inviter_email = $1", [email]);
     }
 
     // ---------- Verificación de correo ----------
@@ -1466,6 +1559,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         await clearMemory(email);
         await clearReminders(email);
         await clearConnectors(email);
+        await clearReferrals(email);
         if (!usePg()) {
             for (const [ep, sub] of mem.push) if (sub.email === email) mem.push.delete(ep);
             mem.users.delete(email);
@@ -1499,6 +1593,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         markEmailVerified, isEmailVerified,
         saveEmailCode, getEmailCode, countEmailCodeAttempt, deleteEmailCode,
         upsertUser, getUserCreatedAt,
+        getReferralCode, saveReferralCode, findReferrer, addReferral,
+        countReferrals, countRedeems, addRedeem,
         getSubscription,
         setSubscription,
         recordPayment,
