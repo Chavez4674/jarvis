@@ -26,12 +26,13 @@
 <div id="splash" class="splash" role="status" aria-live="polite">
     <img class="splashOrb" src="icon-any-192.png" alt="">
     <div class="splashTitle">JARVIS</div>
-    <div class="splashLogos" aria-hidden="true">
-        <img class="jxLogo l1" src="logo-inu.png" alt="">
-        <img class="jxLogo l2" src="logo-2027.png" alt="">
-    </div>
     <div class="loadBar" aria-hidden="true"><i></i></div>
     <div id="splashMsg" class="splashMsg">Iniciando...</div>
+    <div class="brandFoot" aria-hidden="true">
+        <img src="logo-inu.png" alt="">
+        <img src="logo-2027.png" alt="">
+        <span>DSW INU · 2027</span>
+    </div>
 </div>
 
 <div id="offlineBanner" class="offlineBanner" role="status">
@@ -40,28 +41,29 @@
 
 <div id="loginScreen" class="loginScreen hidden">
 
+    <div class="loginWrap">
+
+    <div class="loginHero">
+        <img class="loginOrb" src="icon-any-192.png" alt="">
+        <h1 class="logo loginLogo">JARVIS</h1>
+        <p class="loginTag">Tu asistente para estudiar y crear</p>
+        <ul class="loginPerks">
+            <li>Te explica tus tareas paso a paso</li>
+            <li>Hace cuestionarios para repasar</li>
+            <li>Lee fotos y documentos PDF</li>
+            <li>Crea páginas web e imágenes</li>
+        </ul>
+    </div>
+
     <div class="loginCard">
-
-        <div class="brandLogos">
-            <img class="jxLogo l1" src="logo-inu.png" alt="Logo INU">
-            <span class="logoDivider" aria-hidden="true"></span>
-            <img class="jxLogo l2" src="logo-2027.png" alt="Logo 2027">
-        </div>
-
-        <span class="logo loginLogo">JARVIS</span>
-        <h1 class="loginHeading">Te damos la bienvenida</h1>
-
-        <p id="loginIntro">Inicia sesión para usar el chat con IA (los demás comandos funcionan sin cuenta).</p>
 
         <div id="loginMain">
 
         <label class="consent" id="consentBox" for="termsCheck">
             <input type="checkbox" id="termsCheck">
             <span>
-                Acepto los <a href="/terminos.html" target="_blank" rel="noopener">Términos de uso</a>
-                y declaro conocer la <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad de JARVIS</a>
-                y la <a href="https://groq.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Política de privacidad de Groq</a>,
-                el proveedor de la IA.
+                Acepto los <a href="/terminos.html" target="_blank" rel="noopener">Términos</a>
+                y la <a href="/privacidad.html" target="_blank" rel="noopener">Privacidad</a>.
             </span>
         </label>
         <div id="consentHint" class="consentHint" role="alert" hidden>Marca la casilla para continuar con tu cuenta.</div>
@@ -80,7 +82,8 @@
         </a>
 
         <!-- Inicio con código por correo (account.js) -->
-        <form id="emailLogin" class="emailLogin" novalidate>
+        <button type="button" id="emailToggle" class="emailToggle" aria-controls="emailLogin" aria-expanded="false">Usar mi correo</button>
+        <form id="emailLogin" class="emailLogin collapsed" novalidate>
             <div class="loginOr"><span>o</span></div>
             <input id="loginEmail" type="email" inputmode="email" autocomplete="email"
                    placeholder="tucorreo@gmail.com" aria-label="Correo electrónico" maxlength="254" required>
@@ -113,22 +116,27 @@
 
         <div id="loginMsg" class="loginMsg" role="alert"></div>
 
-        <button
-            type="button"
-            class="googleBtn guestBtn"
-            onclick="continueWithoutLogin()">
+        <button type="button" class="guestLink" onclick="continueWithoutLogin()">
             Usar sin iniciar sesión
         </button>
 
         <p class="loginLegal">
-            Usar JARVIS sin cuenta también implica aceptar los
-            <a href="/terminos.html" target="_blank" rel="noopener">Términos de uso</a> y la
-            <a href="/privacidad.html" target="_blank" rel="noopener">Política de privacidad</a>.
+            Sin cuenta también aceptas los
+            <a href="/terminos.html" target="_blank" rel="noopener">Términos</a> y la
+            <a href="/privacidad.html" target="_blank" rel="noopener">Privacidad</a>.
         </p>
 
         <div id="loginError" class="loginError">
             Acceso denegado. Tu cuenta no está autorizada.
         </div>
+
+    </div>
+
+    <div class="brandFoot">
+        <img src="logo-inu.png" alt="Logo INU">
+        <img src="logo-2027.png" alt="Logo 2027">
+        <span>DSW INU · 2027</span>
+    </div>
 
     </div>
 

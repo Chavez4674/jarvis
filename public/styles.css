@@ -327,7 +327,7 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .loadBar{width:min(240px,64vw);height:4px;border-radius:4px;background:var(--line);overflow:hidden;position:relative}
 .loadBar i{position:absolute;inset:0;width:40%;border-radius:4px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:jxBar 1.3s ease-in-out infinite}
 .splashMsg{min-height:2.6em;transition:opacity .25s}
-.loginScreen .loginCard{animation:jxPop .6s .1s cubic-bezier(.2,.8,.2,1) both}
+.loginScreen .loginWrap{animation:jxPop .45s .36s cubic-bezier(.2,.8,.2,1) both}
 
 /* Esqueletos de carga (listas, plan, panel) */
 .skel{display:flex;flex-direction:column;gap:10px;padding:6px 0}
@@ -361,7 +361,7 @@ body.sbOpen .sbBackdrop{opacity:1;pointer-events:auto}
 .extrasSettings a.memBtn{display:inline-block;text-decoration:none;margin-top:6px}
 
 @media (prefers-reduced-motion:reduce){
-    .jxLogo,.sbLogos .jxLogo,.loadBar i,.skel i,.quotaChip,.memBox,.memRow,.extrasSettings,.loginScreen .loginCard{animation:none}
+    .jxLogo,.sbLogos .jxLogo,.loadBar i,.skel i,.quotaChip,.memBox,.memRow,.extrasSettings,.loginScreen .loginWrap{animation:none}
 }
 
 /* ===== Iconos de linea (reemplazan a los emojis) ===== */
