@@ -111,9 +111,12 @@
         }));
     }
     // Ayuda, comentarios, invitación y apuntes (community.js).
-    [["download", "Descargar apuntes (PDF)", "notes"], ["invite", "Invitar a un amigo", "invite"],
+    [["download", "Descargar apuntes (PDF)", "notes"], ["invite", "Invita y gana", "invite"],
      ["comment", "Enviar comentario", "feedback"], ["help", "Cómo usar JARVIS", "guide"]].forEach(function (x) {
-        extra.append(item(x[0], x[1], function () { if (window.JXCommunity) window.JXCommunity[x[2]](); }));
+        extra.append(item(x[0], x[1], function () {
+            if (x[2] === "invite" && window.JXReferrals) return window.JXReferrals.open();
+            if (window.JXCommunity) window.JXCommunity[x[2]]();
+        }));
     });
     const moreBtn = el("button", "sbItem sbMore");
     moreBtn.type = "button";

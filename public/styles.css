@@ -786,3 +786,6 @@ body.thinking .orbRing{animation-duration:2.5s}
 .rateStar{font-size:38px;line-height:1;padding:4px;color:#3a4653}
 .rateStar.on{color:#ffd23f}
 .rateStar:disabled{cursor:default}
+
+.refCard .memBtn{display:block;width:100%;margin:8px 0}
+.refCard .memBtn:disabled{opacity:.45}
