@@ -387,89 +387,73 @@ body:not(.chat) .projChip{display:none}
     overflow-y:auto;
     padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));
 }
+.loginScreen{display:flex;flex-direction:column}
+.loginScreen.hidden{display:none}
+/* En el login no hay menú lateral (en PC tapaba la pantalla). */
+body:has(#loginScreen:not(.hidden)) .sidebar,
+body:has(#loginScreen:not(.hidden)) .sbBackdrop{display:none}
+.loginWrap{width:100%;max-width:380px;margin:auto;display:flex;flex-direction:column;gap:18px}
+.loginOrb{display:block;width:76px;height:76px;margin:0 auto 12px;border-radius:22px;box-shadow:0 0 40px rgba(110,225,245,.18)}
+.loginScreen .loginLogo{display:block;margin:0;font-size:28px;letter-spacing:9px;padding-left:9px;color:var(--accent)}
+.loginTag{margin:6px 0 0;color:var(--text-dim);font-size:16px}
+.loginPerks{display:none}
 .loginScreen .loginCard{
-    max-width:400px;
-    margin:auto;
-    padding:32px 26px 24px;
+    max-width:none;
+    padding:22px 20px 16px;
     background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012)),var(--surface);
     border:1px solid var(--line);
-    border-radius:26px;
-    box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 1px rgba(110,225,245,.05) inset;
-}
-.loginScreen .brandLogos{
-    gap:16px;
-    margin-bottom:20px;
-}
-.loginScreen .brandLogos .jxLogo{
-    height:54px;
-    max-width:36%;
-    opacity:1;
-    filter:drop-shadow(0 4px 10px rgba(0,0,0,.4));
-}
-.logoDivider{
-    width:1px;
-    height:40px;
-    background:linear-gradient(180deg,transparent,var(--line),transparent);
-}
-.loginScreen .loginLogo{
-    font-size:26px;
-    letter-spacing:9px;
-    padding-left:9px;
-    color:var(--accent);
-}
-.loginHeading{
-    margin:10px 0 0;
-    font:700 22px/1.25 Inter,system-ui,sans-serif;
-    letter-spacing:-.01em;
-}
-.loginScreen .loginCard p#loginIntro{
-    margin:8px 0 22px;
-    font-size:15px;
-    line-height:1.5;
+    border-radius:24px;
+    box-shadow:0 24px 60px rgba(0,0,0,.5);
 }
 .loginScreen .googleBtn{
     min-height:48px;
     font:600 16px Inter,system-ui,sans-serif;
     box-shadow:0 1px 2px rgba(0,0,0,.3);
-    transition:transform .12s,box-shadow .2s,background .2s;
+    transition:transform .12s,box-shadow .2s;
 }
 .loginScreen .googleBtn:hover{box-shadow:0 6px 18px rgba(0,0,0,.35)}
 .loginScreen .googleBtn:active{transform:scale(.985)}
+.emailToggle{width:100%;min-height:46px;margin-top:10px;border:1px solid var(--line);border-radius:14px;color:var(--text);font:500 15px Inter,system-ui,sans-serif}
+.emailToggle:hover{border-color:rgba(110,225,245,.35)}
+.emailToggle[hidden]{display:none}
+.emailLogin.collapsed{display:none}
 .loginScreen .emailLogin input{min-height:48px}
 .loginScreen .emailBtn{min-height:48px}
-.loginScreen .guestBtn{
-    background:transparent;
-    color:var(--text-dim);
-    border:1px solid var(--line);
-    box-shadow:none;
-    margin-top:12px;
-    font-weight:500;
-}
-.loginScreen .guestBtn:hover{
-    color:var(--text);
-    border-color:rgba(110,225,245,.35);
-    box-shadow:none;
-}
-.loginScreen .loginCard p.loginLegal{
-    margin:22px 0 0;
-    padding-top:16px;
-    border-top:1px solid var(--line);
-    font-size:12.5px;
-    line-height:1.6;
-    color:var(--text-dim);
-}
-.loginLegal a{
-    color:var(--accent);
-    text-decoration:underline;
-    text-underline-offset:2px;
-    text-decoration-color:rgba(110,225,245,.4);
-}
-.loginLegal a:hover{text-decoration-color:var(--accent)}
+.guestLink{display:block;margin:14px auto 0;padding:6px;color:var(--text-dim);text-decoration:underline;text-underline-offset:3px;font:500 14px Inter,system-ui,sans-serif}
+.guestLink:hover{color:var(--text)}
+.loginScreen .loginCard p.loginLegal{margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--text-dim)}
+.loginLegal a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.loginScreen .loginMsg:not(.show){display:none}
 
-@media (max-width:380px){
-    .loginScreen .loginCard{padding:26px 18px 20px;border-radius:22px}
-    .loginScreen .brandLogos .jxLogo{height:46px}
-    .loginHeading{font-size:20px}
+/* Logos del instituto, pequeños y al pie (carga y login). */
+.brandFoot{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--text-dim);font:500 12px Inter,system-ui,sans-serif;letter-spacing:1px}
+.brandFoot img{height:26px;width:auto;border-radius:4px}
+.splash .brandFoot{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom))}
+
+/* PC: a la izquierda qué hace JARVIS, a la derecha el acceso. */
+@media (min-width:900px){
+    .loginWrap{max-width:860px;display:grid;grid-template-columns:1fr 380px;gap:28px 64px;align-items:center}
+    .loginHero{text-align:left}
+    .loginOrb{margin:0 0 18px;width:110px;height:110px;border-radius:30px}
+    .loginScreen .loginLogo{font-size:40px;padding-left:0}
+    .loginTag{font-size:22px;color:var(--text)}
+    .loginPerks{display:block;list-style:none;margin:22px 0 0;padding:0;color:var(--text-dim);font-size:16px}
+    .loginPerks li{margin:10px 0}
+    .loginPerks li::before{content:"✓";margin-right:10px;color:var(--accent)}
+    .loginWrap .brandFoot{grid-column:1/-1}
+}
+
+/* Celulares bajos: todo más junto para que no haya que desplazarse. */
+@media (max-width:899px) and (max-height:720px){
+    .loginWrap{gap:10px}
+    .loginOrb{width:48px;height:48px;border-radius:14px;margin-bottom:6px}
+    .loginScreen .loginLogo{font-size:22px}
+    .loginTag{font-size:14px;margin-top:2px}
+    .loginScreen .loginCard{padding:14px 14px 10px}
+    .consent{margin-bottom:10px;padding:9px 12px}
+    .loginScreen .googleBtn,.loginScreen .emailToggle{min-height:42px;padding-top:9px;padding-bottom:9px}
+    .guestLink{margin-top:6px}
+    .brandFoot img{height:20px}
 }
 
 /* ===== Login: casilla de aceptación ===== */

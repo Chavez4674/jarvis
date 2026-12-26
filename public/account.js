@@ -45,7 +45,17 @@ const codeInput = $id("codeInput");
 const boxes = Array.from(document.querySelectorAll("#codeBoxes span"));
 const resendBtn = $id("codeResend");
 const msg = $id("loginMsg");
-const intro = $id("loginIntro");
+const emailToggle = $id("emailToggle");
+
+// El correo queda escondido tras "Usar mi correo"; Google va primero.
+if (emailToggle) {
+    emailToggle.addEventListener("click", () => {
+        emailForm.classList.remove("collapsed");
+        emailToggle.setAttribute("aria-expanded", "true");
+        emailToggle.hidden = true;
+        emailInput.focus();
+    });
+}
 
 let email = "";
 let resendTimer = 0;
@@ -93,7 +103,6 @@ function paintBoxes() {
 
 function showCodeStep() {
     mainBox.hidden = true;
-    if (intro) intro.hidden = true;
     codeForm.hidden = false;
     $id("codeEmail").textContent = email;
     codeInput.value = "";
@@ -105,7 +114,7 @@ function showEmailStep() {
     clearInterval(resendTimer);
     codeForm.hidden = true;
     mainBox.hidden = false;
-    if (intro) intro.hidden = false;
+    if (emailToggle) emailToggle.click();
     say("");
     emailInput.focus();
 }
@@ -243,7 +252,10 @@ async function magicLink() {
 
 // Si el servidor no puede enviar correos, se oculta la opción.
 JX.loginOptions = function (data) {
-    if (emailForm && data && data.emailLogin === false) emailForm.hidden = true;
+    if (emailForm && data && data.emailLogin === false) {
+        emailForm.hidden = true;
+        if (emailToggle) emailToggle.hidden = true;
+    }
     // Entró con Google pero su cuenta aún no verificó el correo:
     // abrimos directo el paso del código y lo enviamos sin que escriba nada.
     if (emailForm && data && data.pendingEmail && data.emailLogin !== false && codeForm.hidden) {
