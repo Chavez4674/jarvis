@@ -161,6 +161,15 @@
 
         <p class="mt-note">Esta pantalla se actualiza sola. Tus chats guardados no se borran.</p>
 
+        <form id="mtWait" class="mt-wait hidden">
+            <label for="mtEmail">¿Quieres que te avisemos?</label>
+            <div class="mt-waitRow">
+                <input id="mtEmail" type="email" maxlength="200" autocomplete="email" placeholder="tu@correo.com" required>
+                <button type="submit" class="memBtn">Avísame</button>
+            </div>
+            <p id="mtWaitMsg" class="mt-waitMsg" role="status">Solo usaremos tu correo para avisarte del lanzamiento.</p>
+        </form>
+
         <button type="button" class="memBtn" id="mtCheck">Comprobar ahora</button>
         <button type="button" class="mt-link" id="mtAdmin">Soy administrador</button>
 

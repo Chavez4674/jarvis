@@ -94,6 +94,12 @@
         <button type="button" class="memBtn" id="lShow">Mostrar con otra fecha</button>
         <p class="muted">Los usuarios no podrán usar JARVIS hasta esa hora. Después se quita sola; para quitarla antes usa "Terminar mantenimiento".</p>
     </div>
+    <div class="card">
+        <h2>TE ESPERAN: <span id="wCount">0</span></h2>
+        <p class="muted">Correos dejados con el botón "Avísame". No se envía nada automático: cópialos y escríbeles (usa CCO).</p>
+        <button type="button" class="memBtn" id="wCopy">Copiar correos</button>
+        <ul id="waitlist" class="list"></ul>
+    </div>
 </section>
 
 <section id="tab-usuarios" class="hidden">
@@ -160,6 +166,17 @@
 </section>
 
 <section id="tab-sistema" class="hidden">
+    <form id="aboutForm" class="card form">
+        <h2>ACERCA DE (lo ven todos)</h2>
+        <label for="abFounder">Fundador</label>
+        <input id="abFounder" maxlength="100" placeholder="Tu nombre">
+        <label for="abCompany">Empresa creadora</label>
+        <input id="abCompany" maxlength="100" placeholder="Nombre de tu empresa o marca">
+        <label for="abDetails">Más información</label>
+        <textarea id="abDetails" maxlength="600" rows="4" placeholder="Historia, contacto, agradecimientos…"></textarea>
+        <button type="submit" class="memBtn">Guardar</button>
+        <p class="muted" id="abState"></p>
+    </form>
     <div class="card form">
         <h2>INTERRUPTORES</h2>
         <label><input type="checkbox" data-flag="search"> Búsqueda web</label>

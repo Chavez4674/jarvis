@@ -135,6 +135,7 @@
         setMore(extra.hidden);
         try { localStorage.setItem("jx.menuMore", extra.hidden ? "0" : "1"); } catch (e) { /* opcional */ }
     });
+    nav.append(item("info", "Acerca de", function () { showAbout(); }));
     nav.append(moreBtn, extra);
     // Solo visible para administradores (el servidor protege el panel).
     const adminItem = item("shield", "Panel de admin", function () { location.href = "/admin.html"; });
@@ -328,6 +329,7 @@
             el("span", "sbUserName", user.name || user.email || ""),
             planTag
         );
+        if (user.founder) info.appendChild(el("span", "sbFounder", "🏅 Fundador 2027"));
         const caret = el("span", "sbUserCaret");
         caret.appendChild(icon("chevron"));
         row.append(info, caret);
@@ -609,6 +611,10 @@
         if (model) ai.appendChild(el("p", "aboutModel", "Modelo activo: " + model));
         ai.appendChild(el("p", "aboutNote", "Puede equivocarse: revisa los datos importantes."));
 
+        if (typeof currentUser !== "undefined" && currentUser && currentUser.founder) {
+            box.appendChild(el("p", "aboutModel", "🏅 Eres Fundador 2027: te uniste en el primer mes."));
+        }
+
         // El creador
         const maker = section("El creador");
         const logos = el("div", "aboutLogos");
@@ -623,6 +629,11 @@
         try { who = (typeof creatorInfo === "string" && creatorInfo) || ""; } catch (e) { /* sin dato */ }
         if (who) maker.appendChild(el("p", "pmDialogText", who));
 
+        // Fundador y empresa: los escribe el admin en su panel.
+        const facts = el("ul", "aboutList");
+        const extraInfo = el("p", "pmDialogText");
+        maker.append(facts, extraInfo);
+
         const privacy = el("a", "aboutLink", "Política de privacidad");
         privacy.href = "privacidad.html";
         privacy.target = "_blank";
@@ -634,6 +645,10 @@
         // La versión real sale del servidor (package.json).
         fetch("/api/status").then(r => r.json()).then(function (d) {
             if (d && typeof d.version === "string" && d.version) ver.textContent = "Versión " + d.version;
+            const a = (d && d.about) || {};
+            [["Fundador", a.founder], ["Empresa creadora", a.company], ["Lanzamiento", "01/01/2027"]]
+                .forEach(x => { if (x[1]) facts.appendChild(el("li", null, x[0] + ": " + x[1])); });
+            extraInfo.textContent = a.details || "";
         }).catch(function () { /* se queda "4.2" */ });
     }
 

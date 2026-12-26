@@ -70,6 +70,7 @@ window.JXMaintenance = (function () {
                 { day: "2-digit", month: "2-digit", year: "2-digit" })
             : "JARVIS EN MANTENIMIENTO";
         $("mtTimes").classList.toggle("hidden", launch);
+        $("mtWait").classList.toggle("hidden", !launch);
         $("mtMessage").textContent = launch
             ? "El " + fullDate(info.until) + (info.message ? " — " + info.message : "")
             : (info && info.message) || "El sistema está recibiendo actualizaciones en este momento.";
@@ -111,6 +112,26 @@ window.JXMaintenance = (function () {
     }
 
     document.addEventListener("DOMContentLoaded", function () {
+        $("mtWait").addEventListener("submit", async function (ev) {
+            ev.preventDefault();
+            const msg = $("mtWaitMsg");
+            const button = this.querySelector("button");
+            button.disabled = true;
+            try {
+                const res = await fetch("/api/waitlist", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email: $("mtEmail").value })
+                });
+                const data = await res.json().catch(() => ({}));
+                msg.textContent = res.ok ? "✅ ¡Listo! Quedaste en la lista."
+                    : data.error || "No pude guardar tu correo. Intenta de nuevo.";
+            } catch (e) {
+                msg.textContent = "Sin conexión. Intenta de nuevo.";
+            }
+            button.disabled = false;
+        });
+
         $("mtCheck").addEventListener("click", async function () {
             this.disabled = true;
             this.textContent = "Comprobando…";

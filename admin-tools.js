@@ -9,6 +9,8 @@ const KEY = "admin_tools";
 const FLAGS = ["search", "vision", "quiz"];
 const MAX_ERRORS = 100;
 const MAX_FEEDBACK = 200;
+const MAX_WAITLIST = 5000;
+const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const SOON_MS = 30 * 60 * 1000;
 const MAX_AHEAD_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -26,7 +28,8 @@ function redact(text) {
 }
 
 function empty() {
-    return { announcement: null, flags: {}, blocked: {}, limits: {}, schedule: null, errors: [], feedback: [] };
+    return { announcement: null, flags: {}, blocked: {}, limits: {}, schedule: null, errors: [], feedback: [],
+        waitlist: [], about: { founder: "", company: "", details: "" } };
 }
 
 function createAdminTools({ storage }) {
@@ -135,12 +138,39 @@ function createAdminTools({ storage }) {
         save();
     }
 
+    // Lista de espera del lanzamiento ("Avísame").
+    function joinWaitlist(who) {
+        const e = email(who);
+        if (!EMAIL_RE.test(e)) return false;
+        if (!state.waitlist.some(w => w.email === e)) {
+            if (state.waitlist.length >= MAX_WAITLIST) return false;
+            state.waitlist.push({ email: e, at: Date.now() });
+            save();
+        }
+        return true;
+    }
+
+    function removeWaitlist(who) {
+        const e = email(who);
+        state.waitlist = state.waitlist.filter(w => w.email !== e);
+        save();
+    }
+
+    // Datos de "Acerca de" que escribe el administrador.
+    function setAbout(b) {
+        state.about = {
+            founder: clean(b.founder, 100), company: clean(b.company, 100), details: clean(b.details, 600)
+        };
+        save();
+    }
+
     // Al borrar la cuenta se van sus textos; el bloqueo se conserva.
     function forget(who) {
         const e = email(who);
         state.feedback = state.feedback.filter(f => f.email !== e);
         state.errors.forEach(x => { if (x.email === e) x.email = ""; });
         delete state.limits[e];
+        state.waitlist = state.waitlist.filter(w => w.email !== e);
         save();
     }
 
@@ -150,13 +180,15 @@ function createAdminTools({ storage }) {
         return {
             announcement: state.announcement, flags, blocked: Object.keys(state.blocked),
             limits: state.limits, schedule: state.schedule,
-            errors: state.errors, feedback: state.feedback
+            errors: state.errors, feedback: state.feedback,
+            waitlist: state.waitlist, about: state.about
         };
     }
 
     return {
         load, flag, setFlag, setAnnouncement, setBlocked, setLimit, isBlocked, limitFor,
         setSchedule, takeDue, upcoming, logError, addFeedback, removeFeedback, forget, snapshot,
+        joinWaitlist, removeWaitlist, setAbout, about: () => state.about,
         announcement: () => state.announcement,
         flush: () => writing
     };
@@ -212,6 +244,27 @@ function registerAdminTools(app, { tools, deps }) {
     app.post("/api/admin/feedback/delete", ...admin, (req, res) => {
         tools.removeFeedback(String((req.body || {}).id || ""));
         reply(res, true);
+    });
+
+    app.post("/api/admin/waitlist/delete", ...admin, (req, res) => {
+        tools.removeWaitlist((req.body || {}).email);
+        reply(res, true);
+    });
+
+    app.post("/api/admin/about", ...admin, (req, res) => {
+        tools.setAbout(req.body || {});
+        reply(res, true);
+    });
+
+    // Público: se usa desde la pantalla de cuenta regresiva, sin sesión.
+    app.post("/api/waitlist", jsonSmall, async (req, res) => {
+        if (await isRateLimited("waitlist:" + req.ip, 5)) {
+            return res.status(429).json({ ok: false, error: "Espera un momento e intenta de nuevo." });
+        }
+        if (!tools.joinWaitlist((req.body || {}).email)) {
+            return res.status(400).json({ ok: false, error: "Escribe un correo válido." });
+        }
+        res.json({ ok: true });
     });
 
     app.post("/api/feedback", ensureAuth, jsonSmall, async (req, res) => {

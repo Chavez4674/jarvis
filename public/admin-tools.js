@@ -71,6 +71,46 @@
         if (!items.length) list.appendChild(el("li", null, "Todavía no hay comentarios."));
     }
 
+    let waiting = [];
+
+    function paintWaitlist(items) {
+        waiting = items.map(w => w.email);
+        $("wCount").textContent = items.length;
+        const list = $("waitlist");
+        list.textContent = "";
+        items.slice().reverse().forEach(function (w) {
+            const li = el("li");
+            li.append(el("div", null, w.email), el("div", "muted", date(w.at)));
+            const row = el("div", "row");
+            row.appendChild(button("Quitar", () => send("/api/admin/waitlist/delete", { email: w.email })));
+            li.appendChild(row);
+            list.appendChild(li);
+        });
+        if (!items.length) list.appendChild(el("li", null, "Todavía nadie."));
+    }
+
+    function paintAbout(about) {
+        [["abFounder", "founder"], ["abCompany", "company"], ["abDetails", "details"]].forEach(function (x) {
+            if (document.activeElement !== $(x[0])) $(x[0]).value = about[x[1]] || "";
+        });
+    }
+
+    $("wCopy").addEventListener("click", async function () {
+        try {
+            await navigator.clipboard.writeText(waiting.join(", "));
+            this.textContent = "¡Copiados!";
+        } catch (e) {
+            prompt("Copia los correos:", waiting.join(", "));
+        }
+    });
+    $("aboutForm").addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        const ok = await send("/api/admin/about", {
+            founder: $("abFounder").value, company: $("abCompany").value, details: $("abDetails").value
+        });
+        $("abState").textContent = ok ? "Guardado." : "No se pudo guardar.";
+    });
+
     function paint(data) {
         if (data.daily) {
             chart("chartMessages", data.daily, "messages");
@@ -87,6 +127,8 @@
             "Sin errores registrados. 🎉");
         paintRestricted(data);
         paintFeedback(data.feedback);
+        paintWaitlist(data.waitlist || []);
+        paintAbout(data.about || {});
     }
 
     async function load() {
