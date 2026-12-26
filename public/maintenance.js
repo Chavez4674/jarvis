@@ -42,8 +42,19 @@ window.JXMaintenance = (function () {
 
         if (info && info.launch) {
             $("mtLabel").textContent = "Falta";
-            $("mtCount").textContent = remaining > 0 ? left(remaining) : "¡Ya casi!";
+            $("mtCount").textContent = "¡Ya casi!";
+            $("mtCount").classList.toggle("hidden", remaining > 0);
+            $("mtUnits").classList.toggle("hidden", remaining <= 0);
+            const s = Math.max(0, Math.ceil(remaining / 1000));
+            const pad = n => String(n).padStart(2, "0");
+            $("mtD").textContent = Math.floor(s / 86400);
+            $("mtH").textContent = pad(Math.floor(s / 3600) % 24);
+            $("mtM").textContent = pad(Math.floor(s / 60) % 60);
+            $("mtS").textContent = pad(s % 60);
         } else {
+
+        $("mtCount").classList.remove("hidden");
+        $("mtUnits").classList.add("hidden");
 
         $("mtLabel").textContent = !until
             ? "Tiempo estimado"

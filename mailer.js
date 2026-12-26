@@ -48,6 +48,37 @@ Vence en ${minutes} minutos. Si no fuiste tú, ignora este correo:<br>nadie pued
     return { subject, text, html };
 }
 
+function launchEmail(url) {
+    const subject = "¡JARVIS ya está disponible! 🎉";
+    const text = "¡Feliz 2027! JARVIS ya está disponible. Entra aquí: " + url +
+        "\n\nRecibes este correo porque tocaste «Avísame». Es el único que te enviaremos por ese motivo.";
+    const html = `<!DOCTYPE html>
+<html lang="es"><body style="margin:0;padding:32px 12px;background:#090c10;font-family:Arial,Helvetica,sans-serif;text-align:center">
+<div style="max-width:440px;margin:0 auto;padding:32px 28px;background:#0f1419;border:1px solid #1f2a33;border-radius:18px">
+<div style="font-size:24px;letter-spacing:8px;font-weight:bold;color:#6ee1f5">JARVIS</div>
+<p style="color:#ffffff;font-size:20px;font-weight:bold">¡Feliz 2027! Ya estamos disponibles</p>
+<p style="color:#cfd8de;font-size:15px;line-height:1.5">Tu asistente para estudiar y crear. Entra en enero y sé Fundador 2027.</p>
+<p><a href="${escapeHtml(url)}" style="display:inline-block;padding:13px 26px;border-radius:12px;background:#6ee1f5;color:#06101a;font-weight:bold;font-size:16px;text-decoration:none">Entrar a JARVIS</a></p>
+<p style="color:#8a96a0;font-size:12px;line-height:1.5">Recibes este correo porque tocaste «Avísame».<br>Es el único que te enviaremos por ese motivo.</p>
+</div></body></html>`;
+    return { subject, text, html };
+}
+
+function badgeEmail(url) {
+    const subject = "🏅 Reclama tu insignia Fundador 2027";
+    const text = "¡Gracias por estar desde el principio! Reclama tu insignia Fundador 2027 aquí: " + url;
+    const html = `<!DOCTYPE html>
+<html lang="es"><body style="margin:0;padding:32px 12px;background:#090c10;font-family:Arial,Helvetica,sans-serif;text-align:center">
+<div style="max-width:440px;margin:0 auto;padding:32px 28px;background:#0f1419;border:1px solid #1f2a33;border-radius:18px">
+<div style="font-size:56px">🏅</div>
+<p style="color:#ffd23f;font-size:22px;font-weight:bold">Fundador 2027</p>
+<p style="color:#cfd8de;font-size:15px;line-height:1.5">Estuviste en JARVIS desde el principio. Reclama tu insignia:</p>
+<p><a href="${escapeHtml(url)}" style="display:inline-block;padding:13px 26px;border-radius:12px;background:#ffd23f;color:#06101a;font-weight:bold;font-size:16px;text-decoration:none">Reclamar insignia</a></p>
+<p style="color:#8a96a0;font-size:12px">No compartas este enlace: es solo para tu cuenta.</p>
+</div></body></html>`;
+    return { subject, text, html };
+}
+
 function createMailer(env) {
 
     const from = env.EMAIL_FROM || (env.SMTP_USER ? "JARVIS <" + env.SMTP_USER + ">" : "");
@@ -143,8 +174,26 @@ function createMailer(env) {
                 return;
             }
             await send(to, codeEmail(code, minutes, link));
+        },
+
+        async sendLaunch(to, url) {
+            if (provider === "none") {
+                if (production) throw new Error("No hay proveedor de correo configurado.");
+                console.log("📧 [modo desarrollo] Aviso de lanzamiento para " + to);
+                return;
+            }
+            await send(to, launchEmail(url));
+        },
+
+        async sendBadge(to, url) {
+            if (provider === "none") {
+                if (production) throw new Error("No hay proveedor de correo configurado.");
+                console.log("📧 [modo desarrollo] Insignia para " + to + " -> " + url);
+                return;
+            }
+            await send(to, badgeEmail(url));
         }
     };
 }
 
-module.exports = { createMailer, codeEmail };
+module.exports = { createMailer, codeEmail, launchEmail };

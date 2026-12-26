@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 
+<script src="theme.js"></script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="claude2.css">
 </head>
@@ -155,6 +156,12 @@
         <div class="mt-box">
             <span class="mt-label" id="mtLabel">Tiempo restante estimado</span>
             <b class="mt-count" id="mtCount">—</b>
+            <div class="mt-units hidden" id="mtUnits">
+                <div><b id="mtD">0</b><span>días</span></div>
+                <div><b id="mtH">00</b><span>horas</span></div>
+                <div><b id="mtM">00</b><span>min</span></div>
+                <div><b id="mtS">00</b><span>seg</span></div>
+            </div>
             <div class="mt-track" id="mtTrack"><div class="mt-fill" id="mtFill"></div></div>
             <dl class="mt-times" id="mtTimes">
                 <div><dt>Comenzó</dt><dd id="mtStart">—</dd></div>
@@ -331,6 +338,19 @@
 
     <div class="setting">
 
+        <label for="accentColor">Color</label>
+
+        <select id="accentColor">
+            <option value="celeste">Celeste</option>
+            <option value="verde">Verde</option>
+            <option value="morado">Morado</option>
+            <option value="promo">Promoción 2027</option>
+        </select>
+
+    </div>
+
+    <div class="setting">
+
         <label>Personalidad</label>
 
         <select id="personality">
@@ -451,6 +471,7 @@
 <script src="claude2.js"></script>
 <script src="consent.js"></script>
 <script src="account.js"></script>
+<script src="fx.js"></script>
 <script src="connectors.js"></script>
 
 </body>

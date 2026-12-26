@@ -87,6 +87,7 @@
             list.appendChild(li);
         });
         if (!items.length) list.appendChild(el("li", null, "Todavía nadie."));
+        $("wState").textContent = "Enviados: " + items.filter(w => w.sentAt).length + " de " + items.length;
     }
 
     function paintAbout(about) {
@@ -102,6 +103,15 @@
         } catch (e) {
             prompt("Copia los correos:", waiting.join(", "));
         }
+    });
+    $("wAuto").addEventListener("change", async function () {
+        if (!await send("/api/admin/launch-mail", { enabled: this.checked })) this.checked = !this.checked;
+    });
+    $("wTest").addEventListener("click", async function () {
+        this.disabled = true;
+        const ok = await send("/api/admin/launch-mail/test", {});
+        this.textContent = ok ? "Enviado: revisa tu correo" : "No se pudo enviar";
+        this.disabled = false;
     });
     $("aboutForm").addEventListener("submit", async function (ev) {
         ev.preventDefault();
@@ -128,6 +138,7 @@
         paintRestricted(data);
         paintFeedback(data.feedback);
         paintWaitlist(data.waitlist || []);
+        $("wAuto").checked = data.launchMail !== false;
         paintAbout(data.about || {});
     }
 
