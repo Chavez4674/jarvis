@@ -38,22 +38,22 @@ test("solo cuenta quien es nuevo, distinto y usa JARVIS, una sola vez", async ()
     assert.strictEqual(await friend("b@example.com"), "used");
 });
 
-test("5 puntos dan 7 días de Pro una sola vez aunque se toque dos veces", async () => {
+test("al quinto amigo se activan solos 7 días de Pro, una sola vez", async () => {
     const { storage, referrals, friend } = await setup();
-    assert.strictEqual((await referrals.redeem("ana@example.com")).result, "points");
-    for (let i = 0; i < 5; i++) assert.strictEqual(await friend("amigo" + i + "@example.com"), "ok");
-    const results = await Promise.all([referrals.redeem("ana@example.com"), referrals.redeem("ana@example.com")]);
-    assert.strictEqual(results.filter(r => r.result === "ok").length, 1);
+    for (let i = 0; i < 4; i++) assert.strictEqual(await friend("amigo" + i + "@example.com"), "ok");
+    assert.strictEqual(await storage.getSubscription("ana@example.com"), null);
+    assert.strictEqual(await friend("amigo4@example.com"), "ok");
     const sub = await storage.getSubscription("ana@example.com");
     assert.strictEqual(sub.plan, "pro");
     assert.strictEqual(sub.active, true);
     assert.strictEqual((await referrals.status("ana@example.com")).points, 0);
+    assert.strictEqual((await referrals.redeem("ana@example.com")).result, "points");
 });
 
 test("no pisa un plan pagado", async () => {
     const { storage, referrals, friend } = await setup();
-    for (let i = 0; i < 5; i++) await friend("p" + i + "@example.com");
     await storage.setSubscription("ana@example.com", { plan: "premium", status: "active", provider: "paddle" });
+    for (let i = 0; i < 5; i++) await friend("p" + i + "@example.com");
     assert.strictEqual((await referrals.redeem("ana@example.com")).result, "plan");
     assert.strictEqual((await storage.getSubscription("ana@example.com")).plan, "premium");
 });

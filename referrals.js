@@ -69,7 +69,10 @@ function createReferrals({ storage, secret, env = process.env }) {
         if (!created || Date.now() - created > newMs) return "old";
         const used = await storage.getWindow(email);
         if (!used || !(used.used > 0)) return "pending";
-        return await storage.addReferral(fingerprint(email), inviter) ? "ok" : "used";
+        if (!await storage.addReferral(fingerprint(email), inviter)) return "used";
+        // Al completar la meta, el premio se aplica solo en la cuenta de quien invitó.
+        await redeem(inviter).catch(e => console.error("Premio por invitar:", e.message));
+        return "ok";
     }
 
     // result: ok | points | max | plan
