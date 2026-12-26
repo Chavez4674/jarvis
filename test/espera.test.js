@@ -23,4 +23,5 @@ test("acerca de: guarda solo texto recortado", () => {
 
 test("acerca de: el fundador por defecto es Jason Chavez", () => {
     assert.strictEqual(tools().about().founder, "Jason Chavez");
+    assert.strictEqual(tools().about().company, "DSW INU");
 });

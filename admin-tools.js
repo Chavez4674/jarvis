@@ -9,7 +9,8 @@ const KEY = "admin_tools";
 const FLAGS = ["search", "vision", "quiz"];
 const MAX_ERRORS = 100;
 const MAX_FEEDBACK = 200;
-const FOUNDER = "Jason Chavez"; // si el panel lo deja vacío
+const FOUNDER = "Jason Chavez"; // estos dos salen si el panel los deja vacíos
+const COMPANY = "DSW INU";
 const MAX_WAITLIST = 5000;
 const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 const SOON_MS = 30 * 60 * 1000;
@@ -158,7 +159,8 @@ function createAdminTools({ storage }) {
     }
 
     // Datos de "Acerca de" que escribe el administrador.
-    const about = () => ({ ...state.about, founder: state.about.founder || FOUNDER });
+    const about = () => ({ ...state.about, founder: state.about.founder || FOUNDER,
+        company: state.about.company || COMPANY });
 
     function setAbout(b) {
         state.about = {
