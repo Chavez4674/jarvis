@@ -8,6 +8,25 @@ window.JXReferrals = (function () {
     const fromUrl = (new URLSearchParams(location.search).get("ref") || "").toUpperCase();
     if (/^[A-Z2-9]{8}$/.test(fromUrl)) write(fromUrl);
 
+    // Campo del inicio de sesión: se guarda y se usa cuando la cuenta ya exista.
+    const field = document.getElementById("inviteCode");
+    if (field) {
+        const hint = document.getElementById("inviteHint");
+        const show = function () {
+            const v = field.value;
+            hint.textContent = !v ? ""
+                : /^[A-Z2-9]{8}$/.test(v) ? "Código guardado. Se aplica al crear tu cuenta nueva."
+                : "El código tiene 8 letras y números.";
+        };
+        field.value = read() || "";
+        show();
+        field.addEventListener("input", function () {
+            field.value = field.value.toUpperCase().replace(/[^A-Z2-9]/g, "");
+            write(/^[A-Z2-9]{8}$/.test(field.value) ? field.value : null);
+            show();
+        });
+    }
+
     function el(tag, cls, text) {
         const n = document.createElement(tag);
         if (cls) n.className = cls;

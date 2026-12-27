@@ -69,6 +69,13 @@
         </label>
         <div id="consentHint" class="consentHint" role="alert" hidden>Marca la casilla para continuar con tu cuenta.</div>
 
+        <!-- Código de invitación (opcional, referrals.js) -->
+        <div class="inviteLogin">
+            <input id="inviteCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                   placeholder="Código de invitación (opcional)" aria-label="Código de invitación (opcional)" aria-describedby="inviteHint">
+            <small id="inviteHint" role="status"></small>
+        </div>
+
         <a class="googleBtn" href="/auth/google">
 
             <svg viewBox="0 0 48 48">
