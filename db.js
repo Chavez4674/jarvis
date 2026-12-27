@@ -53,7 +53,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         consents: new Map(),     // "email|versión" -> aceptación de términos
         refCodes: new Map(),     // email -> código de invitación
         referrals: new Map(),    // huella del invitado -> email de quien invitó
-        redeems: new Set()       // "email|número de canje"
+        redeems: new Map()       // "email|número de canje" -> { email, item, cost, at }
     };
 
     const memorySessions = new session.MemoryStore();
@@ -278,6 +278,8 @@ function createStorage({ databaseUrl, session, poolFactory }) {
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                     PRIMARY KEY (user_email, n)
                 );
+                ALTER TABLE referral_redeems ADD COLUMN IF NOT EXISTS item TEXT NOT NULL DEFAULT 'pro7';
+                ALTER TABLE referral_redeems ADD COLUMN IF NOT EXISTS cost INTEGER NOT NULL DEFAULT 5;
 
                 CREATE TABLE IF NOT EXISTS consents (
                     id          BIGSERIAL PRIMARY KEY,
@@ -729,22 +731,36 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         return Number(r.rows[0].n);
     }
 
-    async function countRedeems(email) {
-        if (!usePg()) return [...mem.redeems].filter(x => x.startsWith(email + "|")).length;
-        const r = await pool.query("SELECT count(*) AS n FROM referral_redeems WHERE user_email = $1", [email]);
-        return Number(r.rows[0].n);
+    async function listRedeems(email) {
+        if (!usePg()) return [...mem.redeems.values()].filter(x => x.email === email);
+        const r = await pool.query(
+            "SELECT item, cost, created_at FROM referral_redeems WHERE user_email = $1", [email]);
+        return r.rows.map(x => ({ item: x.item, cost: x.cost, at: new Date(x.created_at).getTime() }));
     }
 
-    async function addRedeem(email, n) {
+    async function addRedeem(email, n, item, cost) {
         if (!usePg()) {
             const key = email + "|" + n;
             if (mem.redeems.has(key)) return false;
-            mem.redeems.add(key);
+            mem.redeems.set(key, { email, item, cost, at: Date.now() });
             return true;
         }
         const r = await pool.query(
-            "INSERT INTO referral_redeems (user_email, n) VALUES ($1, $2) ON CONFLICT DO NOTHING", [email, n]);
+            "INSERT INTO referral_redeems (user_email, n, item, cost) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+            [email, n, item, cost]);
         return r.rowCount > 0;
+    }
+
+    async function removeRedeem(email, n) {
+        if (!usePg()) { mem.redeems.delete(email + "|" + n); return; }
+        await pool.query("DELETE FROM referral_redeems WHERE user_email = $1 AND n = $2", [email, n]);
+    }
+
+    // Recarga de la tienda: borra la ventana vigente de mensajes o de búsquedas.
+    async function resetUsageWindow(email, kind) {
+        const key = kind === "search" ? searchKey(email) : email;
+        if (!usePg()) { mem.windows.delete(key); return; }
+        await pool.query("DELETE FROM usage_window WHERE user_email = $1", [key]);
     }
 
     // Al borrar la cuenta se van su código y sus puntos. La huella de quien fue
@@ -1594,7 +1610,7 @@ function createStorage({ databaseUrl, session, poolFactory }) {
         saveEmailCode, getEmailCode, countEmailCodeAttempt, deleteEmailCode,
         upsertUser, getUserCreatedAt,
         getReferralCode, saveReferralCode, findReferrer, addReferral,
-        countReferrals, countRedeems, addRedeem,
+        countReferrals, listRedeems, addRedeem, removeRedeem, resetUsageWindow,
         getSubscription,
         setSubscription,
         recordPayment,

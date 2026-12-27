@@ -111,7 +111,7 @@
         }));
     }
     // Ayuda, comentarios, invitación y apuntes (community.js).
-    [["download", "Descargar apuntes (PDF)", "notes"], ["invite", "Invita y gana", "invite"],
+    [["download", "Descargar apuntes (PDF)", "notes"], ["invite", "Tienda de puntos", "invite"],
      ["comment", "Enviar comentario", "feedback"], ["help", "Cómo usar JARVIS", "guide"]].forEach(function (x) {
         extra.append(item(x[0], x[1], function () {
             if (x[2] === "invite" && window.JXReferrals) return window.JXReferrals.open();

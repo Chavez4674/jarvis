@@ -789,3 +789,8 @@ body.thinking .orbRing{animation-duration:2.5s}
 
 .refCard .memBtn{display:block;width:100%;margin:8px 0}
 .refCard .memBtn:disabled{opacity:.45}
+.refCard{max-height:85vh;overflow-y:auto}
+.shopItem{display:flex;align-items:center;gap:10px;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.shopItem strong,.shopItem span{display:block}
+.shopItem span{font-size:.8rem}
+.shopItem .memBtn{width:auto;flex:none;margin:0}
