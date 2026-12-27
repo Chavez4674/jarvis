@@ -26,7 +26,7 @@ window.JXReferrals = (function () {
         const data = await api("/api/referrals/claim", { code });
         // Si ya contó o nunca podrá contar, no se vuelve a intentar.
         if (["ok", "invalid", "self", "old", "used"].includes(data.result)) write(null);
-        else if (data.result === "pending") write(code);
+        else if (data.result === "pending" || data.result === "noaccount") write(code);
         return data;
     }
 
@@ -70,7 +70,7 @@ window.JXReferrals = (function () {
             b.addEventListener("click", fn);
             return b;
         };
-        const share = button("Compartir mi enlace", async function () {
+        const share = button("📤 Invitar a mis amigos", async function () {
             if (navigator.share) {
                 try { await navigator.share({ title: "JARVIS", text: "Prueba JARVIS. Mi código: " + s.code, url: s.link }); return; }
                 catch (e) { if (e.name === "AbortError") return; }
@@ -78,7 +78,37 @@ window.JXReferrals = (function () {
             try { await navigator.clipboard.writeText(s.link); msg.textContent = "Enlace copiado."; }
             catch (e) { msg.textContent = s.link; }
         });
-        const points = el("h4", "", "Tus puntos: " + s.points);
+        share.className = "memBtn invShare";
+
+        // Resumen: puntos, amigos que ya contaron y avance al siguiente premio.
+        const hero = el("div", "invHero");
+        const next = s.items.filter(function (i) { return i.cost > s.points; })
+            .sort(function (a, b) { return a.cost - b.cost; })[0];
+        const bar = el("progress");
+        bar.max = next ? next.cost : 1;
+        bar.value = next ? s.points : 1;
+        bar.setAttribute("aria-label", "Avance al siguiente premio");
+        hero.append(
+            el("div", "invPoints", String(s.points)),
+            el("div", "muted", s.points === 1 ? "punto disponible" : "puntos disponibles"),
+            bar,
+            el("div", "muted", next ? (next.cost - s.points === 1 ? "Te falta 1 punto" : "Te faltan " + (next.cost - s.points) + " puntos") + " para: " + next.name
+                : "Ya puedes canjear cualquier premio"),
+            el("div", "invFriends", "👥 Amigos que ya contaron: " + s.invited)
+        );
+
+        const copy = button("Copiar", async function () {
+            try { await navigator.clipboard.writeText(s.code); msg.textContent = "Código copiado."; }
+            catch (e) { msg.textContent = "Tu código es " + s.code; }
+        });
+        const codeBox = el("div", "invCode");
+        codeBox.append(el("strong", "", s.code), copy);
+
+        const steps = el("ol", "invSteps");
+        ["Comparte tu enlace o tu código.",
+         "Tu amigo crea su cuenta y verifica su correo.",
+         "Manda su primer mensaje y ganas 1 punto."].forEach(function (x) { steps.appendChild(el("li", "", x)); });
+
         const shop = el("div");
         s.items.forEach(function (item) {
             const row = el("div", "shopItem");
@@ -112,12 +142,11 @@ window.JXReferrals = (function () {
         });
 
         card.append(
-            points, shop,
-            el("h4", "", "Gana puntos"),
-            el("p", "", "1 punto por cada persona nueva que cree su cuenta con tu código y use JARVIS."),
-            el("p", "cmLink", "Tu código: " + s.code),
-            share, el("p", "muted", "¿Te invitaron?"), input, use
+            hero, share, codeBox, steps,
+            el("h4", "", "Canjea tus puntos"), shop,
+            el("p", "muted", "¿Te invitaron? Escribe su código:"), input, use
         );
+        msg.scrollIntoView({ block: "nearest" });
     }
 
     return { open };

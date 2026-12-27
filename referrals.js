@@ -16,12 +16,12 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // Premios de la tienda. Cambia aquí precios, días o nombres.
 const ITEMS = [
-    { id: "mensajes", cost: 1, name: "Recarga de mensajes", detail: "Restablece tu límite de uso al instante.", reset: "messages" },
+    { id: "mensajes", cost: 2, name: "Recarga de mensajes", detail: "Restablece tu límite de uso al instante.", reset: "messages" },
     { id: "busquedas", cost: 1, name: "Recarga de búsquedas", detail: "Restablece tus búsquedas web al instante.", reset: "search" },
-    { id: "pro3", cost: 3, name: "3 días de Jarvis Pro", detail: "Para probar Pro.", plan: "pro", days: 3 },
-    { id: "pro7", cost: 5, name: "7 días de Jarvis Pro", detail: "Una semana completa.", plan: "pro", days: 7 },
-    { id: "ultra3", cost: 10, name: "3 días de Ultra Max", detail: "Sin límite de uso ni búsquedas.", plan: "premium", days: 3 },
-    { id: "pro30", cost: 18, name: "30 días de Jarvis Pro", detail: "Un mes completo.", plan: "pro", days: 30 }
+    { id: "pro3", cost: 5, name: "3 días de Jarvis Pro", detail: "Para probar Pro.", plan: "pro", days: 3 },
+    { id: "pro7", cost: 10, name: "7 días de Jarvis Pro", detail: "Una semana completa.", plan: "pro", days: 7 },
+    { id: "ultra3", cost: 20, name: "3 días de Ultra Max", detail: "Sin límite de uso ni búsquedas.", plan: "premium", days: 3 },
+    { id: "pro30", cost: 35, name: "30 días de Jarvis Pro", detail: "Un mes completo.", plan: "pro", days: 30 }
 ];
 
 function intEnv(env, name, fallback) {
@@ -71,15 +71,18 @@ function createReferrals({ storage, secret, env = process.env }) {
         };
     }
 
-    // result: ok | pending (aún no usa JARVIS) | invalid | self | old | used
-    async function claim(email, rawCode) {
+    // result: ok | noaccount | pending (aún no usa JARVIS) | invalid | self | old | used
+    // "verified" es true cuando la sesión ya entró con un correo comprobado.
+    async function claim(email, rawCode, { verified = false } = {}) {
         const code = String(rawCode || "").trim().toUpperCase();
         if (!CODE_RE.test(code)) return "invalid";
         const inviter = await storage.findReferrer(code);
         if (!inviter) return "invalid";
         if (normalizeEmail(inviter) === normalizeEmail(email)) return "self";
         const created = await storage.getUserCreatedAt(email);
-        if (!created || Date.now() - created > newMs) return "old";
+        // Sin cuenta creada y correo comprobado no hay punto.
+        if (!created || !(verified || await storage.isEmailVerified(email))) return "noaccount";
+        if (Date.now() - created > newMs) return "old";
         const used = await storage.getWindow(email);
         if (!used || !(used.used > 0)) return "pending";
         return await storage.addReferral(fingerprint(email), inviter) ? "ok" : "used";
@@ -130,6 +133,7 @@ function createReferrals({ storage, secret, env = process.env }) {
 
 const MESSAGES = {
     invalid: "Ese código no existe.",
+    noaccount: "Primero crea tu cuenta y verifica tu correo.",
     self: "No puedes usar tu propio código.",
     old: "El código solo sirve para cuentas nuevas.",
     used: "Tu cuenta ya contó para una invitación.",
@@ -164,7 +168,8 @@ function registerReferrals(app, { referrals, deps }) {
     });
 
     route("post", "/api/referrals/claim", 10, async (req, res) => {
-        const result = await referrals.claim(owner(req), (req.body || {}).code);
+        const result = await referrals.claim(owner(req), (req.body || {}).code,
+            { verified: req.user.ev === true });
         res.json({ ok: result === "ok", result, error: MESSAGES[result] });
     });
 
